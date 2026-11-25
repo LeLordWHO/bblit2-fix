@@ -1,11 +1,13 @@
-"""HUD com medalhões (0.15): moldura da barra, preenchimento em 6 partes e um medalhão com retrato por personagem.
+"""HUD com medalhões (0.15): moldura da barra, preenchimento em 6 partes, um medalhão com retrato por personagem e
+o relógio de bolso no lugar do espelho. Visual da "Opção 1" do Night (anel dourado, degradê, brilho).
 
 Grava em bin\\hd\\hud\\medalhao, de onde o dinput.dll lê com [hud] style=1:
-  <hash da silhueta>.bmp     a moldura nova no lugar da silhueta (mesmo tamanho do pacote HD: 4x a textura do jogo)
-  <hash do preenchimento>.bmp  o preenchimento novo (amarelo e laranja, com as 5 divisórias)
-  m_<hash da silhueta>.bmp   o medalhão (512x512) e m_<hash>.txt com "cx cy d": centro em frações da imagem da
-                             silhueta (cx da esquerda, cy de cima) e diâmetro / altura dela; o mod desenha o medalhão
-                             preso ao quad da silhueta.
+  <hash da silhueta>.bmp       a moldura nova no lugar da silhueta (mesmo tamanho do pacote HD: 4x a textura do jogo)
+  <hash do preenchimento>.bmp  o preenchimento novo (degradê vermelho -> amarelo, com as 5 divisórias)
+  <hash do espelho>.bmp        o relógio de bolso (normal e riscado)
+  m_<hash da silhueta>.bmp     o medalhão (512x512) e m_<hash>.txt com "cx cy d e": centro em frações da imagem da
+                               silhueta alargada (cx da esquerda, cy de cima), diâmetro / altura dela e quanto o mod
+                               alarga o quad da silhueta; o mod desenha o medalhão preso a esse quad.
 
 As formas são calculadas em pixels da tela em 2560x1440 (as texturas do HUD aparecem esticadas de modo diferente na
 horizontal e na vertical) com 4x4 amostras por texel. Os retratos vêm das imagens do próprio jogo: o Pernalonga do
@@ -25,27 +27,32 @@ SIL = {
     '6153c0570df99ae9': dict(w=256, h=64, px=(2.1094, 4.375), fill=(106.19, 246.51, 31.13, 38.33), side='left'),   # Pernalonga
     '3ff28889dc2f9625': dict(w=128, h=64, px=(3.4896, 4.375), fill=(5.53, 90.36, 33.87, 41.07), side='right'),     # Taz
 }
-FILLS = ('16463c6abc682e5c', '6da516a4789678d7')   # preenchimentos das barras (128x8)
+FILLS = {'16463c6abc682e5c': False, '6da516a4789678d7': True}   # preenchimentos (128x8): o 2º é o do Taz (degradê espelhado)
+MIRRORS = {'81186b738d5b2629': False, 'c71b14dfca3365ce': True}  # espelho (32x32) e espelho riscado: viram o relógio
+MIRROR_PX = (2.796, 4.473)                         # pixels da tela (1440) por texel do espelho (quad de 86,25x138 com s, t 0,018..0,982)
 U0, U1 = 0.018, 0.982                              # parte do preenchimento que o PC mapeia na barra
 BAR_W, BAR_H = 79 * 3.75, 31.5                     # barra cheia visível na tela em 1440 (o jogo desenha largura - 1)
 FILL_QH = 42.0                                     # altura do quad do preenchimento: só as 6 linhas de cima das 8 aparecem
-TAZ_MIRROR = False                                 # divisórias do Taz espelhadas ("\") — segue o preenchimento do jogo
 WIDEN = 1.2                                        # o mod alarga o quad da silhueta (as pontas da moldura passam da textura)
 
-COL = dict(dark='#1F2233', light='#F6EBD3', empty='#3A3445', yellow='#FCC22E', shine='#FFE07A', orange='#F39A1E',
-           divider='#14162A', cream='#F6E7C9', blue='#6E9AB5', dots='#5A84A0', ring='#262A40')
+COL = dict(outline='#2A1E12', gold_hi='#FFE89A', gold='#F2B630', gold_lo='#B0701A', empty='#2B2533', groove='#4A4058',
+           red='#E5392B', orange='#F7931E', yellow='#FFD43A', shine='#FFF6C8', fill_div='#7A2E10',
+           blue_c='#8CC4EA', blue_e='#2F6DA6', face='#FFF8E6', hand='#2A1E12', cross='#E8231E')
 MEDAL_D = 0.75          # diâmetro do medalhão / altura da silhueta
 MEDAL_IN = 0.10         # quanto do raio do medalhão passa por cima da ponta do preenchimento
-SLANT = 0.25            # inclinação da ponta de fora da barra (dx / dy)
-DIV_SLANT = 0.25        # inclinação das divisórias ("/": topo para a direita)
-DIV_W = 3.0             # largura das divisórias (px da tela)
-BW_TOP, BW_BOT, BW_OUT = 8.0, 11.0, 5.0  # filete claro em cima e embaixo, contorno escuro (px da tela)
+DIV_SLANT = 0.20        # inclinação das divisórias ("/": topo para a direita)
+BW, BW_OUT = 6.0, 3.0   # borda dourada e contorno escuro da barra (px da tela)
 SS = 4                  # amostras por eixo em cada texel
 
 
 def _rgb(name):
     c = COL[name]
     return np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], np.float64)
+
+
+def _mix(a, b, t):
+    t = np.clip(t, 0, 1)[..., None]
+    return _rgb(a) * (1 - t) + _rgb(b) * t
 
 
 def _grid(w, h, sx, sy):
@@ -56,12 +63,21 @@ def _grid(w, h, sx, sy):
     return np.meshgrid(xs, ys)
 
 
-def _cover(mask, w, h):
-    return mask.reshape(h, SS, w, SS).mean(axis=(1, 3))
+def _down(a, w, h):
+    """média das SS x SS amostras de cada pixel (máscara -> cobertura, ou cor por amostra -> cor)"""
+    a = np.asarray(a, np.float64)
+    return a.reshape(h, SS, w, SS, *a.shape[2:]).mean(axis=(1, 3))
 
 
-def _paint(rgb, a, cov, col):
-    rgb[...] = rgb * (1 - cov[..., None]) + col * cov[..., None]
+def _layer(rgb, a, mask, col, w, h):
+    """pinta `col` (cor única ou cor por amostra) onde `mask`, com borda suave"""
+    cov = _down(mask, w, h)
+    if np.ndim(col) == 1:
+        c = col
+    else:   # cor por amostra: média só das amostras cobertas
+        m = mask[..., None].astype(np.float64)
+        c = _down(col * m, w, h) / np.maximum(_down(m, w, h), 1e-9)
+    rgb[...] = rgb * (1 - cov[..., None]) + c * cov[..., None]
     a[...] = a + (1 - a) * cov
 
 
@@ -94,8 +110,8 @@ def fill_tex_rect(info):
 
 # ---------------------------------------------------------------- moldura da barra
 def frame_texture(info, mirror=False):
-    """moldura nova (4x a textura da silhueta): cápsula escura com filete claro, vazio escuro e 5 divisórias; a ponta
-    de dentro some embaixo do medalhão, a de fora é inclinada. mirror = divisórias "\\" em vez de "/"."""
+    """moldura nova (4x a textura da silhueta): cápsula com borda dourada e contorno escuro, vazio escuro com 5
+    divisórias; a ponta de dentro some embaixo do medalhão, a de fora é redonda. mirror = divisórias "\\"."""
     w, h = info['w'] * 4, info['h'] * 4
     px0, px1 = info['px']
     X, Y = _grid(w, h, px0 * WIDEN / 4, px1 / 4)
@@ -105,88 +121,149 @@ def frame_texture(info, mirror=False):
     right = info['side'] == 'right'
     xc = _medal_cx0(info) * info['w'] * px0
     U = -X if right else X                                   # ao longo da barra, de dentro para fora
-    f1 = -fx0 if right else fx1
+    f1 = (-fx0 if right else fx1) + 1                        # ponta de fora do vazio
     uin = -xc if right else xc
     ymid, hh = (fy0 + fy1) / 2, (fy1 - fy0) / 2 + 1
-    up = ymid - Y                                            # > 0 acima da linha do meio
 
-    def body(top, bot, end):
-        iny = (Y >= ymid - hh - top) & (Y <= ymid + hh + bot)
-        edge = f1 + 1 + end + SLANT * (up + hh + bot)        # embaixo da camada: `end` além do vazio; em cima, mais
-        return iny & (U >= uin) & (U <= edge)
+    def capsule(ext):                                        # retângulo até f1 e meia-lua de raio hh + ext depois
+        r = hh + ext
+        return (U >= uin) & (((U <= f1) & (np.abs(Y - ymid) <= r)) | (np.hypot(np.maximum(U - f1, 0), Y - ymid) <= r))
 
     rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
-    _paint(rgb, a, _cover(body(BW_TOP + BW_OUT, BW_BOT + BW_OUT, BW_TOP + BW_OUT), w, h), _rgb('dark'))
-    _paint(rgb, a, _cover(body(BW_TOP, BW_BOT, BW_TOP), w, h), _rgb('light'))
-    inner = (np.abs(Y - ymid) <= hh) & (U >= uin) & (U <= f1 + 1)
-    _paint(rgb, a, _cover(inner, w, h), _rgb('empty'))
+    _layer(rgb, a, capsule(BW + BW_OUT), _rgb('outline'), w, h)
+    t = (Y - (ymid - hh - BW)) / (2 * (hh + BW))             # 0 em cima, 1 embaixo da borda
+    gold = np.where((t < 0.45)[..., None], _mix('gold_hi', 'gold', t / 0.45), _mix('gold', 'gold_lo', (t - 0.45) / 0.55))
+    _layer(rgb, a, capsule(BW), gold, w, h)
+    inner = (np.abs(Y - ymid) <= hh) & (U >= uin) & (U <= f1)
+    _layer(rgb, a, inner, _rgb('empty'), w, h)
     sd = -DIV_SLANT if mirror else DIV_SLANT
     div = np.zeros_like(inner)
     for k in range(1, 6):
         xk = fx0 + (fx1 - fx0) * k / 6
-        div |= np.abs(X - xk - sd * up) <= DIV_W / 2
-    _paint(rgb, a, _cover(div & inner, w, h), _rgb('divider'))
+        div |= np.abs(X - xk - sd * (ymid - Y)) <= 1.0
+    _layer(rgb, a, div & inner, _rgb('groove'), w, h)
     return _to_rgba(rgb, a)
 
 
 # ---------------------------------------------------------------- preenchimento
 def fill_texture(mirror=False):
-    """preenchimento novo (512x32 = 4x 128x8): amarelo com faixa laranja embaixo e as 5 divisórias em k/6 da barra
-    cheia (a parte U0..U1 da textura é a que o PC estica na barra). Como no original, só os 3/4 de cima aparecem."""
+    """preenchimento novo (512x32 = 4x 128x8): degradê vermelho (ponta do medalhão) -> laranja -> amarelo, brilho em
+    cima e as 5 divisórias em k/6 da barra cheia (a parte U0..U1 é a que o PC estica na barra). Como no original, só
+    os 3/4 de cima aparecem. mirror: vermelho à direita (barra do Taz, ancorada do lado dele)."""
     w, h = 512, 32
     X, Y = _grid(w, h, 1.0, 1.0)
     X = (X / w - U0) / (U1 - U0) * BAR_W
     Y = Y / h * FILL_QH
+    s = X / BAR_W
+    if mirror:
+        s = 1 - s
+    col = np.where((s < 0.5)[..., None], _mix('red', 'orange', s / 0.5), _mix('orange', 'yellow', (s - 0.5) / 0.5))
     t = Y / BAR_H
-    k = np.clip((t - 0.70) / 0.06, 0, 1)[..., None]
-    col = _rgb('yellow') * (1 - k) + _rgb('orange') * k
-    sh = (np.clip(1 - np.abs(t - 0.17) / 0.06, 0, 1) * 0.45)[..., None]
-    col = col * (1 - sh) + _rgb('shine') * sh
+    sh = np.clip(1 - np.abs(t - 0.22) / 0.12, 0, 1) * 0.55
+    col = col * (1 - sh[..., None]) + _rgb('shine') * sh[..., None]
+    col = col * (1 - 0.18 * np.clip((t - 0.75) / 0.25, 0, 1))[..., None]
     sd = -DIV_SLANT if mirror else DIV_SLANT
     div = np.zeros(X.shape, bool)
     for kk in range(1, 6):
-        div |= np.abs(X - BAR_W * kk / 6 - sd * (BAR_H / 2 - Y)) <= DIV_W / 2
-    cov = div.astype(np.float64)[..., None]
-    col = col * (1 - cov) + _rgb('divider') * cov
-    rgb = col.reshape(h, SS, w, SS, 3).mean(axis=(1, 3))
-    return _to_rgba(rgb, _cover(Y < BAR_H, w, h))
+        div |= np.abs(X - BAR_W * kk / 6 - sd * (BAR_H / 2 - Y)) <= 1.0
+    col = np.where(div[..., None], _rgb('fill_div'), col)
+    rgb = _down(col, w, h)
+    return _to_rgba(rgb, _down(Y < BAR_H, w, h))
 
 
 # ---------------------------------------------------------------- medalhão
-R_IN, R_RING = 0.735, 0.775          # retrato até R_IN, anel escuro até R_RING, creme até a borda ondulada
+R_IN = 0.78             # retrato e fundo azul até R_IN; anel escuro fino, anel dourado até R_GOLD, contorno até 0,99
+R_GOLD = 0.955
 
 
-def _edge(theta):
-    return 0.88 + 0.06 * np.abs(np.cos(7 * theta)) ** 0.7            # 14 pontas arredondadas
+def _bevel(dx, dy, r):
+    """0..1: claro em cima à esquerda, escuro embaixo à direita"""
+    return 0.5 + 0.5 * (-(dx + dy) / np.sqrt(2)) / np.maximum(r, 1e-6)
 
 
 def medal_texture(portrait, size=512):
-    """medalhão: borda ondulada creme com contorno escuro, anel escuro, fundo azul com pontos e o retrato (RGBA,
+    """medalhão: contorno escuro, anel dourado com brilho, anel escuro fino, fundo azul em degradê e o retrato (RGBA,
     quadrado) encaixado no círculo de dentro"""
     X, Y = _grid(size, size, 1.0, 1.0)
     c = size / 2
     dx, dy = (X - c) / c, (Y - c) / c
-    r, th = np.hypot(dx, dy), np.arctan2(dy, dx)
-    e = _edge(th)
+    r = np.hypot(dx, dy)
     rgb = np.zeros((size, size, 3)); a = np.zeros((size, size))
-    _paint(rgb, a, _cover(r <= e + 0.04, size, size), _rgb('dark'))
-    _paint(rgb, a, _cover(r <= e, size, size), _rgb('cream'))
-    _paint(rgb, a, _cover(r <= R_RING, size, size), _rgb('ring'))
-    inside = r <= R_IN
-    _paint(rgb, a, _cover(inside, size, size), _rgb('blue'))
-    pitch = size / 28.0
-    gx, gy = (X % pitch) - pitch / 2, (Y % pitch) - pitch / 2
-    dots = np.hypot(gx, gy) <= pitch * 0.2
-    _paint(rgb, a, _cover(dots & inside, size, size), _rgb('dots'))
+    _layer(rgb, a, r <= 0.99, _rgb('outline'), size, size)
+    b = _bevel(dx, dy, r)
+    band = np.clip(1 - np.abs(r - 0.88) / 0.035, 0, 1) * 0.35          # filete de brilho no meio do anel
+    gold = _mix('gold_lo', 'gold_hi', b) * (1 - band[..., None]) + _rgb('shine') * band[..., None]
+    _layer(rgb, a, r <= R_GOLD, gold, size, size)
+    _layer(rgb, a, r <= R_IN + 0.025, _rgb('outline'), size, size)
+    _layer(rgb, a, r <= R_IN, _mix('blue_c', 'blue_e', (r / R_IN) ** 1.3), size, size)
     # retrato no quadrado do círculo de dentro, recortado nele
     n = int(round(2 * R_IN * c))
     p = cv2.resize(np.ascontiguousarray(portrait), (n, n), interpolation=cv2.INTER_AREA if portrait.shape[0] > n else cv2.INTER_CUBIC)
     big = np.zeros((size, size, 4), np.float64)
     o = (size - n) // 2
     big[o:o + n, o:o + n] = p
-    clip = _cover(inside, size, size)
-    pa = big[..., 3] / 255.0 * clip
+    pa = big[..., 3] / 255.0 * _down(r <= R_IN, size, size)
     rgb[...] = rgb * (1 - pa[..., None]) + big[..., :3] * pa[..., None]
+    return _to_rgba(rgb, a)
+
+
+# ---------------------------------------------------------------- relógio de bolso (no lugar do espelho)
+def watch_texture(crossed=False, px=MIRROR_PX):
+    """relógio de bolso dourado (128x128 = 4x o espelho 32x32), desenhado em pixels da tela para sair redondo; o
+    riscado leva um X vermelho como o espelho riscado do jogo"""
+    w = h = 128
+    X, Y = _grid(w, h, px[0] / 4, px[1] / 4)
+    W, H = 32 * px[0], 32 * px[1]
+    rc = min(W, H) * 0.44                                  # raio da caixa
+    cx, cy = W / 2, H - rc - 3
+    dx, dy = X - cx, Y - cy
+    r = np.hypot(dx, dy)
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    # argola e coroa em cima
+    by = cy - rc - rc * 0.42
+    ring_r, ring_t = rc * 0.30, rc * 0.11
+    rr = np.hypot(X - cx, Y - by)
+    def crown_box(e):
+        return (np.abs(X - cx) <= rc * 0.17 + e) & (Y >= cy - rc - rc * 0.24 - e) & (Y <= cy - rc + 2)
+    crown = crown_box(0)
+    _layer(rgb, a, (np.abs(rr - ring_r) <= ring_t + 1.6) | crown_box(1.6), _rgb('outline'), w, h)
+    gold_s = _mix('gold_lo', 'gold_hi', _bevel(X - cx, Y - by, np.maximum(rr, 1e-6)))
+    _layer(rgb, a, np.abs(rr - ring_r) <= ring_t, gold_s, w, h)
+    _layer(rgb, a, crown, _mix('gold_hi', 'gold_lo', (Y - (cy - rc - rc * 0.24)) / (rc * 0.3)), w, h)
+    # caixa, mostrador e ponteiros
+    _layer(rgb, a, r <= rc + 1.6, _rgb('outline'), w, h)
+    _layer(rgb, a, r <= rc, _mix('gold_lo', 'gold_hi', _bevel(dx, dy, r)), w, h)
+    rf = rc * 0.78
+    _layer(rgb, a, r <= rf + 1.2, _rgb('outline'), w, h)
+    _layer(rgb, a, r <= rf, _rgb('face'), w, h)
+    ang = np.arctan2(dy, dx)
+    ticks = np.zeros(r.shape, bool)
+    for k in range(12):
+        t = k * np.pi / 6
+        big = k % 3 == 0
+        d = np.abs(np.angle(np.exp(1j * (ang - t)))) * r
+        ticks |= (d <= (1.3 if big else 0.8)) & (r >= rf * (0.72 if big else 0.8)) & (r <= rf * 0.93)
+    _layer(rgb, a, ticks, _rgb('hand'), w, h)
+
+    def hand(deg, length, width):
+        t = np.radians(deg)
+        ux, uy = np.cos(t), -np.sin(t)                     # graus do relógio: 90 = 12 h
+        along = dx * ux + dy * uy
+        across = np.abs(-dx * uy + dy * ux)
+        return (along >= -2) & (along <= length) & (across <= width / 2)
+    _layer(rgb, a, hand(150, rf * 0.52, 3.2) | hand(60, rf * 0.78, 2.4) | (r <= 2.6), _rgb('hand'), w, h)
+    glare = (np.abs(r - rf * 0.72) <= 1.4) & (ang < -np.pi * 0.55) & (ang > -np.pi * 0.9)
+    _layer(rgb, a, glare, _rgb('shine'), w, h)
+    if crossed:
+        s = rc * 0.92
+        line = np.zeros(r.shape, bool); edge = np.zeros(r.shape, bool)
+        for sgn in (1, -1):
+            d = np.abs((X - cx) - sgn * (Y - cy)) / np.sqrt(2)
+            box = (np.abs(X - cx) <= s) & (np.abs(Y - cy) <= s)
+            edge |= (d <= 4.6) & box
+            line |= (d <= 3.0) & box
+        _layer(rgb, a, edge, _rgb('outline'), w, h)
+        _layer(rgb, a, line, _rgb('cross'), w, h)
     return _to_rgba(rgb, a)
 
 
@@ -276,7 +353,7 @@ def _load_rgb(path):
     return np.asarray(Image.open(path).convert('RGB'))
 
 
-def preview(out_dir, frames, fill, medals, frac=4 / 6):
+def preview(out_dir, frames, fills, medals, frac=4 / 6):
     """prévia em 2560x1440 (só as duas pontas do HUD, como o mod desenha, com a barra em `frac`)"""
     rows = []
     for h, info in SIL.items():
@@ -297,6 +374,7 @@ def preview(out_dir, frames, fill, medals, frac=4 / 6):
         over(frames[h], ox - (WIDEN - 1) / 2 * W, oy, W * WIDEN, H)
         fx0, fx1, fy0, fy1 = info['fill']
         full = (fx1 - fx0) * px0; shown = full * frac
+        fill = fills[info['side'] == 'right']
         a, b = int(U0 * fill.shape[1]), int(U1 * fill.shape[1])
         if info['side'] == 'left':
             part = fill[:, a:a + int((b - a) * frac)]; x = ox + fx0 * px0
@@ -323,15 +401,16 @@ def build_medalhao_pack(bin_dir, data_dir, sess, log=print):
     os.makedirs(out, exist_ok=True)
     n, frames, medals = 0, {}, {}
     for h, info in SIL.items():
-        frames[h] = frame_texture(info, mirror=TAZ_MIRROR and info['side'] == 'right')
+        frames[h] = frame_texture(info, mirror=info['side'] == 'right')   # divisórias como as do preenchimento do Taz
         write_bmp32(os.path.join(out, h + '.bmp'), frames[h]); n += 1
         medals[h] = medal_texture(portraits[h])
         write_bmp32(os.path.join(out, 'm_%s.bmp' % h), medals[h]); n += 1
         with open(os.path.join(out, 'm_%s.txt' % h), 'w') as f:
             f.write('%.4f %.4f %.4f %.3f\n' % medal_place(info))
-    fill = fill_texture()
-    for h in FILLS:
-        write_bmp32(os.path.join(out, h + '.bmp'), fill); n += 1
-    preview(out, frames, fill, medals)
+    for h, mir in FILLS.items():
+        write_bmp32(os.path.join(out, h + '.bmp'), fill_texture(mir)); n += 1
+    for h, crossed in MIRRORS.items():
+        write_bmp32(os.path.join(out, h + '.bmp'), watch_texture(crossed)); n += 1
+    preview(out, frames, (fill_texture(False), fill_texture(True)), medals)
     log('HUD com medalhões: %d imagens em %s' % (n, out))
     return n

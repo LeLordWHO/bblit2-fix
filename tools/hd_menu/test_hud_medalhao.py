@@ -34,8 +34,8 @@ def test_frame_interior_matches_fill():
         # longe das divisórias: entre a 1ª e a 2ª (1/12 e 3/12 da barra fica perto de uma; 1,5/6 = meio do 2º trecho)
         cx, cy = int(x0 + (x1 - x0) * 1.5 / 6), int((y0 + y1) / 2)
         assert img[cy, cx, 3] == 255 and _near(img[cy, cx], hm.COL['empty']), (h, img[cy, cx])
-        above = img[int(y0 - 5), cx]                                       # ~5 px acima: filete claro
-        assert above[3] == 255 and (_near(above, hm.COL['light']) or _near(above, hm.COL['dark'])), (h, above)
+        above = img[int(y0 - 5), cx]                                       # ~5 px acima: borda dourada
+        assert above[3] == 255 and above[0] > 180 and above[1] > 120 and int(above[2]) < int(above[1]) - 40, (h, above)
         far_x = 2 if info['side'] == 'right' else img.shape[1] - 3          # canto do lado oposto ao medalhão
         assert img[2, far_x, 3] == 0 and img[-3, far_x, 3] == 0
 
@@ -46,7 +46,7 @@ def test_frame_dividers():
         x0, x1, y0, y1 = hm.fill_tex_rect(info)
         cy = int(round((y0 + y1) / 2))
         row = img[cy, int(x0):int(x1)]
-        runs = _dark_runs(row, hm.COL['divider'])
+        runs = _dark_runs(row, hm.COL['groove'])
         assert len(runs) == 5, (h, runs)
         for k, (a, b) in enumerate(runs, 1):
             assert abs((a + b) / 2 - (x1 - x0) * k / 6) <= 8, (h, k, a, b)
@@ -58,8 +58,12 @@ def test_fill_texture():
     a, b = int(np.ceil(hm.U0 * 512)), int(hm.U1 * 512)
     assert (img[:24, a:b, 3] == 255).all() and (img[24:, :, 3] == 0).all()   # como o original: só 6 das 8 linhas
     col = int(a + (b - a) * 1.5 / 6)
-    assert int(img[2, col, 1]) > int(img[22, col, 1])                      # topo mais amarelo que a base
-    runs = _dark_runs(img[12, a:b], hm.COL['divider'])
+    assert int(img[2, col, 1]) > int(img[22, col, 1])                      # brilho em cima
+    lo, hi = img[12, a + 8].astype(int), img[12, b - 8].astype(int)
+    assert lo[1] < hi[1] - 60                                              # vermelho na ponta do medalhão, amarelo na outra
+    m = hm.fill_texture(mirror=True)[12]
+    assert m[b - 8, 1] < m[a + 8, 1] - 60                                  # espelhado (Taz)
+    runs = _dark_runs(img[12, a:b], hm.COL['fill_div'])
     assert len(runs) == 5, runs
     for k, (p, q) in enumerate(runs, 1):
         assert abs((p + q) / 2 - (b - a) * k / 6) <= 4, (k, p, q)
@@ -80,9 +84,14 @@ def test_medal_texture_shape():
     assert _near(img[256, 256], '#C83C3C', 20)                             # retrato opaco no centro
     r = int(0.6 * 256)
     edge = img[256, 256 + r]                                               # raio 0,6: fora do quadrado do retrato
-    assert edge[3] == 255 and (_near(edge, hm.COL['blue'], 25) or _near(edge, hm.COL['dots'], 25)), edge
-    ring = img[256, 256 + int(0.86 * 256)]                                 # borda creme
-    assert _near(ring, hm.COL['cream'], 20), ring
+    assert edge[3] == 255 and edge[2] > edge[0] + 40, edge                 # fundo azul
+    mid, rim = img[256 + int(0.45 * 256), 256].astype(int), img[256 + int(0.75 * 256), 256].astype(int)
+    assert mid[:3].sum() > rim[:3].sum() + 30                              # degradê: mais claro no meio
+    ring = img[256, 256 + int(0.88 * 256)]                                 # anel dourado
+    assert ring[3] == 255 and ring[0] > 150 and ring[1] > 90 and ring[2] < 110, ring
+    d = int(0.88 * 256 / 1.414)
+    tl, br = img[256 - d, 256 - d, :3].astype(int).sum(), img[256 + d, 256 + d, :3].astype(int).sum()
+    assert tl > br + 60, (tl, br)                                          # brilho em cima à esquerda
 
 
 def test_medal_place():
@@ -119,16 +128,31 @@ def test_build_pack_files():
         n = hm.build_medalhao_pack(binp, data, None, log=lambda *a: None)
         out = os.path.join(binp, 'hd', 'hud', 'medalhao')
         names = set(os.listdir(out))
-        for h in list(hm.SIL) + list(hm.FILLS):
+        for h in list(hm.SIL) + list(hm.FILLS) + list(hm.MIRRORS):
             assert h + '.bmp' in names
         for h in hm.SIL:
             assert 'm_%s.bmp' % h in names
             vals = open(os.path.join(out, 'm_%s.txt' % h)).read().split()
             assert len(vals) == 4 and all(np.isfinite(float(v)) for v in vals)
-        assert n == len(hm.SIL) * 2 + len(hm.FILLS)
+        assert n == len(hm.SIL) * 2 + len(hm.FILLS) + len(hm.MIRRORS)
 
 
 def test_build_pack_without_portraits():
     with tempfile.TemporaryDirectory() as d:
         n = hm.build_medalhao_pack(d, d, None, log=lambda *a: None)       # sem Play1/brazilian: nada (fica o HUD de antes)
         assert n == 0 and not os.path.isdir(os.path.join(d, 'hd', 'hud', 'medalhao'))
+
+
+def test_watch_texture():
+    for crossed in (False, True):
+        img = hm.watch_texture(crossed)
+        assert img.shape == (128, 128, 4)
+        for y, x in ((0, 0), (0, 127), (127, 0), (127, 127)):
+            assert img[y, x, 3] == 0
+        c = img[72, 64]                                                    # mostrador (abaixo do meio por causa da argola)
+        assert c[3] == 255
+        red = (img[..., 0] > 200) & (img[..., 1] < 80) & (img[..., 2] < 80) & (img[..., 3] > 200)
+        assert red.sum() > 300 if crossed else red.sum() == 0
+    gold = hm.watch_texture(False)
+    g = (gold[..., 0] > 180) & (gold[..., 1] > 120) & (gold[..., 2] < 110) & (gold[..., 3] > 200)
+    assert g.sum() > 600                                                   # caixa dourada
