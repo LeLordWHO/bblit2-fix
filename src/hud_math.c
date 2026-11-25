@@ -135,16 +135,27 @@ float hud_fill_s(float x, float x0, float x1, float s0, float s1, float full, in
     return right ? s1 - (x1 - x) * k : s0 + (x - x0) * k;
 }
 
-int hud_medal_parse(const char *txt, float m[3]) {
-    float a, b, c;
-    if (!txt || sscanf(txt, "%f %f %f", &a, &b, &c) != 3) return 0;
-    if (!isfinite(a) || !isfinite(b) || !isfinite(c)) return 0;
-    if (!(a > -1 && a < 2 && b > -1 && b < 2 && c > 0 && c <= 2)) return 0;
-    m[0] = a; m[1] = b; m[2] = c;
+int hud_medal_parse(const char *txt, float m[4]) {
+    float a, b, c, e = 1;
+    int n = txt ? sscanf(txt, "%f %f %f %f", &a, &b, &c, &e) : 0;
+    if (n < 3) return 0;
+    if (!isfinite(a) || !isfinite(b) || !isfinite(c) || !isfinite(e)) return 0;
+    if (!(a > -1 && a < 2 && b > -1 && b < 2 && c > 0 && c <= 2 && e >= 1 && e <= 2)) return 0;
+    m[0] = a; m[1] = b; m[2] = c; m[3] = e;
     return 1;
 }
 
-void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[3], float qx[2], float qy[2]) {
+void hud_widen(float *x, int n, int k, float e) {
+    if (k < 1) return;
+    for (int g = 0; g + k <= n; g += k) {
+        float lo = x[g], hi = x[g];
+        for (int i = 1; i < k; i++) { if (x[g + i] < lo) lo = x[g + i]; if (x[g + i] > hi) hi = x[g + i]; }
+        float c = (lo + hi) / 2;
+        for (int i = 0; i < k; i++) x[g + i] = c + (x[g + i] - c) * e;
+    }
+}
+
+void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], float qx[2], float qy[2]) {
     float cx = x0 + ax * m[0], cy = y0 + ay * (1 - m[1]), h = m[2] * fabsf(ay) / 2;
     float hx = ax < 0 ? -h : h, hy = ay < 0 ? -h : h;
     qx[0] = cx - hx; qx[1] = cx + hx;

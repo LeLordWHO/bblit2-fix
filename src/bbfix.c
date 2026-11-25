@@ -1749,7 +1749,7 @@ static void sh_store(GLuint name, const DWORD *hd, int W, int H) {
 #ifndef GL_LINEAR_MIPMAP_LINEAR
 #define GL_LINEAR_MIPMAP_LINEAR 0x2703
 #endif
-typedef struct { GLuint sil, tex; float m[3]; int logged; } MEDAL;
+typedef struct { GLuint sil, tex; float m[4]; int logged; } MEDAL;   // m: cx cy d e (hud_medal_parse)
 static MEDAL g_medal[GLN_MEDAL_N];
 static MEDAL *medal_find(GLuint sil) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (sil && g_medal[i].sil == sil) return &g_medal[i]; return NULL; }
 static void medal_forget(GLuint name) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (g_medal[i].sil == name) g_medal[i].sil = 0; }
@@ -1760,7 +1760,7 @@ static void medal_load(unsigned long long hs, GLuint sil) {
     if (slot < 0) return;
     static unsigned char bad[GLN_MEDAL_N];
     MEDAL *e = &g_medal[slot]; e->sil = 0;
-    char p[MAX_PATH], txt[96] = ""; size_t n = 0; float m[3];
+    char p[MAX_PATH], txt[96] = ""; size_t n = 0; float m[4];
     snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.txt", g_dir, hs);
     unsigned char *b = file_read(p, &n);
     if (b) { memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1); free(b); }
@@ -1801,7 +1801,7 @@ static void medal_load(unsigned long long hs, GLuint sil) {
     sh_store(tex, (const DWORD *)px, W, H);         // sombra do medalhão pelo mesmo caminho das silhuetas
     free(px);
     e->sil = sil; e->tex = tex; e->logged = 0; memcpy(e->m, m, sizeof m);
-    static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f", hs, W, H, m[0], m[1], m[2]);
+    static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f, silhueta alargada %.2fx", hs, W, H, m[0], m[1], m[2], m[3]);
 }
 // pacote HD do HUD (tools\hd_menu\make_pack.py): o mod exporta as texturas do HUD para bin\hd\hud\fonte e
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
@@ -2309,6 +2309,15 @@ static void fill_crop(void) {
         sh_tex, x1 - x0, full, sx, right ? "direita" : "esquerda", s0, s1, sh_v[a].tc[0] / wa, sh_v[b].tc[0] / wb); }
     if (full > 0 && x1 - x0 > full * 1.02f && !wide++) logf_("barra: largura %.1f maior que a cheia (%.1f): sem corte", x1 - x0, full);
 }
+// silhueta com medalhão: o quad é alargado na horizontal (a moldura nova passa da textura original nas pontas)
+static void medal_widen(void) {
+    MEDAL *e = medal_find(sh_tex);
+    if (!e || e->m[3] == 1) return;
+    float x[48];
+    for (int i = 0; i < sh_n; i++) x[i] = sh_v[i].x;
+    hud_widen(x, sh_n, sh_mode == GL_QUADS ? 4 : 6, e->m[3]);
+    for (int i = 0; i < sh_n; i++) sh_v[i].x = x[i];
+}
 // medalhão de cada retângulo da silhueta guardada: sombra e imagem, por cima da moldura
 static int medal_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_SPRITE && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES) && medal_find(pr_tex); }
 static void medal_draw(void) {
@@ -2519,6 +2528,7 @@ static void APIENTRY h_End(void) {
     if (sh_cap) {                                   // sombra, depois o desenho do jogo (barra cortada), depois o medalhão
         sh_cap = 0;
         SH_CUR cur; sh_cur_get(&cur);               // valor corrente que o jogo deixou no fim do desenho
+        if (sh_do & SH_DO_MEDAL) medal_widen();
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
         sh_replay(&cur); glEnd();

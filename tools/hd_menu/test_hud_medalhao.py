@@ -1,0 +1,134 @@
+# Testes do HUD com medalhões (rodam no Linux, só com imagens sintéticas): python3 -m pytest tools/hd_menu -q
+import os, sys, tempfile
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hud_medalhao as hm
+
+
+def _hex(c):
+    return np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], np.int32)
+
+
+def _near(px, col, tol=12):
+    return np.abs(px[:3].astype(np.int32) - _hex(col)).max() <= tol
+
+
+def _dark_runs(row, col, tol=12):
+    """trechos seguidos de pixels perto de `col` numa linha -> lista de (início, fim)"""
+    m = np.abs(row[:, :3].astype(np.int32) - _hex(col)).max(1) <= tol
+    runs, start = [], None
+    for i, v in enumerate(m):
+        if v and start is None: start = i
+        if not v and start is not None: runs.append((start, i - 1)); start = None
+    if start is not None: runs.append((start, len(m) - 1))
+    return runs
+
+
+def test_frame_interior_matches_fill():
+    for h, info in hm.SIL.items():
+        img = hm.frame_texture(info, mirror=info['side'] == 'right')
+        assert img.shape == (info['h'] * 4, info['w'] * 4, 4)
+        x0, x1, y0, y1 = hm.fill_tex_rect(info)
+        # longe das divisórias: entre a 1ª e a 2ª (1/12 e 3/12 da barra fica perto de uma; 1,5/6 = meio do 2º trecho)
+        cx, cy = int(x0 + (x1 - x0) * 1.5 / 6), int((y0 + y1) / 2)
+        assert img[cy, cx, 3] == 255 and _near(img[cy, cx], hm.COL['empty']), (h, img[cy, cx])
+        above = img[int(y0 - 5), cx]                                       # ~5 px acima: filete claro
+        assert above[3] == 255 and (_near(above, hm.COL['light']) or _near(above, hm.COL['dark'])), (h, above)
+        far_x = 2 if info['side'] == 'right' else img.shape[1] - 3          # canto do lado oposto ao medalhão
+        assert img[2, far_x, 3] == 0 and img[-3, far_x, 3] == 0
+
+
+def test_frame_dividers():
+    for h, info in hm.SIL.items():
+        img = hm.frame_texture(info, mirror=info['side'] == 'right')
+        x0, x1, y0, y1 = hm.fill_tex_rect(info)
+        cy = int(round((y0 + y1) / 2))
+        row = img[cy, int(x0):int(x1)]
+        runs = _dark_runs(row, hm.COL['divider'])
+        assert len(runs) == 5, (h, runs)
+        for k, (a, b) in enumerate(runs, 1):
+            assert abs((a + b) / 2 - (x1 - x0) * k / 6) <= 8, (h, k, a, b)
+
+
+def test_fill_texture():
+    img = hm.fill_texture()
+    assert img.shape == (32, 512, 4)
+    a, b = int(np.ceil(hm.U0 * 512)), int(hm.U1 * 512)
+    assert (img[:, a:b, 3] == 255).all()
+    col = int(a + (b - a) * 1.5 / 6)
+    assert int(img[4, col, 1]) > int(img[28, col, 1])                      # topo mais amarelo que a base
+    runs = _dark_runs(img[16, a:b], hm.COL['divider'])
+    assert len(runs) == 5, runs
+    for k, (p, q) in enumerate(runs, 1):
+        assert abs((p + q) / 2 - (b - a) * k / 6) <= 4, (k, p, q)
+
+
+def _portrait(n=200, rgb=(200, 60, 60)):
+    p = np.zeros((n, n, 4), np.uint8)
+    p[n // 4:3 * n // 4, n // 4:3 * n // 4] = rgb + (255,)                 # quadrado opaco no meio, resto transparente
+    return p
+
+
+def test_medal_texture_shape():
+    img = hm.medal_texture(_portrait())
+    assert img.shape == (512, 512, 4)
+    for y, x in ((0, 0), (0, 511), (511, 0), (511, 511)):
+        assert img[y, x, 3] == 0
+    assert img[256, 256, 3] == 255
+    assert _near(img[256, 256], '#C83C3C', 20)                             # retrato opaco no centro
+    r = int(0.6 * 256)
+    edge = img[256, 256 + r]                                               # raio 0,6: fora do quadrado do retrato
+    assert edge[3] == 255 and (_near(edge, hm.COL['blue'], 25) or _near(edge, hm.COL['dots'], 25)), edge
+    ring = img[256, 256 + int(0.86 * 256)]                                 # borda creme
+    assert _near(ring, hm.COL['cream'], 20), ring
+
+
+def test_medal_place():
+    for h, want in (('6153c0570df99ae9', (0.233, 0.540)), ('3ff28889dc2f9625', (0.922, 0.578))):
+        cx, cy, d, e = hm.medal_place(hm.SIL[h])
+        assert e == hm.WIDEN and d == 0.75
+        assert abs(cx * e - (e - 1) / 2 - want[0]) <= 0.005 and abs(cy - want[1]) <= 0.005   # no quad sem alargar
+
+
+def test_fill_tex_rect_widened():
+    info = hm.SIL['6153c0570df99ae9']
+    x0, x1, y0, y1 = hm.fill_tex_rect(info)
+    W = info['w'] * 4
+    assert abs(x0 - (105.0 / 256 + (hm.WIDEN - 1) / 2) / hm.WIDEN * W) < 0.01
+    assert abs((x1 - x0) - (250.3 - 105.0) / 256 / hm.WIDEN * W) < 0.01
+    assert abs(y0 - 30.9 * 4) < 0.01 and abs(y1 - 38.2 * 4) < 0.01
+
+
+def test_key_blue():
+    px = np.array([[[40, 110, 200], [170, 170, 175], [120, 80, 40], [10, 10, 15], [20, 40, 110]]], np.uint8)
+    a = hm.key_blue(px)[0]
+    assert a[0] < 0.1 and a[4] < 0.1                                       # anel e sombra azul-escura: fundo
+    assert a[1] > 0.9 and a[2] > 0.9 and a[3] > 0.9                         # cinza, marrom, contorno preto: personagem
+
+
+def test_build_pack_files():
+    with tempfile.TemporaryDirectory() as d:
+        data, binp = os.path.join(d, 'data'), os.path.join(d, 'bin')
+        os.makedirs(data); os.makedirs(binp)
+        bg = np.zeros((93, 102, 3), np.uint8); bg[...] = (40, 110, 200); bg[20:80, 30:90] = (170, 170, 175)
+        Image.fromarray(bg).save(os.path.join(data, 'PLAY1.BMP'))
+        tl = np.zeros((480, 640, 3), np.uint8); tl[...] = (40, 110, 200); tl[200:340, 340:470] = (120, 80, 40)
+        Image.fromarray(tl).save(os.path.join(data, 'brazilian.bmp'))
+        n = hm.build_medalhao_pack(binp, data, None, log=lambda *a: None)
+        out = os.path.join(binp, 'hd', 'hud', 'medalhao')
+        names = set(os.listdir(out))
+        for h in list(hm.SIL) + list(hm.FILLS):
+            assert h + '.bmp' in names
+        for h in hm.SIL:
+            assert 'm_%s.bmp' % h in names
+            vals = open(os.path.join(out, 'm_%s.txt' % h)).read().split()
+            assert len(vals) == 4 and all(np.isfinite(float(v)) for v in vals)
+        assert n == len(hm.SIL) * 2 + len(hm.FILLS)
+
+
+def test_build_pack_without_portraits():
+    with tempfile.TemporaryDirectory() as d:
+        n = hm.build_medalhao_pack(d, d, None, log=lambda *a: None)       # sem Play1/brazilian: nada (fica o HUD de antes)
+        assert n == 0 and not os.path.isdir(os.path.join(d, 'hd', 'hud', 'medalhao'))

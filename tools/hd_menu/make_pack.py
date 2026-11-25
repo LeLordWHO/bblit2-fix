@@ -138,6 +138,9 @@ def main():
         from hud import build_hud_pack
         n = build_hud_pack(a.bin, sess)
         if n: print('HUD: %d texturas em %s' % (n, os.path.join(hd, 'hud')))
+        # HUD com medalhões ([hud] style=1): moldura, barra em 6 partes e os retratos tirados de Play1.bmp e brazilian.bmp
+        from hud_medalhao import build_medalhao_pack
+        build_medalhao_pack(a.bin, a.data, sess)
 
 if __name__ == '__main__':
     main()

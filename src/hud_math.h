@@ -29,11 +29,14 @@ void hud_shadow_mask(const unsigned char *alpha, int w, int h, int padx, int pad
 // da ponta ancorada e usa a inclinação da barra cheia. Sem corte (s linear de antes) se full <= 0, largura <= 0 ou
 // largura > 1,02 * full.
 float hud_fill_s(float x, float x0, float x1, float s0, float s1, float full, int right);
-// medalhão: "cx cy d" = centro em frações da imagem da silhueta de pé (cx da esquerda, cy de cima) e diâmetro / altura
-int hud_medal_parse(const char *txt, float m[3]);
+// medalhão: "cx cy d [e]" = centro em frações da imagem da silhueta de pé (cx da esquerda, cy de cima), diâmetro / altura
+// e quanto o quad da silhueta é alargado na horizontal (1..2, padrão 1; frações valem para o quad já alargado)
+int hud_medal_parse(const char *txt, float m[4]);
+// alarga na horizontal cada grupo de k vértices (x) em volta do meio dele, por e; a sobra no fim fica como veio
+void hud_widen(float *x, int n, int k, float e);
 // silhueta na tela em X(s) = x0 + ax*s, Y(t) = y0 + ay*t (t = 0 embaixo da imagem). qx[0], qx[1] = x do medalhão em
 // s = 0 e 1; qy[0], qy[1] = y em t = 0 e 1 (seguem o sentido dos eixos da silhueta)
-void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[3], float qx[2], float qy[2]);
+void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], float qx[2], float qy[2]);
 // metade do tamanho (w/2 x h/2, mínimo 1): média 2x2 com a cor pesada pelo alfa (RGBA, byte 0 = R)
 void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst);
 

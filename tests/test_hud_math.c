@@ -139,9 +139,13 @@ static void test_fill_too_wide(void) {       // escala estranha: fica como o jog
     CHECK(near(hud_fill_s(5, 5, 5, 0.3f, 0.3f, FULL, 0), 0.3f, 1e-5f));          // largura 0: sem divisão por zero
 }
 static void test_medal_parse(void) {
-    float m[3] = { 0 };
+    float m[4] = { 0 };
     CHECK(hud_medal_parse("0.236 0.548 0.75\n", m) == 1);
-    CHECK(near(m[0], 0.236f, 1e-6f) && near(m[1], 0.548f, 1e-6f) && near(m[2], 0.75f, 1e-6f));
+    CHECK(near(m[0], 0.236f, 1e-6f) && near(m[1], 0.548f, 1e-6f) && near(m[2], 0.75f, 1e-6f) && m[3] == 1);   // sem alargar
+    CHECK(hud_medal_parse("0.278 0.54 0.75 1.2\r\n", m) == 1 && near(m[3], 1.2f, 1e-6f));
+    CHECK(hud_medal_parse("0.278 0.54 0.75 0.5", m) == 0);         // não estreita
+    CHECK(hud_medal_parse("0.278 0.54 0.75 3", m) == 0);
+    CHECK(hud_medal_parse("0.278 0.54 0.75 inf", m) == 0);
     CHECK(hud_medal_parse("0.2 0.5", m) == 0);
     CHECK(hud_medal_parse("0.2 0.5 0", m) == 0);
     CHECK(hud_medal_parse("nan 0.5 0.7", m) == 0);
@@ -149,8 +153,19 @@ static void test_medal_parse(void) {
     CHECK(hud_medal_parse("", m) == 0);
     CHECK(hud_medal_parse(NULL, m) == 0);
 }
+static void test_widen(void) {               // silhueta alargada em volta do meio de cada quad
+    float x[8] = { 0, 10, 10, 0, 100, 120, 120, 100 };
+    hud_widen(x, 8, 4, 1.2f);
+    CHECK(near(x[0], -1, 1e-4f) && near(x[1], 11, 1e-4f) && near(x[2], 11, 1e-4f) && near(x[3], -1, 1e-4f));
+    CHECK(near(x[4], 98, 1e-4f) && near(x[5], 122, 1e-4f));
+    float y[6] = { 0, 10, 10, 0, 10, 0 };
+    hud_widen(y, 6, 6, 1.0f);
+    CHECK(y[1] == 10 && y[0] == 0);
+    hud_widen(y, 5, 4, 2.0f);                // sobra (5 com k = 4): o último fica como veio
+    CHECK(near(y[0], -5, 1e-4f) && y[4] == 10);
+}
 static void test_medal_quad(void) {          // t = 0 embaixo da imagem, y da tela crescendo para baixo
-    const float m[3] = { 0.236f, 0.548f, 0.75f };
+    const float m[4] = { 0.236f, 0.548f, 0.75f, 1 };
     float qx[2], qy[2];
     hud_medal_quad(365, 522, 377, -269, m, qx, qy);
     CHECK(near(qx[0], 387.32f, 0.05f) && near(qx[1], 589.07f, 0.05f));
@@ -190,6 +205,7 @@ int main(void) {
     test_fill_right_mirrored();
     test_fill_too_wide();
     test_medal_parse();
+    test_widen();
     test_medal_quad();
     test_rgba_half();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

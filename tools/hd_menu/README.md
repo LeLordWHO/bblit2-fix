@@ -48,3 +48,19 @@ A folha `bin\hd\hud\hud_comparacao.png` mostra cada textura original (ampliada s
 | `bin\hd\hud\hud_comparacao.png` | original × HD lado a lado, para conferir |
 
 **As imagens geradas são do jogo: use no seu computador e não distribua o pacote.** Este repositório tem só os scripts.
+
+## HUD com medalhões (0.15)
+
+O mesmo `make_pack.py` grava também `bin\hd\hud\medalhao`: a barra de vida em cápsula com 6 partes e um medalhão com o
+retrato de cada personagem. Os retratos saem das imagens do próprio jogo (o Pernalonga do ícone "1 jogador",
+`Play1.bmp`, e o Taz da tela de título, `brazilian.bmp`), com o fundo azul tirado e ampliados pelo Real-ESRGAN.
+
+| Arquivo | O que é |
+|---|---|
+| `medalhao\<hash da silhueta>.bmp` | a moldura da barra, no lugar da silhueta |
+| `medalhao\<hash do preenchimento>.bmp` | o preenchimento amarelo e laranja, com as divisórias |
+| `medalhao\m_<hash>.bmp` e `.txt` | o medalhão e onde o mod o desenha, preso à silhueta |
+| `medalhao\medalhao_previa.png` | prévia das duas pontas do HUD, para conferir |
+
+Para voltar às silhuetas sem apagar nada: `style=0` em `[hud]` no `bblit2fix.ini`. O preenchimento da barra é sempre
+cortado pela vida, como no PlayStation (no PC ele vinha espremido).
