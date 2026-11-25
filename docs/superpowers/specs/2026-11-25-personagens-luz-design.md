@@ -84,7 +84,7 @@ O que o próprio mod desenha por cima precisa vir depois da composição, ou esc
 ### Volume
 
 - **Normais por ponto** (revisto na A4): as faces de cada peça são postas no mesmo sentido pelas arestas comuns (corrige os ~20% de arestas com o sentido trocado) e somadas por ponto com peso de área, no espaço de vista (X·D, Y·D, z). Cada canto de triângulo recebe essa média do lado da sua face que a câmera vê. Orientar cada triângulo para a câmera antes da soma, como estava aqui, apagava o brilho justamente no contorno: as faces de trás viradas anulam o lado da normal.
-- **Cor:** antes de ir para o OpenGL, a cor do vértice é multiplicada por um sombreado suave (luz fixa em relação à câmera, de cima e um pouco da esquerda) e ganha um brilho na borda, onde a normal fica de lado para a câmera.
+- **Cor** (revisto depois do primeiro teste do Night): antes de ir para o OpenGL, a cor do vértice é multiplicada por um sombreado suave, com a luz fixa em relação à câmera, de cima e da esquerda, uns 45°. Ela ganha um brilho na borda só do lado da sombra, onde a normal fica de lado para a câmera. A primeira luz, quase de frente, deixava tudo o que se vê do lado claro: na medição, a cor média ficou ×1,06 com 40/30 e o efeito não aparecia.
 - **Quadros interpolados:** as normais vêm dos triângulos do instantâneo, ligadas às mesmas chaves da interpolação.
 - **Quadro do próprio jogo** (decidido na A4): quando é mostrado (fps=30, tela dividida), sai de novo pela repetição do instantâneo no fim do quadro, com as normais do próprio quadro; sem atraso.
 - **Pontos sem normal:** objeto que acabou de aparecer fica com a cor original até ter normal, e nunca fica preto.
@@ -102,7 +102,7 @@ O que o próprio mod desenha por cima precisa vir depois da composição, ou esc
 | `outline` | 1 | 0 desliga, 1 liga |
 | `outline_width` | 2 | 1 a 6 pixels na tela |
 | `outline_strength` | 85 | 0 a 100, opacidade do traço |
-| `volume` | 40 | 0 a 100, força do sombreado |
+| `volume` | 60 | 0 a 100, força do sombreado |
 | `rim` | 30 | 0 a 100, força do brilho na borda |
 | `contact_shadows` | 40 | 0 a 100, força das sombras de contato |
 

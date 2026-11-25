@@ -142,7 +142,6 @@ static void vp(unsigned ptr, float x, float y, float z, int cls) {
 }
 static void begin_tris(void) { put(GR_BEGIN, 4, 0, 0, 0, 0, 0, 0); }
 static void end_tris(void) { put(GR_END, 0, 0, 0, 0, 0, 0, 0); }
-static const float LIT[3] = { -0.35f, 0.55f, 0.75f };   // luz antes de normalizar
 
 static void test_view(void) {
     float o[3]; toon_view(10, 20, -100, 50, o);
@@ -151,20 +150,31 @@ static void test_view(void) {
     CHECK(near3(o, 0.8f, 1.6f, 3, 1e-4f));
 }
 static void test_shade(void) {
-    float l = len3(LIT), n[3] = { LIT[0] / l, LIT[1] / l, LIT[2] / l }, m[3] = { -n[0], -n[1], -n[2] };
+    const float *n = toon_light_front, m[3] = { -n[0], -n[1], -n[2] };
     const float c[3] = { 0.8f, 0.5f, 0.2f }; float o[3];
-    toon_shade(c, n, n, 0.4f, 0.3f, o);
+    CHECK(fabsf(len3(toon_light_front) - 1) < 1e-4f && fabsf(len3(toon_light_side) - 1) < 1e-4f);
+    toon_shade(c, n, n, toon_light_front, 0.4f, 0.3f, o);
     CHECK(near3(o, 0.8f, 0.5f, 0.2f, 1e-4f));            // de frente para a luz e para a câmera: igual
-    toon_shade(c, m, n, 1, 0, o);
+    toon_shade(c, m, n, toon_light_front, 1, 0, o);
     CHECK(near3(o, 0.24f, 0.15f, 0.06f, 1e-4f));         // de costas para a luz, volume 1: 30% da cor
-    const float side[3] = { 1, 0, 0 }, v[3] = { 0, 0, 1 };
-    toon_shade(c, side, v, 0, 0, o);
+    const float right[3] = { 1, 0, 0 }, left[3] = { -1, 0, 0 }, v[3] = { 0, 0, 1 };
+    toon_shade(c, right, v, toon_light_side, 0, 0, o);
     CHECK(near3(o, 0.8f, 0.5f, 0.2f, 1e-6f));            // tudo em 0: identidade
-    toon_shade(c, side, v, 0, 1, o);
+    toon_shade(c, right, v, toon_light_side, 0, 1, o);
     CHECK(o[0] > 0.8f && o[1] > 0.5f && o[2] > 0.2f && o[0] <= 1 && o[1] <= 1 && o[2] <= 1);   // de lado: brilho na borda
     const float w[3] = { 1, 1, 1 };
-    toon_shade(w, side, v, 0, 1, o);
+    toon_shade(w, right, v, toon_light_side, 0, 1, o);
     CHECK(near3(o, 1, 1, 1, 1e-6f));                     // nunca passa de 1
+    // o brilho da borda fica do lado da sombra: na borda virada para a luz ele some, na de trás ele é inteiro
+    float lit[3], dark[3];
+    toon_shade(c, left, v, toon_light_side, 0, 1, lit);
+    toon_shade(c, right, v, toon_light_side, 0, 1, dark);
+    CHECK(lit[0] < 0.8f + 0.02f && dark[0] > 0.8f + 0.09f);
+    // luz de lado: a metade do personagem virada para longe da luz fica bem mais escura que a de frente para a câmera
+    float front[3], away[3];
+    toon_shade(w, v, v, toon_light_side, 0.4f, 0, front);
+    toon_shade(w, right, v, toon_light_side, 0.4f, 0, away);
+    CHECK(front[0] > 0.9f && away[0] < 0.8f);
 }
 static void test_normals_facing(void) {
     LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();

@@ -257,12 +257,14 @@ int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (
     return got;
 }
 
-void toon_shade(const float c[3], const float n[3], const float v[3], float volume, float rim, float out[3]) {
-    float L[3] = { TOON_LIGHT_X, TOON_LIGHT_Y, TOON_LIGHT_Z }, ll = sqrtf(dot3(L, L));
-    L[0] /= ll; L[1] /= ll; L[2] /= ll;
+const float toon_light_front[3] = { -0.352206f, 0.553467f, 0.754727f };   // (-0.35, 0.55, 0.75) normalizado
+const float toon_light_side[3] = { -0.609208f, 0.609208f, 0.507673f };    // (-0.6, 0.6, 0.5) normalizado
+
+void toon_shade(const float c[3], const float n[3], const float v[3], const float L[3], float volume, float rim, float out[3]) {
     float meio = 0.5f + 0.5f * dot3(n, L), s = 1 - volume * 0.7f * (1 - meio);
     float nv = dot3(n, v); nv = nv < 0 ? 0 : nv > 1 ? 1 : nv;
-    float b = rim * (1 - nv) * (1 - nv) * (1 - nv);
+    float t = (0.6f - meio) / 0.2f; t = t < 0 ? 0 : t > 1 ? 1 : t;   // lado da sombra: 1 com meio <= 0.4, 0 com meio >= 0.6
+    float b = rim * (1 - nv) * (1 - nv) * (1 - nv) * t * t * (3 - 2 * t);
     for (int k = 0; k < 3; k++) {
         float x = c[k] * s, y = x + (1 - x) * b * 0.5f;
         out[k] = y < 0 ? 0 : y > 1 ? 1 : y;

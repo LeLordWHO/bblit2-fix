@@ -82,12 +82,12 @@ void toon_nwork_free(TOON_NWORK *w);
 // ganharam normal. src->pos (se houver) dá as posições do quadro.
 int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (*nrm)[3], TOON_NWORK *w);
 
-// luz fixa em relação à câmera (de cima e um pouco da esquerda), antes de normalizar
-#define TOON_LIGHT_X -0.35f
-#define TOON_LIGHT_Y 0.55f
-#define TOON_LIGHT_Z 0.75f
-// cor sombreada: meio = 0.5 + 0.5·dot(n, L); s = 1 - volume·0.7·(1 - meio); borda = rim·(1 - clamp(dot(n, v)))³;
-// cor = c·s + (1 - c·s)·borda·0.5, cortada entre 0 e 1. volume e rim de 0 a 1; v = direção do ponto para a câmera
-void toon_shade(const float c[3], const float n[3], const float v[3], float volume, float rim, float out[3]);
+// luzes fixas em relação à câmera (unitárias): de frente (de cima e um pouco da esquerda, a da primeira versão) e de
+// lado (de cima e da esquerda, uns 45°: metade do personagem fica do lado escuro)
+extern const float toon_light_front[3], toon_light_side[3];
+// cor sombreada: meio = 0.5 + 0.5·dot(n, L); s = 1 - volume·0.7·(1 - meio); borda = rim·(1 - clamp(dot(n, v)))³ só do
+// lado da sombra (inteira com meio <= 0.4, some com meio >= 0.6); cor = c·s + (1 - c·s)·borda·0.5, cortada entre 0 e 1.
+// L unitária; volume e rim de 0 a 1; v = direção do ponto para a câmera
+void toon_shade(const float c[3], const float n[3], const float v[3], const float L[3], float volume, float rim, float out[3]);
 
 #endif

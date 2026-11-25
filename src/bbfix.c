@@ -32,7 +32,7 @@
 // ---------------------------------------------------------------- config / log
 static struct {
     int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 40, 30 };
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -73,7 +73,7 @@ static void load_config(void) {
     cfg.toon_strength = ini_int("toon", "outline_strength", 85);
     if (cfg.toon_strength < 0) cfg.toon_strength = 0; else if (cfg.toon_strength > 100) cfg.toon_strength = 100;
     if (!cfg.toon_strength) cfg.toon_outline = 0;
-    cfg.toon_volume   = ini_int("toon", "volume", 40);
+    cfg.toon_volume   = ini_int("toon", "volume", 60);
     if (cfg.toon_volume < 0) cfg.toon_volume = 0; else if (cfg.toon_volume > 100) cfg.toon_volume = 100;
     cfg.toon_rim      = ini_int("toon", "rim", 30);
     if (cfg.toon_rim < 0) cfg.toon_rim = 0; else if (cfg.toon_rim > 100) cfg.toon_rim = 100;
@@ -2942,6 +2942,7 @@ static float (*g_toon_nrm)[3];
 static int g_toon_vol_bad;             // sem memória: volume desligado
 static int g_toon_colok_n;             // quantas marcas podem estar ligadas (n de g_show da última preparação)
 static int g_toon_dbg;                 // debug Shift+F2: 0 normal, 1 volume desligado, 2 argila (só o sombreado, no máximo)
+static int g_toon_front;               // debug Ctrl+F2: 1 = luz de frente (a da primeira versão), para comparar com a de lado
 static int toon_vol_on(void) {
     return (cfg.toon_volume || cfg.toon_rim || g_toon_dbg == 2) && g_toon_dbg != 1 && !g_toon_vol_bad && !g_fx_bypass && g_rec_on &&
            !g_ip_tint && !g_cls_tint;
@@ -2950,7 +2951,8 @@ static int toon_shade_prepare(int interp) {
     static LONGLONG keep_t; static int keep_ok, keep_n;   // última preparação sem interpolação (mesmo tick: mesmas cores)
     g_tv_dirty = 0;
     static int keep_dbg;
-    if (!interp && keep_ok && keep_t == g_show_t && keep_dbg == g_toon_dbg && toon_vol_on() && g_rec_ok) return g_toon_shaded = keep_n;
+    if (!interp && keep_ok && keep_t == g_show_t && keep_dbg == (g_toon_dbg | g_toon_front << 4) && toon_vol_on() && g_rec_ok)
+        return g_toon_shaded = keep_n;
     keep_ok = 0; g_toon_shaded = 0;
     if (g_toon_colok && g_toon_colok_n) memset(g_toon_colok, 0, (size_t)g_toon_colok_n);
     g_toon_colok_n = 0;
@@ -2988,7 +2990,7 @@ static int toon_shade_prepare(int interp) {
         float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
         if (!(l > 0)) continue;
         float v[3] = { -q[0] / l, -q[1] / l, -q[2] / l };
-        toon_shade(col, n, v, vol, rim, g_toon_col[i]);
+        toon_shade(col, n, v, g_toon_front ? toon_light_front : toon_light_side, vol, rim, g_toon_col[i]);
         g_toon_colok[i] = 1; g_toon_shaded++;
         if (cfg.debug) {
             float y0 = 0.3f * col[0] + 0.59f * col[1] + 0.11f * col[2], y1 = 0.3f * g_toon_col[i][0] + 0.59f * g_toon_col[i][1] + 0.11f * g_toon_col[i][2];
@@ -2996,7 +2998,7 @@ static int toon_shade_prepare(int interp) {
         }
     }
     g_toon_colok_n = g_show.n;
-    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; keep_dbg = g_toon_dbg; }
+    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; keep_dbg = g_toon_dbg | g_toon_front << 4; }
     if (cfg.debug) {
         static int nf; static double acc; LARGE_INTEGER t1, f; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f);
         acc += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
@@ -5611,6 +5613,9 @@ static void debug_keys(void) {
     if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {   // Shift+F2: diagnóstico do volume
         g_toon_dbg = (g_toon_dbg + 1) % 3;
         logf_("Shift+F2: volume %s", g_toon_dbg == 1 ? "DESLIGADO (para comparar)" : g_toon_dbg == 2 ? "em ARGILA (so o sombreado, no maximo)" : "normal");
+    } else if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) {   // Ctrl+F2: luz de frente ou de lado
+        g_toon_front = !g_toon_front;
+        logf_("Ctrl+F2: luz do volume %s", g_toon_front ? "DE FRENTE (primeira versao)" : "de lado (padrao)");
     } else if (d2 && !prev2 && g_rec_on) {          // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
         if (!g_ip_tint && !g_cls_tint) { g_ip_tint = 1; logf_("F2: pintura do que nao e interpolado LIGADA"); }
         else if (g_ip_tint) {
