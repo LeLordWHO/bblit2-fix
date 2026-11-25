@@ -332,6 +332,18 @@ static void test_menu_find_short_title(void) {  // título curto em cima de um p
     menu_find(g, n, 1, &t, &c);
     CHECK(t.ok && c.ok);
 }
+static void test_glyph_full_cell(void) {      // o jogo mostra só a largura da letra original (s de 0 a avanço/16): o quad
+    float x[4] = { 100, 160, 160, 100 }, s[4] = { 0, 0.625f, 0.625f, 0 };  // passa a mostrar a célula inteira (s 0..1)
+    glyph_full_cell(x, s, 4, 4);
+    CHECK(fabsf(x[1] - 196) < 0.01f && fabsf(x[2] - 196) < 0.01f && s[1] == 1 && s[2] == 1);
+    CHECK(x[0] == 100 && x[3] == 100 && s[0] == 0 && s[3] == 0);
+    float x2[6] = { 10, 30, 30, 10, 30, 10 }, s2[6] = { 0.25f, 0.75f, 0.75f, 0.25f, 0.75f, 0.25f };   // triângulos, s de 1/4 a 3/4
+    glyph_full_cell(x2, s2, 6, 6);
+    CHECK(fabsf(x2[0]) < 0.01f && fabsf(x2[1] - 40) < 0.01f && s2[0] == 0 && s2[1] == 1);
+    float x3[4] = { 0, 0, 0, 0 }, s3[4] = { 0.5f, 0.5f, 0.5f, 0.5f };       // sem largura: fica como está
+    glyph_full_cell(x3, s3, 4, 4);
+    CHECK(s3[0] == 0.5f && x3[1] == 0);
+}
 static void test_menu_ribbon_quad(void) {
     MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
     menu_ribbon_quad(&t, 1, q);              // q = x0, x1, ylo, yhi, x de s = 1/4 e de s = 3/4
@@ -389,6 +401,7 @@ int main(void) {
     test_menu_find_middle_item();
     test_menu_find_white_first_item();
     test_menu_find_short_title();
+    test_glyph_full_cell();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

@@ -306,3 +306,16 @@ int menu_font_width(int orig_cx, int new_cx, int new_ave) {
     int w = (int)floor((double)new_ave * orig_cx / new_cx);
     return w < 1 ? 1 : w;
 }
+void glyph_full_cell(float *x, float *s, int n, int k) {
+    for (int g = 0; g + k <= n; g += k) {
+        int i0 = g, i1 = g;
+        for (int i = g + 1; i < g + k; i++) { if (s[i] < s[i0]) i0 = i; if (s[i] > s[i1]) i1 = i; }
+        float s0 = s[i0], s1 = s[i1];
+        if (s1 - s0 < 1e-4f) continue;
+        float ax = (x[i1] - x[i0]) / (s1 - s0), xa = x[i0] - ax * s0;          // x em s = 0 e unidades por s
+        for (int i = g; i < g + k; i++) {
+            if (fabsf(s[i] - s0) < 1e-4f) { s[i] = 0; x[i] = xa; }
+            else if (fabsf(s[i] - s1) < 1e-4f) { s[i] = 1; x[i] = xa + ax; }
+        }
+    }
+}

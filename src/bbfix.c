@@ -2361,6 +2361,16 @@ static void medal_widen(void) {
 }
 // menus da Opção 1: letras do pacote novo com a cor do vértice trocada (menu_color)
 static int glyph_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_GLYPH && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
+// a letra nova é mais larga que a original (contorno e sombra): o quad passa a mostrar a célula inteira da textura
+static void glyph_cell(void) {
+    float x[48], sv[48]; int k = sh_mode == GL_QUADS ? 4 : 6;
+    for (int i = 0; i < sh_n; i++) { float w = sh_v[i].tc[3] != 0 ? sh_v[i].tc[3] : 1; x[i] = sh_v[i].x; sv[i] = sh_v[i].tc[0] / w; }
+    static int nl;
+    if (cfg.debug && nl < 6 && sh_n >= k) { nl++; float a = 1, b = 0; for (int i = 0; i < k; i++) { a = fminf(a, sv[i]); b = fmaxf(b, sv[i]); }
+        logf_("letras: textura %u mostrada de s %.3f a %.3f (agora 0 a 1)", sh_tex, a, b); }
+    glyph_full_cell(x, sv, sh_n, k);
+    for (int i = 0; i < sh_n; i++) { float w = sh_v[i].tc[3] != 0 ? sh_v[i].tc[3] : 1; sh_v[i].x = x[i]; sh_v[i].tc[0] = sv[i] * w; }
+}
 static void glyph_recolor(void) {
     static float seen[12][4]; static int ns;
     for (int i = 0; i < sh_n; i++) {
@@ -2460,6 +2470,10 @@ static void mn_draw(int post) {                    // post = 0: fita (antes da l
     glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
     glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
     glDepthMask(GL_FALSE);
+    if (toon_pre_on()) {   // como o medalhão: grava profundidade onde aparece, e o contorno do cenário não passa por cima
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+    }
     glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glColor4f(1, 1, 1, a);
@@ -2668,7 +2682,7 @@ static void APIENTRY h_End(void) {
         if (sh_do & SH_DO_MEDAL) medal_widen();
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
-        if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(0); glyph_recolor(); }
+        if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(0); glyph_recolor(); glyph_cell(); }
         sh_replay(&cur); glEnd();
         if (sh_do & SH_DO_MEDAL) medal_draw();
         if (sh_do & SH_DO_GLYPH) mn_draw(1);
