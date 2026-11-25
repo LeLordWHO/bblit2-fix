@@ -372,6 +372,52 @@ static void test_normals_cap(void) {   // espaço de trabalho pequeno: o que nã
     CHECK(got >= 0 && got <= 6);
     toon_nwork_free(&w);
 }
+
+// ---------------------------------------------------------------- sombras de contato (etapa A5)
+#define AG 64
+static float AD[AG * AG];
+static const TOON_CAM CAMF = { 0, 0, AG, AG, -32, 32, -32, 32, 640, 65536 };   // um pixel = 1,56 unidade a D = 1000
+static void ad_fill(float (*D)(int x, int y)) { for (int y = 0; y < AG; y++) for (int x = 0; x < AG; x++) { float d = D(x, y); AD[y * AG + x] = d < 0 ? 1.0f : d / 65536.0f; } }
+static float ao(int x, int y, const TOON_CAM *c) { return toon_ao_ref(AD, AG, AG, x, y, c, 60, 0); }
+static void test_cam_view(void) {
+    float o[3];
+    toon_cam_view(&CAMF, 32, 32, 1000 / 65536.0f, o);
+    CHECK(near3(o, 0, 0, -1000, 1e-2f));
+    toon_cam_view(&CAMF, 64, 32, 1000 / 65536.0f, o);
+    CHECK(near3(o, 50, 0, -1000, 1e-2f));
+    TOON_CAM c2 = CAMF; c2.vx = 64;
+    toon_cam_view(&c2, 128, 32, 1000 / 65536.0f, o);
+    CHECK(near3(o, 50, 0, -1000, 1e-2f));                // viewport deslocada: mesmo ponto
+}
+static void test_ao_radius(void) {
+    CHECK(fabsf(toon_ao_radius_px(&CAMF, 60, 1000) - 38.4f) < 1e-3f);
+    CHECK(fabsf(toon_ao_radius_px(&CAMF, 60, 2000) - 19.2f) < 1e-3f);
+    CHECK(toon_ao_radius_px(&CAMF, 60, 40000) == 1.5f && toon_ao_radius_px(&CAMF, 60, 500) == 48.0f);
+}
+static float d_flat(int x, int y) { (void)x; (void)y; return 1000; }
+static float d_slope(int x, int y) { (void)x; return 1000 + 4.0f * (32 - y); }
+static float d_concave(int x, int y) { (void)x; return y >= 32 ? 1000 : 1000 - 4.0f * (32 - y); }   // chão vindo para a câmera até a parede
+static float d_convex(int x, int y) { (void)x; return y >= 32 ? 1000 : 1000 + 4.0f * (32 - y); }
+static float d_halo(int x, int y) { return x >= 24 && x < 40 && y >= 24 && y < 40 ? 400 : 3000; }
+static float d_sky(int x, int y) { return y >= 48 ? -1 : d_concave(x, y); }
+static float d_split(int x, int y) { (void)y; return x < 32 ? 1000 : 1000 - 4.0f * (x - 31); }   // parede só na metade direita
+static void test_ao_flat(void) { ad_fill(d_flat); CHECK(ao(32, 32, &CAMF) < 0.02f); ad_fill(d_slope); CHECK(ao(32, 32, &CAMF) < 0.02f); }
+static void test_ao_corner(void) {
+    ad_fill(d_concave); float a = ao(32, 30, &CAMF);
+    CHECK(a > 0.15f && a <= 1);                           // canto entre chão e parede
+    ad_fill(d_convex); CHECK(ao(32, 30, &CAMF) < 0.02f);  // quina para fora
+}
+static void test_ao_halo(void) { ad_fill(d_halo); CHECK(ao(40, 32, &CAMF) < 0.02f && ao(23, 32, &CAMF) < 0.02f); }
+static void test_ao_sky(void) {
+    ad_fill(d_sky); CHECK(ao(32, 50, &CAMF) == 0);
+    float a = ao(32, 30, &CAMF); CHECK(a >= 0 && a <= 1);
+}
+static void test_ao_viewport(void) {
+    ad_fill(d_split);
+    CHECK(ao(30, 32, &CAMF) > 0.15f);                      // a tela inteira vê a parede da direita
+    TOON_CAM left = { 0, 0, 32, AG, -16, 16, -32, 32, 640, 65536 };
+    CHECK(ao(30, 32, &left) < 0.02f);                      // tela dividida: a outra viewport não conta
+}
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
     test_edge(); test_radius(); test_gl_names();
@@ -379,6 +425,7 @@ int main(void) {
     test_view(); test_shade(); test_normals_facing(); test_normals_shared(); test_normals_closed(); test_normals_lonely();
     test_normals_behind(); test_normals_hud(); test_normals_translucent(); test_normals_src(); test_normals_cap();
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
+    test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;

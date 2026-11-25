@@ -90,4 +90,18 @@ extern const float toon_light_front[3], toon_light_side[3];
 // L unitária; volume e rim de 0 a 1; v = direção do ponto para a câmera
 void toon_shade(const float c[3], const float n[3], const float v[3], const float L[3], float volume, float rim, float out[3]);
 
+// ---------------------------------------------------------------- sombras de contato (etapa A5)
+// câmera de um alvo: viewport em pixels do alvo, glOrtho (esquerda, direita, baixo, cima), K e o plano de longe
+typedef struct { float vx, vy, vw, vh, l, r, b, t, K, zfar; } TOON_CAM;
+// ponto de vista do centro de pixel (fx, fy) com profundidade depth01: D = depth01·zfar, (sx, sy) do glOrtho,
+// out = (sx·D/K, sy·D/K, -D)
+void toon_cam_view(const TOON_CAM *c, float fx, float fy, float depth01, float out[3]);
+// raio R (unidades do mundo) a distância D, em pixels do alvo, cortado entre 1,5 e 48
+float toon_ao_radius_px(const TOON_CAM *c, float R, float D);
+// referência do shader das sombras de contato: oclusão (0 a 1) no pixel (x, y) de uma grade de profundidades (1 = céu).
+// Normal pela profundidade dos vizinhos (em cada eixo, o lado mais parecido), 12 amostras numa espiral de 3 voltas
+// (ângulo inicial rot·π/8); amostra fora da viewport, no céu ou mais longe que R não conta; termo =
+// max(0, dot(v/|v|, n) - 0,1)·(1 - (|v|/R)²); oclusão = min(1, 1,5·2·soma/12)
+float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot);
+
 #endif

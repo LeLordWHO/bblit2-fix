@@ -270,3 +270,65 @@ void toon_shade(const float c[3], const float n[3], const float v[3], const floa
         out[k] = y < 0 ? 0 : y > 1 ? 1 : y;
     }
 }
+
+// ---------------------------------------------------------------- sombras de contato (etapa A5)
+void toon_cam_view(const TOON_CAM *c, float fx, float fy, float depth01, float out[3]) {
+    float D = depth01 * c->zfar;
+    float sx = c->l + (fx - c->vx) / c->vw * (c->r - c->l), sy = c->b + (fy - c->vy) / c->vh * (c->t - c->b);
+    out[0] = sx * D / c->K; out[1] = sy * D / c->K; out[2] = -D;
+}
+
+float toon_ao_radius_px(const TOON_CAM *c, float R, float D) {
+    float r = D > 0 ? R * c->K / D * (c->vw / (c->r - c->l)) : 48;
+    return r < 1.5f ? 1.5f : r > 48 ? 48 : r;
+}
+
+#define TOON_SKY01 0.9999f
+static int ao_inside(const TOON_CAM *c, int w, int h, int x, int y) {
+    return x >= 0 && y >= 0 && x < w && y < h && x >= c->vx && y >= c->vy && x < c->vx + c->vw && y < c->vy + c->vh;
+}
+// tangente no eixo (dx, dy): o vizinho válido com a profundidade mais parecida, sempre no sentido +eixo; 0 = nenhum
+static int ao_tangent(const float *d, int w, int h, int x, int y, int dx, int dy, const TOON_CAM *c, const float P[3], float t[3]) {
+    float dc = d[y * w + x], best = 2; int got = 0;
+    for (int s = 1; s >= -1; s -= 2) {
+        int qx = x + s * dx, qy = y + s * dy;
+        if (!ao_inside(c, w, h, qx, qy)) continue;
+        float dq = d[qy * w + qx];
+        if (dq >= TOON_SKY01 || fabsf(dq - dc) >= best) continue;
+        float Q[3]; toon_cam_view(c, qx + 0.5f, qy + 0.5f, dq, Q);
+        for (int k = 0; k < 3; k++) t[k] = (Q[k] - P[k]) * (float)s;
+        best = fabsf(dq - dc); got = 1;
+    }
+    return got;
+}
+
+float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot) {
+    if (!ao_inside(c, w, h, x, y)) return 0;
+    float dc = depth01[y * w + x];
+    if (dc >= TOON_SKY01) return 0;
+    float P[3], tx[3], ty[3], n[3];
+    toon_cam_view(c, x + 0.5f, y + 0.5f, dc, P);
+    if (!ao_tangent(depth01, w, h, x, y, 1, 0, c, P, tx) || !ao_tangent(depth01, w, h, x, y, 0, 1, c, P, ty)) return 0;
+    n[0] = tx[1] * ty[2] - tx[2] * ty[1]; n[1] = tx[2] * ty[0] - tx[0] * ty[2]; n[2] = tx[0] * ty[1] - tx[1] * ty[0];
+    float ln = sqrtf(dot3(n, n));
+    if (!(ln > 0)) return 0;
+    float side = dot3(n, P) > 0 ? -1.0f : 1.0f;            // para a câmera: dot(n, -P) > 0
+    for (int k = 0; k < 3; k++) n[k] *= side / ln;
+    float rpx = toon_ao_radius_px(c, R, -P[2]), sum = 0;
+    for (int i = 0; i < 12; i++) {
+        float a = (i + 0.5f) / 12, ang = a * 3 * 6.2831853f + (float)rot * 0.39269908f;
+        int qx = (int)floorf(x + 0.5f + cosf(ang) * a * rpx), qy = (int)floorf(y + 0.5f + sinf(ang) * a * rpx);
+        if (!ao_inside(c, w, h, qx, qy)) continue;
+        float dq = depth01[qy * w + qx];
+        if (dq >= TOON_SKY01) continue;
+        float Q[3], v[3];
+        toon_cam_view(c, qx + 0.5f, qy + 0.5f, dq, Q);
+        for (int k = 0; k < 3; k++) v[k] = Q[k] - P[k];
+        float L = sqrtf(dot3(v, v));
+        if (L > R || L < 1e-6f) continue;
+        float cs = dot3(v, n) / L - 0.1f;
+        if (cs > 0) sum += cs * (1 - (L / R) * (L / R));
+    }
+    float occ = 1.5f * 2 * sum / 12;
+    return occ > 1 ? 1 : occ;
+}
