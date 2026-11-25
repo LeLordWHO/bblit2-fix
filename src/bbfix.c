@@ -24,13 +24,14 @@
 #include "pacer.h"
 #include "interp.h"
 #include "coloradj.h"
+#include "toon.h"
 
 #define FIX_VERSION "0.14"
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -65,6 +66,12 @@ static void load_config(void) {
     cfg.vsync     = ini_int("video", "vsync", 1);
     cfg.fps       = ini_int("video", "fps", 0);
     cfg.fps_jump  = ini_int("video", "fps_jump", 500);
+    cfg.toon_outline  = ini_int("toon", "outline", 1) != 0;
+    cfg.toon_width    = ini_int("toon", "outline_width", 2);
+    if (cfg.toon_width < 1) cfg.toon_width = 1; else if (cfg.toon_width > 6) cfg.toon_width = 6;
+    cfg.toon_strength = ini_int("toon", "outline_strength", 85);
+    if (cfg.toon_strength < 0) cfg.toon_strength = 0; else if (cfg.toon_strength > 100) cfg.toon_strength = 100;
+    if (!cfg.toon_strength) cfg.toon_outline = 0;
     cfg.xinput    = ini_int("pad", "xinput", 1);
     cfg.unlock_joy= ini_int("pad", "unlock_dinput_joystick", 0);
     cfg.a_enter   = ini_int("pad", "a_is_enter", 1);
@@ -311,6 +318,8 @@ static int g_prev_ok, g_pair_ok;        // A completo; par A, B válido para int
 static LONGLONG g_show_t, g_prev_t;     // QPC do fim de B e de A
 static DWORD g_show_tick, g_prev_tick;  // contador de ticks do jogo ([0x4d0708]) em B e em A
 static int g_rec_on, g_replaying, g_rec_ok, g_rec_bad, g_rec_draws;   // gravando; repetindo agora; instantâneo pronto; invalidado
+static int g_extra_on;   // quadros extras (fps > 30); sem eles a gravação pode servir só ao contorno
+static int toon_on(void) { return cfg.toon_outline != 0; }   // Projeto A: algum efeito que precisa da gravação
 static void rec(unsigned op, unsigned u0, unsigned u1, unsigned u2, const double *d, int nd) {
     if (!g_rec_on || g_replaying) return;
     unsigned u[3] = { u0, u1, u2 };
@@ -329,9 +338,8 @@ static unsigned g_tag_k0[TAG_CAP], g_tag_k1[TAG_CAP], g_tag_fr[TAG_CAP], g_tag_f
 static int g_tag_on;
 static DWORD g_tag_list[TAG_CAP]; static int g_tag_n;   // posições marcadas neste quadro
 // medição A1 (debug F2, 3º estado): de onde veio cada posição do pool (cenário, peça de malha por local de chamada, sprite)
-enum { CLS_NONE, CLS_BLOCK, CLS_MESH1, CLS_MESH2, CLS_MESH3, CLS_MESH4, CLS_SPRITE, CLS_N };
 static unsigned char g_tag_cls[TAG_CAP], g_tag_cur_cls;
-static long g_cls_pieces[CLS_N];   // peças de malha marcadas por local de chamada
+static long g_cls_pieces[TOON_CLS_N];   // peças de malha marcadas por local de chamada
 static void tag_slot(DWORD slot, unsigned k0, unsigned k1) {
     if (slot >= TAG_CAP) return;
     if (g_tag_fr[slot] != g_tag_frame) { g_tag_fr[slot] = g_tag_frame; g_tag_list[g_tag_n++] = slot; }
@@ -356,16 +364,16 @@ static void pt_capture(PT_TAB *t) {                    // no fim do quadro, o po
     }
 }
 static void rec_vtx(const void *p, double x, double y, double z, double w) {
-    double d[4] = { x, y, z, w };
+    double d[5] = { x, y, z, w, TOON_CLS_NONE };          // d[4]: origem do ponto (toon.h), para o contorno
     unsigned k0 = 0, k1 = 0;
     if (p && g_tag_on && g_rec_on && !g_replaying) {
         DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
         if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
             DWORD sl = (a - start) >> 4;
-            if (g_tag_fr[sl] == g_tag_frame) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; }
+            if (g_tag_fr[sl] == g_tag_frame) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; d[4] = g_tag_cls[sl]; }
         }
     }
-    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 4);
+    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 5);
 }
 static void rec_invalidate(void) { g_rec_bad = 1; g_rec_ok = 0; g_pair_ok = 0; }
 static int pair_alloc(void);
@@ -378,11 +386,13 @@ static void rec_init(void) {
     cfg.fps = pacer_fps(want, hz);
     if (want == 0) logf_("fps=0: taxa do monitor, %d quadros por segundo", cfg.fps);
     else if (cfg.fps == 30 && want != 30) logf_("fps=%d nao suportado (0, 30 ou de 31 a 360): usando 30", want);
-    if (cfg.fps <= 30) return;
+    g_extra_on = cfg.fps > 30;
+    if (!g_extra_on && !toon_on()) return;
     GR_CMD *b = malloc(sizeof(GR_CMD) * REC_CAP * 3);
     if (!b || !pair_alloc()) { logf_("fps=%d: sem memoria para o instantaneo, usando 30", cfg.fps); cfg.fps = 30; return; }
     gr_init(&g_rec, b, REC_CAP); gr_init(&g_show, b + REC_CAP, REC_CAP); gr_init(&g_prev, b + 2 * REC_CAP, REC_CAP); g_rec_on = 1;
-    logf_("fps=%d: gravando o desenho de cada tick para os quadros extras", cfg.fps);
+    if (g_extra_on) logf_("fps=%d: gravando o desenho de cada tick para os quadros extras", cfg.fps);
+    else logf_("contorno: gravando o desenho de cada quadro (fps=30, sem quadros extras)");
 }
 // começo do instantâneo (fim do after_swap): estado inicial lido do OpenGL, para a repetição começar igual
 static void tag_new_frame(void);
@@ -2384,31 +2394,31 @@ static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL,
 // (vermelho 0x464721, verde 0x469b16, azul 0x463f62, amarelo 0x469ad5), sprites em ciano, sem marca em magenta.
 // O log soma, a cada 150 quadros, vértices desenhados e peças marcadas por classe.
 static int g_cls_tint, g_cls_prev_extra;
-static long g_cls_v[CLS_N], g_cls_frames, g_cls_zmin[CLS_N], g_cls_zmax[CLS_N];
+static long g_cls_v[TOON_CLS_N], g_cls_frames, g_cls_zmin[TOON_CLS_N], g_cls_zmax[TOON_CLS_N];
 static void cls_reset(void) {
     memset(g_cls_v, 0, sizeof g_cls_v); memset(g_cls_pieces, 0, sizeof g_cls_pieces); g_cls_frames = 0;
-    for (int i = 0; i < CLS_N; i++) { g_cls_zmin[i] = 1L << 30; g_cls_zmax[i] = -(1L << 30); }
+    for (int i = 0; i < TOON_CLS_N; i++) { g_cls_zmin[i] = 1L << 30; g_cls_zmax[i] = -(1L << 30); }
 }
 static void cls_vertex(const GLfloat *p) {
-    int c = CLS_NONE;
+    int c = TOON_CLS_NONE;
     DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
     if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
         DWORD sl = (a - start) >> 4;
         if (g_tag_fr[sl] == g_tag_frame) c = g_tag_cls[sl];
     }
-    if (c >= CLS_N) c = CLS_NONE;
+    if (c >= TOON_CLS_N) c = TOON_CLS_NONE;
     g_cls_v[c]++;
     long z = (long)p[2];
     if (z < g_cls_zmin[c]) g_cls_zmin[c] = z;
     if (z > g_cls_zmax[c]) g_cls_zmax[c] = z;
-    static const GLfloat tint[CLS_N][3] = { { 1, .2f, 1 }, { 1, 1, 1 }, { 1, .15f, .15f }, { .15f, 1, .15f }, { .3f, .45f, 1 }, { 1, 1, .15f }, { .2f, 1, 1 } };
-    if (c == CLS_BLOCK) r_Color4f(pr_col[0], pr_col[1], pr_col[2], pr_col[3]);
+    static const GLfloat tint[TOON_CLS_N][3] = { { 1, .2f, 1 }, { 1, 1, 1 }, { 1, .15f, .15f }, { .15f, 1, .15f }, { .3f, .45f, 1 }, { 1, 1, .15f }, { .2f, 1, 1 } };
+    if (c == TOON_CLS_BLOCK) r_Color4f(pr_col[0], pr_col[1], pr_col[2], pr_col[3]);
     else r_Color4f(tint[c][0], tint[c][1], tint[c][2], pr_col[3]);
 }
 static void cls_frame_end(void) {
     if (!g_cls_tint || ++g_cls_frames < 150) return;
-    static const char *nm[CLS_N] = { "sem marca", "cenario", "malha 464721", "malha 469b16", "malha 463f62", "malha 469ad5", "sprites" };
-    for (int i = 0; i < CLS_N; i++)
+    static const char *nm[TOON_CLS_N] = { "sem marca", "cenario", "malha 464721", "malha 469b16", "malha 463f62", "malha 469ad5", "sprites" };
+    for (int i = 0; i < TOON_CLS_N; i++)
         if (g_cls_v[i] || g_cls_pieces[i])
             logf_("A1: %-13s %7.0f vertices/quadro, %6.1f pecas/quadro, z %ld..%ld", nm[i], (double)g_cls_v[i] / g_cls_frames,
                   (double)g_cls_pieces[i] / g_cls_frames, g_cls_v[i] ? g_cls_zmin[i] : 0, g_cls_v[i] ? g_cls_zmax[i] : 0);
@@ -2652,7 +2662,7 @@ static int split_screen(void) {                      // tela dividida: o jogo de
     if (on != last) { if (last >= 0 || on) logf_("fps: tela dividida %s", on ? "ligada: quadros extras sem interpolar" : "desligada: interpolacao de volta"); last = on; }
     return on;
 }
-static int ip_active(void) { return g_rec_on && g_tag_on && !g_extra_off && g_pair_ok && g_swap_dc && !(g_hwnd && IsIconic(g_hwnd)) && !split_screen(); }
+static int ip_active(void) { return g_rec_on && g_extra_on && g_tag_on && !g_extra_off && g_pair_ok && g_swap_dc && !(g_hwnd && IsIconic(g_hwnd)) && !split_screen(); }
 static double ip_alpha_now(void) {                     // posição entre A e B, pelo tempo desde o fim de B
     LARGE_INTEGER now; QueryPerformanceCounter(&now);
     double span = (double)(g_show_t - g_prev_t);
@@ -2705,7 +2715,7 @@ static unsigned tag_occ(DWORD p) {
 static int __cdecl bbfix_room(void *blk) {             // 0x405470(bloco*): o ponto i do bloco vai para a posição usada + i
     if (blk && G_POOL) {
         DWORD first = G_POOL_USED, n = *(volatile DWORD *)((BYTE *)blk + 0x10), oc = tag_occ((DWORD)(ULONG_PTR)blk);
-        g_tag_cur_cls = CLS_BLOCK;
+        g_tag_cur_cls = TOON_CLS_BLOCK;
         for (DWORD i = 0; i < n && i < 0x4000; i++) tag_slot(first + i, (unsigned)(ULONG_PTR)blk, ip_key1(oc, n, i));
     }
     return ((int (__cdecl *)(void *))0x405470)(blk);
@@ -2729,7 +2739,7 @@ static void tag_mesh(void *mesh) {
 int __cdecl bbfix_mesh_a(void *mesh, int a, int b);
 int __cdecl bbfix_mesh_b(void *mesh);
 static void mesh_site(DWORD ret) {  // volta para o jogo logo depois da chamada trocada (call rel32, 5 bytes)
-    g_tag_cur_cls = ret == 0x464726 ? CLS_MESH1 : ret == 0x469b1b ? CLS_MESH2 : ret == 0x463f67 ? CLS_MESH3 : ret == 0x469ada ? CLS_MESH4 : CLS_NONE;
+    g_tag_cur_cls = ret == 0x464726 ? TOON_CLS_MESH1 : ret == 0x469b1b ? TOON_CLS_MESH2 : ret == 0x463f67 ? TOON_CLS_MESH3 : ret == 0x469ada ? TOON_CLS_MESH4 : TOON_CLS_NONE;
     g_cls_pieces[g_tag_cur_cls]++;
 }
 int __cdecl bbfix_mesh_a(void *mesh, int a, int b) { mesh_site((DWORD)(ULONG_PTR)__builtin_return_address(0)); tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *, int, int))0x406d90)(mesh, a, b); }
@@ -2775,7 +2785,7 @@ static const struct { DWORD slot, fn; } g_prims[] = {
 static void tag_sprite(DWORD site, DWORD before, DWORD after) {
     if (!g_tag_on || after <= before || after - before > 0x3FFF) return;
     DWORD n = after - before, oc = tag_occ(site);
-    g_tag_cur_cls = CLS_SPRITE;
+    g_tag_cur_cls = TOON_CLS_SPRITE;
     for (DWORD i = 0; i < n; i++) { unsigned k0, k1; ip_sprite_key(site, oc, n, i, &k0, &k1); tag_slot(before + i, k0, k1); }
 }
 void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before) { tag_sprite(site, before, G_POOL_USED); }
@@ -2823,7 +2833,7 @@ static void install_tags(void) {
     logf_("fps: corte do cenario alargado (x%.2f, y%.2f) %s", WALK_FX, WALK_FY, wk ? "ligado" : "com falha");
 }
 static void install_pacer(void) {
-    if (!g_rec_on) return;
+    if (!g_rec_on || !g_extra_on) return;
     char r[5]; DWORD rel = (DWORD)(ULONG_PTR)bbfix_pacer - (0x4013a1 + 5);
     r[0] = (char)0xE8; memcpy(r + 1, &rel, 4);
     if (!patch_bytes(0x4013a1, "\xE8\x5A\x43\x01\x00", 5, r)) { g_rec_on = 0; logf_("fps: chamada da espera do jogo nao encontrada, usando 30"); }
@@ -2864,10 +2874,10 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
     if (name[0] == 'g' && name[1] == 'l' && name[2] != 'u') {
         for (size_t i = 0; i < sizeof gl_hooks / sizeof *gl_hooks; i++)
             if (!strcmp(name + 2, gl_hooks[i].name)) { *gl_hooks[i].real = (void *)p; return (FARPROC)gl_hooks[i].hook; }
-        if (cfg.debug || cfg.fps > 30)
+        if (cfg.debug || g_rec_on)
             for (size_t i = 0; i < sizeof gl_rec_hooks / sizeof *gl_rec_hooks; i++)
                 if (!strcmp(name + 2, gl_rec_hooks[i].name)) { *gl_rec_hooks[i].real = (void *)p; return (FARPROC)gl_rec_hooks[i].hook; }
-        if (cfg.hud_probe || cfg.hud_shadow || cfg.debug || cfg.fps > 30)
+        if (cfg.hud_probe || cfg.hud_shadow || cfg.debug || g_rec_on)
             for (size_t i = 0; i < sizeof gl_probe_hooks / sizeof *gl_probe_hooks; i++)
                 if (!strcmp(name + 2, gl_probe_hooks[i].name)) { *gl_probe_hooks[i].real = (void *)p; return (FARPROC)gl_probe_hooks[i].hook; }
     }
