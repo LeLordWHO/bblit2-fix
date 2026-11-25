@@ -1755,23 +1755,25 @@ static MEDAL *medal_find(GLuint sil) { for (unsigned i = 0; i < GLN_MEDAL_N; i++
 static void medal_forget(GLuint name) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (g_medal[i].sil == name) g_medal[i].sil = 0; }
 static void medal_reset(void) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) g_medal[i].sil = 0; }   // contexto apagado
 static unsigned char *file_read(const char *path, size_t *n);
-static void medal_load(unsigned long long hs, GLuint sil) {
-    int slot = hs == 0x6153c0570df99ae9ULL ? 0 : hs == 0x3ff28889dc2f9625ULL ? 1 : -1;
-    if (slot < 0) return;
+static int medal_slot(unsigned long long hs) { return hs == 0x6153c0570df99ae9ULL ? 0 : hs == 0x3ff28889dc2f9625ULL ? 1 : -1; }
+// 1 = medalhão pronto para a silhueta `sil` (textura criada, posição lida)
+static int medal_load(unsigned long long hs, GLuint sil) {
+    int slot = medal_slot(hs);
+    if (slot < 0) return 0;
     static unsigned char bad[GLN_MEDAL_N];
     MEDAL *e = &g_medal[slot]; e->sil = 0;
     char p[MAX_PATH], txt[96] = ""; size_t n = 0; float m[4];
     snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.txt", g_dir, hs);
     unsigned char *b = file_read(p, &n);
     if (b) { memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1); free(b); }
-    if (!hud_medal_parse(txt, m)) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (sem medalhao)", p); return; }
+    if (!hud_medal_parse(txt, m)) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (sem medalhao; fica a silhueta de antes)", p); return 0; }
     snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.bmp", g_dir, hs);
     b = file_read(p, &n);
     int W = 0, H = 0; uint32_t *px = NULL;
     if (b && bmp32_parse(b, n, &W, &H, NULL) && W == H && W >= 16 && !(W & (W - 1)) && (px = malloc((size_t)W * H * 4)))
         bmp32_parse(b, n, &W, &H, px);
     free(b);
-    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (quadrado, potencia de 2, 32 bits): sem medalhao", p); return; }
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (quadrado, potencia de 2, 32 bits): sem medalhao; fica a silhueta de antes", p); return 0; }
     GLuint tex = GLN_MEDAL_BASE + (GLuint)slot;
     GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
@@ -1802,6 +1804,7 @@ static void medal_load(unsigned long long hs, GLuint sil) {
     free(px);
     e->sil = sil; e->tex = tex; e->logged = 0; memcpy(e->m, m, sizeof m);
     static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f, silhueta alargada %.2fx", hs, W, H, m[0], m[1], m[2], m[3]);
+    return 1;
 }
 // pacote HD do HUD (tools\hd_menu\make_pack.py): o mod exporta as texturas do HUD para bin\hd\hud\fonte e
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
@@ -1851,23 +1854,28 @@ static void hud_export(unsigned long long hs, int w, int h, const DWORD *rgba, u
 }
 // devolve a versão 4x do pacote (malloc) ou NULL (sem arquivo, inválido ou tamanho errado: fica o xBR)
 static int g_hudp_med;                          // a última textura do pacote veio de hd\hud\medalhao
-static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *fl) {
-    char p[MAX_PATH]; size_t n = 0; unsigned char *b = NULL;
-    g_hudp_med = 0;
-    if (cfg.hud_style == 1) {                       // HUD novo: a moldura e a barra em 6 partes ficam numa pasta própria
-        snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\%016llx.bmp", g_dir, hs);
-        b = file_read(p, &n); g_hudp_med = b != NULL;
-    }
-    if (!b) { snprintf(p, sizeof p, "%s\\hd\\hud\\%016llx.bmp", g_dir, hs); b = file_read(p, &n); }
+static DWORD *hud_pack_read(const char *p, int w, int h, unsigned char *fl) {
+    size_t n = 0; unsigned char *b = file_read(p, &n);
     if (!b) return NULL;
     int W = 0, H = 0; DWORD *px = NULL;
     if (bmp32_parse(b, n, &W, &H, NULL) && W == w * 4 && H == h * 4 && (px = malloc((size_t)W * H * 4)))
         bmp32_parse(b, n, &W, &H, (uint32_t *)px);
     else if (!(*fl & HP_BADLOG)) {
         *fl |= HP_BADLOG;
-        logf_("HUD: %s invalido ou fora do tamanho (%dx%d, esperado %dx%d, BMP 32 bits): fica o xBR", p, W, H, w * 4, h * 4);
+        logf_("HUD: %s invalido ou fora do tamanho (%dx%d, esperado %dx%d, BMP 32 bits)", p, W, H, w * 4, h * 4);
     }
     free(b);
+    return px;
+}
+// med: pode vir de hd\hud\medalhao (style=1); se de lá não servir, tenta hd\hud
+static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *fl, int med) {
+    char p[MAX_PATH]; DWORD *px = NULL;
+    g_hudp_med = 0;
+    if (med && cfg.hud_style == 1) {                // HUD novo: a moldura e a barra em 6 partes ficam numa pasta própria
+        snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\%016llx.bmp", g_dir, hs);
+        px = hud_pack_read(p, w, h, fl); g_hudp_med = px != NULL;
+    }
+    if (!px) { snprintf(p, sizeof p, "%s\\hd\\hud\\%016llx.bmp", g_dir, hs); px = hud_pack_read(p, w, h, fl); }
     if (!px) return NULL;
     if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; logf_("HUD HD: %016llx do pacote%s (%d texturas)", hs, g_hudp_med ? " dos medalhoes" : "", ++g_hudp_loaded); }
     return px;
@@ -1902,11 +1910,15 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
     if (cfg.hud_hd && g_hud_dir && hud_kind(hs) != HUD_NONE) {
         unsigned char *fl = hudp_flags(hs);
         hud_export(hs, w, h, rgba, fl);
-        DWORD *hd = hud_pack_load(hs, w, h, fl);
+        DWORD *hd = hud_pack_load(hs, w, h, fl, 1);
+        int sil = hud_kind(hs) == HUD_SPRITE && medal_slot(hs) >= 0;
+        if (hd && g_hudp_med && sil && !hud_frame_from_medal(cfg.hud_style, 1, 1, medal_load(hs, name))) {
+            free(hd); hd = hud_pack_load(hs, w, h, fl, 0);   // moldura alargada sem medalhão ficaria torta: a de antes
+        }
         if (hd) {                                   // mesmo caminho do xBR: borda espalhada, envio 4x, marca HD
             tex_dilate(hd, W, H);
             upload_rgba(t, ifmt, W, H, hd);
-            if (hud_kind(hs) == HUD_SPRITE) { sh_store(name, hd, W, H); if (g_hudp_med) medal_load(hs, name); }
+            if (hud_kind(hs) == HUD_SPRITE) sh_store(name, hd, W, H);
             free(hd);
             hd_mark(name, 1);
             return 1;

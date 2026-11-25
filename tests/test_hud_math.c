@@ -188,6 +188,14 @@ static void test_rgba_half(void) {
     CHECK(oz == 0);                                      // tudo transparente: zero, sem divisão por zero
 }
 
+static void test_frame_from_medal(void) {   // moldura de hd\hud\medalhao só com o medalhão que a acompanha
+    CHECK(hud_frame_from_medal(1, 1, 0, 0) == 1);   // preenchimento: não depende de medalhão
+    CHECK(hud_frame_from_medal(1, 1, 1, 1) == 1);   // silhueta com medalhão carregado
+    CHECK(hud_frame_from_medal(1, 1, 1, 0) == 0);   // silhueta sem .txt/.bmp do medalhão: fica a de hd\hud (sem alargar)
+    CHECK(hud_frame_from_medal(1, 0, 0, 1) == 0);   // arquivo da pasta ilegível
+    CHECK(hud_frame_from_medal(0, 1, 1, 1) == 0);   // style=0
+}
+
 int main(void) {
     test_hud_kind();
     test_bmp_roundtrip();
@@ -208,6 +216,7 @@ int main(void) {
     test_widen();
     test_medal_quad();
     test_rgba_half();
+    test_frame_from_medal();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail ? 1 : 0;
 }

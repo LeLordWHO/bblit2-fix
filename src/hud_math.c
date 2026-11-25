@@ -181,3 +181,7 @@ void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst) {
         dst[(size_t)y * W + x] = o;
     }
 }
+
+int hud_frame_from_medal(int style, int medal_file_ok, int is_silhouette, int medal_ok) {
+    return style == 1 && medal_file_ok && (!is_silhouette || medal_ok);
+}

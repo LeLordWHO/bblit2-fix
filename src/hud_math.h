@@ -37,6 +37,9 @@ void hud_widen(float *x, int n, int k, float e);
 // silhueta na tela em X(s) = x0 + ax*s, Y(t) = y0 + ay*t (t = 0 embaixo da imagem). qx[0], qx[1] = x do medalhão em
 // s = 0 e 1; qy[0], qy[1] = y em t = 0 e 1 (seguem o sentido dos eixos da silhueta)
 void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], float qx[2], float qy[2]);
+// moldura nova (hd\hud\medalhao): usa o arquivo da pasta dos medalhões? Uma silhueta só com o medalhão carregado
+// (a moldura foi desenhada para o quad alargado); sem ele fica a de hd\hud
+int hud_frame_from_medal(int style, int medal_file_ok, int is_silhouette, int medal_ok);
 // metade do tamanho (w/2 x h/2, mínimo 1): média 2x2 com a cor pesada pelo alfa (RGBA, byte 0 = R)
 void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst);
 
