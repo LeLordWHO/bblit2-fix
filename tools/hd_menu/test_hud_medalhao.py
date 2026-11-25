@@ -182,3 +182,56 @@ def test_build_menu_art(tmp_path):
     assert hm.build_menu_art(str(tmp_path), log=lambda *a: None) == 2
     f = hm.read_bmp32(str(tmp_path / 'hd' / 'menu' / 'fita.bmp')); c = hm.read_bmp32(str(tmp_path / 'hd' / 'menu' / 'cenoura.bmp'))
     assert f.shape == (128, 512, 4) and c.shape == (128, 128, 4)
+
+
+def _leaf_src():
+    a = np.zeros((32, 16, 4), np.uint8)
+    a[2:30, 7:9] = (17, 189, 7, 255); a[8:20, 3:13] = (17, 189, 7, 255)
+    return a
+
+
+def _coin_src():
+    yy, xx = np.mgrid[0:64, 0:64]
+    r = np.hypot(xx - 31.5, yy - 31.5)
+    a = np.zeros((64, 64, 4), np.uint8)
+    a[r <= 30] = (200, 200, 200, 255); a[r <= 19] = (188, 188, 188, 255)
+    return a
+
+
+def test_clapper_texture():                    # claquete: listras nítidas, de pé como as da original (o quadro preto da
+    img = hm.clapper_texture()                 # claquete usa um pedaço preto da mesma textura), passo de 11 texels
+    assert img.shape == (128, 128, 4) and (img[..., 3] == 255).all()
+    for y in (8, 64, 120):
+        assert img[y, 16, 0] > 230 and img[y, 38, 0] < 30 and img[y, 60, 0] > 230
+
+
+def test_leaves_texture():                     # folhas da cenoura: mesmo contorno da original, verdes, com borda escura
+    src = _leaf_src()
+    img = hm.leaves_texture(src)
+    assert img.shape == (128, 64, 4)
+    big = np.kron(src[..., 3] > 128, np.ones((4, 4), bool))
+    got = img[..., 3] > 128
+    assert (got ^ big).sum() < 0.15 * big.sum()
+    c = img[got].astype(int)
+    assert (c[:, 1] > c[:, 0]).mean() > 0.95 and (c[:, 1] > c[:, 2]).mean() > 0.95
+    assert (c[:, 1] >= 140).mean() > 0.95                                              # verde claro como a original, sem borda escura
+
+
+def test_coin_texture():                       # moeda: contorno da original, cinza (o jogo pinta de dourado), aro com relevo
+    src = _coin_src()
+    img = hm.coin_texture(src)
+    assert img.shape == (256, 256, 4)
+    big = np.kron(src[..., 3] > 128, np.ones((4, 4), bool))
+    got = img[..., 3] > 128
+    assert (got ^ big).sum() < 0.08 * big.sum()
+    c = img[got].astype(int)
+    assert np.abs(c[:, 0] - c[:, 1]).max() <= 2 and np.abs(c[:, 1] - c[:, 2]).max() <= 2
+    assert img[40, 128, 0] > img[216, 128, 0] + 15                                   # aro mais claro em cima (luz de cima)
+
+
+def test_build_icons3d(tmp_path):
+    fonte = tmp_path / 'hd' / 'hud' / 'fonte'; fonte.mkdir(parents=True)
+    hm.write_bmp32(str(fonte / (hm.COIN + '.bmp')), _coin_src())           # folhas faltando: fica a de antes
+    assert hm.build_icons3d(str(tmp_path), log=lambda *a: None) == 2
+    med = tmp_path / 'hd' / 'hud' / 'medalhao'
+    assert (med / (hm.CLAPPER + '.bmp')).exists() and (med / (hm.COIN + '.bmp')).exists() and not (med / (hm.LEAVES + '.bmp')).exists()

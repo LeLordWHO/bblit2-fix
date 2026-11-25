@@ -39,7 +39,8 @@ COL = dict(outline='#2A1E12', gold_hi='#FFE89A', gold='#F2B630', gold_lo='#B0701
            red='#E5392B', orange='#F7931E', yellow='#FFD43A', shine='#FFF6C8', fill_div='#7A2E10',
            blue_c='#8CC4EA', blue_e='#2F6DA6', face='#FFF8E6', hand='#2A1E12', cross='#E8231E',
            rib_hi='#FFF0C6', rib_lo='#E9C47E', rib_tail='#C9934A', rib_fold='#8E5F2A',
-           car_hi='#FFA83C', car_lo='#E2621A', car_line='#B5480F', leaf='#5BBF3A', leaf_lo='#2E8B2E')
+           car_hi='#FFA83C', car_lo='#E2621A', car_line='#B5480F', leaf='#5BBF3A', leaf_lo='#2E8B2E',
+           leaf_mid='#2DB81A', leaf_hi='#8CEB55')
 MEDAL_D = 0.75          # diâmetro do medalhão / altura da silhueta
 MEDAL_IN = -0.02        # borda do medalhão em relação à ponta do preenchimento (negativo: um pouco antes, o preenchimento
                         # é desenhado depois do medalhão e não pode passar por cima dele)
@@ -488,3 +489,86 @@ def build_menu_art(bin_dir, log=print):
     write_bmp32(os.path.join(out, 'cenoura.bmp'), carrot_texture())
     log('menus: fita e cenoura em %s' % out)
     return 2
+
+
+# ---------------------------------------------------------------- ícones 3D do HUD (M3): mesma disposição de UV
+CLAPPER = '76e79fa1ab5f0475'    # listras da claquete (32x32, opaca)
+LEAVES = 'cdfbd6edf13ed09e'     # folhas da cenoura (16x32, com alfa; o corpo laranja é cor de vértice)
+COIN = '59f8e33e8c711ede'       # moeda (64x64, cinza: o jogo pinta de dourado pela cor do vértice)
+
+
+def clapper_texture():
+    """listras da claquete em 4x: mesmo passo (11 texels) e mesma fase da original, nítidas e de pé (o quadro preto
+    da claquete é um pedaço preto desta mesma textura: listra inclinada o deixaria listrado)"""
+    w = h = 128
+    X, Y = _grid(w, h, 0.25, 0.25)                             # em texels da original
+    f = (X - 4) / 11
+    white = np.abs(f - np.round(f)) < 0.25
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    _layer(rgb, a, np.ones(X.shape, bool), np.array([20.0, 20, 22]), w, h)
+    _layer(rgb, a, white, np.array([246.0, 246, 240]), w, h)
+    return _to_rgba(rgb, a)
+
+
+def _smooth_mask(alpha, sigma=0.35):
+    """contorno da original (alfa) em 4x com SS amostras por pixel: ampliado, suavizado e cortado no meio"""
+    h, w = alpha.shape
+    big = cv2.resize(alpha.astype(np.float32) / 255, (w * 4 * SS, h * 4 * SS), interpolation=cv2.INTER_CUBIC)
+    big = cv2.GaussianBlur(big, (0, 0), sigma * 4 * SS)
+    return big > 0.5
+
+
+def leaves_texture(src):
+    """folhas da cenoura em 4x: o mesmo contorno, verde claro com degradê para o meio (sem borda escura: as folhas
+    são finas e ficariam escuras no jogo)"""
+    h, w = src.shape[0] * 4, src.shape[1] * 4
+    m = _smooth_mask(src[..., 3], 0.6)
+    d = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5) / SS          # px da textura nova até a borda
+    col = _mix('leaf_mid', 'leaf_hi', d / 6)                                  # verde claro como a original, mais claro no meio
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    _layer(rgb, a, m, col, w, h)
+    return _to_rgba(rgb, a)
+
+
+def coin_texture(src):
+    """moeda em 4x, em cinza como a original: o mesmo contorno de rosácea, aro com relevo (luz de cima), sulco e
+    disco do meio com brilho"""
+    h, w = src.shape[0] * 4, src.shape[1] * 4
+    m = _smooth_mask(src[..., 3], 1.2)
+    ys, xs = np.nonzero(m)
+    cx, cy = xs.mean(), ys.mean()
+    dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
+    rmin = dt[int(round(cy)), int(round(cx))]                                   # raio do círculo que cabe dentro
+    Y, X = np.mgrid[0:m.shape[0], 0:m.shape[1]].astype(np.float64)
+    dx, dy = X - cx, Y - cy
+    r = np.maximum(np.hypot(dx, dy), 1e-6)
+    v = 210 - 38 * dy / r - 10 * dx / r                                        # aro: mais claro em cima
+    disc = r < 0.62 * rmin
+    v = np.where(disc, 192 - 26 * dy / (0.62 * rmin), v)
+    v = np.where((r >= 0.62 * rmin) & (r <= 0.67 * rmin), 138, v)
+    spec = (((dx + 0.25 * rmin) / (0.28 * rmin)) ** 2 + ((dy + 0.3 * rmin) / (0.14 * rmin)) ** 2) <= 1
+    v = np.where(spec & disc, np.minimum(v + 34, 250), v)
+    v = np.where(dt < 1.5 * SS, 150, v)                                        # contorno
+    col = np.repeat(np.clip(v, 0, 255)[..., None], 3, axis=2)
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    _layer(rgb, a, m, col, w, h)
+    out = _to_rgba(rgb, a)
+    g = out[..., :3].astype(int).mean(axis=2).round().astype(np.uint8)          # cinza puro (a média por cobertura
+    out[..., 0] = out[..., 1] = out[..., 2] = g                                 # não mistura canais, mas por garantia)
+    return out
+
+
+def build_icons3d(bin_dir, log=print):
+    """claquete, folhas da cenoura e moeda novas na pasta dos medalhões (o mod carrega dali com [hud] style=1).
+    As folhas e a moeda partem da textura exportada pelo mod em hd\\hud\\fonte; sem ela, ficam as de antes."""
+    out = os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
+    os.makedirs(out, exist_ok=True)
+    write_bmp32(os.path.join(out, CLAPPER + '.bmp'), clapper_texture()); n = 1
+    for h, fn in ((LEAVES, leaves_texture), (COIN, coin_texture)):
+        p = os.path.join(bin_dir, 'hd', 'hud', 'fonte', h + '.bmp')
+        if not os.path.exists(p):
+            log('ícones 3D: %s não exportada ainda (abra uma fase com o mod e gere de novo)' % p)
+            continue
+        write_bmp32(os.path.join(out, h + '.bmp'), fn(read_bmp32(p))); n += 1
+    log('ícones 3D: %d imagens em %s' % (n, out))
+    return n
