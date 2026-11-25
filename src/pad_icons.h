@@ -11,4 +11,7 @@ int pad_icon_advance(int btn);                            // novo avanço do car
 // B também volta ao menu anterior (F4) enquanto a dica do F4 está na tela (o jogo a escreve a cada quadro);
 // prompt_tick = GetTickCount da última vez que a dica pediu o nome do F4 (0 = nunca)
 int pad_menu_back(unsigned now, unsigned prompt_tick);   // 32 bits, como o GetTickCount
+// cor de um ponto do botão redondo (Opção 1) a (dx, dy) do centro, em raios (dy para baixo): disco cheio na cor do
+// botão com degradê (mais claro em cima), brilho em cima e contorno escuro; out[3] = 0 fora do disco
+void pad_button_shade(float dx, float dy, const float col[3], float out[4]);
 #endif

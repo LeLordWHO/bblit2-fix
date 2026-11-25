@@ -1,5 +1,6 @@
 // Testes dos caracteres da fonte usados para os botões do Xbox nas dicas (rodam no Linux): bash build.sh
 #include <stdio.h>
+#include <math.h>
 #include "../src/pad_icons.h"
 
 static int g_fail, g_run;
@@ -68,7 +69,20 @@ static void test_b_goes_back_while_f4_prompt_on_screen(void) {
     CHECK(pad_menu_back(50, 0xFFFFFFF0u) == 1);          // GetTickCount deu a volta
 }
 
+static void test_button_shade(void) {          // Opção 1: disco cheio na cor do botão, com brilho em cima e borda escura
+    const float green[3] = { 0.45f, 0.82f, 0.22f }; float c[4], top[4], bot[4], edge[4], out[4];
+    pad_button_shade(0, 0, green, c);
+    CHECK(c[3] == 1 && fabsf(c[1] - 0.82f) < 0.2f && c[1] > c[0] && c[1] > c[2]);
+    pad_button_shade(0, -0.7f, green, top); pad_button_shade(0, 0.7f, green, bot);
+    CHECK(top[0] + top[1] + top[2] > bot[0] + bot[1] + bot[2] + 0.3f);
+    pad_button_shade(0.97f, 0, green, edge);
+    CHECK(edge[3] == 1 && edge[0] + edge[1] + edge[2] < 0.5f);
+    pad_button_shade(0.8f, 0.8f, green, out);
+    CHECK(out[3] == 0);
+}
+
 int main(void) {
+    test_button_shade();
     test_icon_chars_hit_their_glyph();
     test_face_buttons_round_and_letter_sized();
     test_enter_and_menu_match_the_face_buttons();

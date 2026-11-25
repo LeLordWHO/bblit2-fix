@@ -218,6 +218,68 @@ static void test_kbd_merge(void) {          // teclas do Windows no teclado do D
     CHECK(k[0x01] == 0x80 && k[0xC8] == 0x80 && k[0x39] == 0x80 && k[0x1C] == 0 && k[0xD0] == 0);
 }
 
+static void mn_line(MN_BOX *g, int *n, float x, float cy, int letters, int cls) {   // linha de letras de 60 x 100
+    for (int i = 0; i < letters; i++) { MN_BOX b = { x + i * 64, cy - 50, x + i * 64 + 60, cy + 50, cls }; g[(*n)++] = b; }
+}
+static void test_menu_class(void) {
+    float w[4] = { 1, 1, 1, 1 }, b[4] = { 0, 0, 1, 1 }, y[4] = { 1, 1, 0, 1 }, r[4] = { 1, 0, 0, 1 };
+    CHECK(menu_class(w) == MN_WHITE && menu_class(b) == MN_BLUE && menu_class(y) == MN_YELLOW && menu_class(r) == MN_OTHER);
+}
+static void test_menu_find_pause(void) {      // pausa: título branco, item amarelo e azuis embaixo, dicas amarelas longe
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -480, 360, 15, MN_WHITE);
+    mn_line(g, &n, -350, 250, 11, MN_YELLOW);
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    mn_line(g, &n, -200, -20, 6, MN_BLUE);
+    mn_line(g, &n, -350, -110, 11, MN_BLUE);
+    mn_line(g, &n, -100, -470, 10, MN_YELLOW);
+    mn_line(g, &n, -100, -560, 9, MN_YELLOW);
+    menu_find(g, n, &t, &c);
+    CHECK(t.ok && fabsf(t.x0 + 480) < 0.5f && fabsf(t.x1 - (-480 + 14 * 64 + 60)) < 0.5f && fabsf(t.y0 - 310) < 0.5f && fabsf(t.y1 - 410) < 0.5f);
+    CHECK(c.ok && fabsf(c.x0 + 350) < 0.5f && fabsf(c.y0 - 200) < 0.5f);
+}
+static void test_menu_find_last_item(void) {  // último item escolhido: a cenoura vai nele, não nas dicas
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    mn_line(g, &n, -350, -20, 11, MN_YELLOW);
+    mn_line(g, &n, -100, -470, 10, MN_YELLOW);
+    menu_find(g, n, &t, &c);
+    CHECK(!t.ok && c.ok && fabsf(c.y0 + 70) < 0.5f);
+}
+static void test_menu_find_none(void) {       // texto solto (sem lista azul): nem fita nem cenoura
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -480, 360, 15, MN_WHITE);
+    mn_line(g, &n, -350, 250, 11, MN_YELLOW);
+    menu_find(g, n, &t, &c);
+    CHECK(!t.ok && !c.ok);
+    n = 0; mn_line(g, &n, -480, 360, 15, MN_WHITE); mn_line(g, &n, -480, -300, 15, MN_BLUE); mn_line(g, &n, -480, -390, 15, MN_BLUE);
+    menu_find(g, n, &t, &c);
+    CHECK(!t.ok && !c.ok);                    // lista longe do branco: o branco não é título dela
+}
+static void test_menu_ribbon_quad(void) {
+    MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
+    menu_ribbon_quad(&t, 1, q);              // q = x0, x1, ylo, yhi, x de s = 1/4 e de s = 3/4
+    float Q = q[3] - q[2], k = Q / 128, inkc = 410 - 100 * 11 / 16.f;
+    CHECK(fabsf((q[2] + q[3]) / 2 - inkc) < 0.5f);
+    CHECK(q[0] + 40 * k <= 400 - 30 && q[1] - 40 * k >= 1000 + 30);                 // a faixa passa das letras
+    CHECK(q[2] + Q * 32 / 128 <= 410 - 100 * 15 / 16.f && q[2] + Q * 104 / 128 >= 410 - 100 * 7 / 16.f);
+    CHECK(fabsf(q[4] - (q[0] + 128 * k)) < 0.01f && fabsf(q[5] - (q[1] - 128 * k)) < 0.01f);
+    menu_ribbon_quad(&t, 0, q);              // eixo y para baixo: tinta medida a partir de y0 (topo)
+    CHECK(fabsf((q[2] + q[3]) / 2 - (310 + 100 * 11 / 16.f)) < 0.5f);
+}
+static void test_menu_carrot_quad(void) {
+    MN_RECT c = { 1, -350, 200, 350, 300 }; float q[4];
+    menu_carrot_quad(&c, 1, 0, q);
+    float Q = q[1] - q[0];
+    CHECK(fabsf(Q - (q[3] - q[2])) < 0.01f && Q > 100 && Q < 200);
+    CHECK(q[0] + Q * 124 / 128 <= -350 - 15);
+    CHECK(fabsf((q[2] + q[3]) / 2 - (300 - 100 * 11 / 16.f)) < 0.5f);
+    float q2[4]; menu_carrot_quad(&c, 1, 0.5f, q2);
+    CHECK(q2[0] < q[0] && q[0] - q2[0] < 10);                                         // vai e volta um pouco
+}
+
 int main(void) {
     test_hud_kind();
     test_bmp_roundtrip();
@@ -241,6 +303,12 @@ int main(void) {
     test_frame_from_medal();
     test_menu_color();
     test_kbd_merge();
+    test_menu_class();
+    test_menu_find_pause();
+    test_menu_find_last_item();
+    test_menu_find_none();
+    test_menu_ribbon_quad();
+    test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail ? 1 : 0;
 }

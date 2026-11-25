@@ -507,7 +507,8 @@ static void APIENTRY h_LoadMatrixd(const GLdouble *m) {
     r_LoadMatrixd(m);
 }
 static void toon_snap(void);
-static void APIENTRY h_Clear(GLbitfield mask) { rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0); if (mask == GL_DEPTH_BUFFER_BIT) toon_snap(); r_Clear(mask); }
+static void mn_new_pass(void);
+static void APIENTRY h_Clear(GLbitfield mask) { rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0); if (mask == GL_DEPTH_BUFFER_BIT) toon_snap(); if (mask & GL_COLOR_BUFFER_BIT) mn_new_pass(); r_Clear(mask); }
 static void APIENTRY h_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p) {
     LOGN(n_rp, 20, "glReadPixels(%d,%d,%d,%d)", x, y, w, h);
     r_ReadPixels(x, y, w, h, f, t, p);
@@ -536,6 +537,8 @@ static void icons_sync(void);
 static void hd_reset(void);
 static HGLRC g_hd_rc;                               // contexto dono das texturas marcadas como HD
 static void mc_frame_end(void);
+static void mn_frame_end(void);
+static void mn_reset(void);
 // limpa as barras laterais para o próximo quadro (o jogo pode não limpar a cor)
 static void clear_bars(void) {
     if (scaling_active() && r_Clear && r_Scissor && (g_vx > 0 || g_vy > 0)) {
@@ -560,7 +563,7 @@ static int g_swap_skipped;   // a troca do jogo não mostrou o quadro (60 fps: q
 static void after_swap(void) {
     if (g_swap_skipped) g_swap_skipped = 0; else g_frames++;
     pr_tick(); sh_tick(); fp_frame_end();
-    mc_frame_end();
+    mc_frame_end(); mn_frame_end();
     clear_bars();
     static DWORD t0, a0; static long f0, af0; static int slow; DWORD now = GetTickCount();
     if (!t0) { t0 = a0 = now; f0 = af0 = g_frames; }
@@ -1160,7 +1163,7 @@ typedef BOOL (WINAPI *PFN_wglDel)(HGLRC);
 static PFN_wglDel r_wglDeleteContext;
 static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     rec_invalidate();
-    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
     if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
     if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
     if (rc && rc == g_fbo_rc) toon_forget();
@@ -1481,10 +1484,9 @@ static void canvas_button(PX4 *cv, int CW, int CH, float cx, float cy, float rad
         if (x < 0 || y < 0 || x >= CW || y >= CH) continue;
         float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy);
         if (d > rad) continue;
-        PX4 *p = &cv[(size_t)y * CW + x];
-        if (d > rad * 0.92f) px_over(p, 0, 0, 0, 1);
-        else if (d > rad * 0.79f) px_over(p, rr, rg, rb, 1);
-        else { float t = d / (rad * 0.79f), v = 0.20f - 0.11f * t, hl = dy < 0 ? 0.06f * (-dy / rad) : 0; px_over(p, v + hl, v + hl, v + 0.02f + hl, 1); }
+        const float col[3] = { rr, rg, rb }; float o[4];
+        pad_button_shade(dx / rad, dy / rad, col, o);                  // Opção 1: disco cheio com brilho e contorno
+        if (o[3] > 0) px_over(&cv[(size_t)y * CW + x], o[0], o[1], o[2], o[3]);
     }
 }
 static void btn_color(int b, float *r, float *g, float *bb) {
@@ -1493,7 +1495,7 @@ static void btn_color(int b, float *r, float *g, float *bb) {
     case BTN_B: *r = 0.95f; *g = 0.27f; *bb = 0.22f; break;
     case BTN_X: *r = 0.25f; *g = 0.58f; *bb = 1.00f; break;
     case BTN_Y: *r = 1.00f; *g = 0.80f; *bb = 0.15f; break;
-    default:    *r = 0.82f; *g = 0.82f; *bb = 0.84f; break;
+    default:    *r = 0.30f; *g = 0.32f; *bb = 0.36f; break;   // View e Menu: disco escuro com o símbolo branco
     }
 }
 // Desenha o ícone na textura HD (W x H = 4x a original). A fonte é desenhada no espaço 512x240 do PS1, em que cada
@@ -1537,7 +1539,7 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
+            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
         }
     } else if (btn == BTN_LB || btn == BTN_RB || btn == BTN_BACK) {        // texto branco com sombra, como "L1" e "START"
         const char *t = btn == BTN_LB ? "LB" : btn == BTN_RB ? "RB" : "BACK";
@@ -1557,7 +1559,7 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
+            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
         }
     }
     #undef TX
@@ -1758,6 +1760,34 @@ static void medal_reset(void) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) g_med
 static unsigned char *file_read(const char *path, size_t *n);
 static int medal_slot(unsigned long long hs) { return hs == 0x6153c0570df99ae9ULL ? 0 : hs == 0x3ff28889dc2f9625ULL ? 1 : -1; }
 // 1 = medalhão pronto para a silhueta `sil` (textura criada, posição lida)
+// sobe uma imagem RGBA (potência de 2) como textura `tex` com mipmaps, sem mexer no estado do jogo
+static void tex_upload_mip(GLuint tex, const uint32_t *px, int W, int H) {
+    GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT_, &al); glGetIntegerv(GL_UNPACK_ROW_LENGTH_, &rl);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS_, &sr); glGetIntegerv(GL_UNPACK_SKIP_PIXELS_, &sp);
+    glPixelStorei(GL_UNPACK_ALIGNMENT_, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH_, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, 0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    uint32_t *lv = (uint32_t *)px; int lw = W, lh = H;
+    for (int level = 0; ; level++) {                // mipmaps: a imagem aparece menor que ela
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, lv);
+        if (lw == 1 && lh == 1) break;
+        int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
+        uint32_t *t = malloc((size_t)nw * nh * 4);
+        if (!t) break;
+        rgba_half(lv, lw, lh, t);
+        if (lv != px) free(lv);
+        lv = t; lw = nw; lh = nh;
+    }
+    if (lv != px) free(lv);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, lw == 1 && lh == 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+    glPixelStorei(GL_UNPACK_ALIGNMENT_, al); glPixelStorei(GL_UNPACK_ROW_LENGTH_, rl);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_, sr); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, sp);
+}
 static int medal_load(unsigned long long hs, GLuint sil) {
     int slot = medal_slot(hs);
     if (slot < 0) return 0;
@@ -1776,31 +1806,7 @@ static int medal_load(unsigned long long hs, GLuint sil) {
     free(b);
     if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (quadrado, potencia de 2, 32 bits): sem medalhao; fica a silhueta de antes", p); return 0; }
     GLuint tex = GLN_MEDAL_BASE + (GLuint)slot;
-    GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
-    glGetIntegerv(GL_UNPACK_ALIGNMENT_, &al); glGetIntegerv(GL_UNPACK_ROW_LENGTH_, &rl);
-    glGetIntegerv(GL_UNPACK_SKIP_ROWS_, &sr); glGetIntegerv(GL_UNPACK_SKIP_PIXELS_, &sp);
-    glPixelStorei(GL_UNPACK_ALIGNMENT_, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH_, 0);
-    glPixelStorei(GL_UNPACK_SKIP_ROWS_, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, 0);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    uint32_t *lv = px; int lw = W, lh = H;
-    for (int level = 0; ; level++) {                // mipmaps: o medalhão aparece menor que a imagem
-        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, lv);
-        if (lw == 1 && lh == 1) break;
-        int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
-        uint32_t *t = malloc((size_t)nw * nh * 4);
-        if (!t) break;
-        rgba_half(lv, lw, lh, t);
-        if (lv != px) free(lv);
-        lv = t; lw = nw; lh = nh;
-    }
-    if (lv != px) free(lv);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, lw == 1 && lh == 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
-    glPixelStorei(GL_UNPACK_ALIGNMENT_, al); glPixelStorei(GL_UNPACK_ROW_LENGTH_, rl);
-    glPixelStorei(GL_UNPACK_SKIP_ROWS_, sr); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, sp);
+    tex_upload_mip(tex, px, W, H);
     sh_store(tex, (const DWORD *)px, W, H);         // sombra do medalhão pelo mesmo caminho das silhuetas
     free(px);
     e->sil = sil; e->tex = tex; e->logged = 0; memcpy(e->m, m, sizeof m);
@@ -2395,6 +2401,87 @@ static void medal_draw(void) {
             e->tex, (qx[0] + qx[1]) / 2, (qy[0] + qy[1]) / 2, fabsf(qx[1] - qx[0]), r.x0, r.ax, r.y0, r.ay, r.c[0], r.c[1], r.c[2], r.c[3]); }
     }
 }
+// ---- menus da Opção 1 (M2): fita atrás do título e cenoura no item escolhido. As letras de cada quadro são juntadas
+// em linhas no fim dele (menu_find); no quadro seguinte a fita entra antes da primeira letra (fica atrás de todas) e a
+// cenoura logo depois dela. Os quadros extras (144 Hz) repetem o desenho pelos mesmos ganchos: não juntam letras.
+static MN_BOX g_mn_box[256]; static int g_mn_n, g_mn_pre, g_mn_post, g_mn_tex;   // g_mn_tex: 0 não tentou, 1 ok, -1 faltando
+static MN_RECT g_mn_title, g_mn_cursor;
+static void mn_reset(void) { g_mn_tex = 0; }
+static void mn_new_pass(void) { g_mn_pre = g_mn_post = 0; }
+static int mn_load(void) {
+    if (g_mn_tex) return g_mn_tex > 0;
+    g_mn_tex = -1;
+    static const char *nm[2] = { "fita", "cenoura" };
+    for (int i = 0; i < 2; i++) {
+        char p[MAX_PATH]; size_t n = 0; int W = 0, H = 0; uint32_t *px = NULL;
+        snprintf(p, sizeof p, "%s\\hd\\menu\\%s.bmp", g_dir, nm[i]);
+        unsigned char *b = file_read(p, &n);
+        if (b && bmp32_parse(b, n, &W, &H, NULL) && W >= 16 && H >= 16 && !(W & (W - 1)) && !(H & (H - 1)) && (px = malloc((size_t)W * H * 4)))
+            bmp32_parse(b, n, &W, &H, px);
+        free(b);
+        if (!px) { static int nl; if (!nl++) logf_("menus: %s faltando ou invalido (sem fita e cenoura)", p); return 0; }
+        tex_upload_mip(GLN_MENU_BASE + (GLuint)i, px, W, H);
+        free(px);
+    }
+    g_mn_tex = 1;
+    static int nl; if (!nl++) logf_("menus: fita e cenoura carregadas de hd\\menu");
+    return 1;
+}
+static void mn_collect(void) {                     // célula inteira de cada letra (s e t de 0 a 1) com a cor original
+    if (g_replaying || cfg.hud_style != 1) return;
+    int k = sh_mode == GL_QUADS ? 4 : 6;
+    for (int g = 0; g + k <= sh_n && g_mn_n < 256; g += k) {
+        SH_RECT r;
+        if (!sh_rect(g, k, &r)) continue;
+        float xa = r.x0, xb = r.x0 + r.ax, ya = r.y0, yb = r.y0 + r.ay;
+        MN_BOX b = { fminf(xa, xb), fminf(ya, yb), fmaxf(xa, xb), fmaxf(ya, yb), menu_class(sh_v[g].c) };
+        g_mn_box[g_mn_n++] = b;
+    }
+}
+static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float s0, float s1, float z) {
+    float tb = g_ortho_up ? 0.f : 1.f, tt = 1 - tb;                // t = 0 é a linha de baixo da imagem
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glBegin(GL_QUADS);
+    glTexCoord2f(s0, tb); glVertex3f(x0, ylo, z); glTexCoord2f(s1, tb); glVertex3f(x1, ylo, z);
+    glTexCoord2f(s1, tt); glVertex3f(x1, yhi, z); glTexCoord2f(s0, tt); glVertex3f(x0, yhi, z);
+    glEnd();
+}
+static void mn_draw(int post) {                    // post = 0: fita (antes da letra); 1: cenoura (depois)
+    if (cfg.hud_style != 1 || (post ? g_mn_post : g_mn_pre)) return;
+    if (post) g_mn_post = 1; else g_mn_pre = 1;
+    const MN_RECT *r = post ? &g_mn_cursor : &g_mn_title;
+    if (!r->ok || !sh_n || !mn_load()) return;
+    float z = sh_v[0].z, a = sh_v[0].c[3];
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+    glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glColor4f(1, 1, 1, a);
+    if (!post) {
+        float q[6]; menu_ribbon_quad(r, g_ortho_up, q);
+        mn_quad(GLN_MENU_BASE, q[0], q[4], q[2], q[3], 0, 0.25f, z);
+        mn_quad(GLN_MENU_BASE, q[4], q[5], q[2], q[3], 0.25f, 0.75f, z);
+        mn_quad(GLN_MENU_BASE, q[5], q[1], q[2], q[3], 0.75f, 1, z);
+    } else {
+        float q[4]; menu_carrot_quad(r, g_ortho_up, (float)(GetTickCount() % 900) / 900.f, q);
+        mn_quad(GLN_MENU_BASE + 1, q[0], q[1], q[2], q[3], 0, 1, z);
+    }
+    glPopAttrib();
+}
+static void mn_frame_end(void) {
+    if (cfg.hud_style == 1) {
+        MN_RECT t = g_mn_title, c = g_mn_cursor;
+        menu_find(g_mn_box, g_mn_n, &g_mn_title, &g_mn_cursor);
+        static int nl;
+        if (cfg.debug && nl < 12 && (g_mn_title.ok != t.ok || g_mn_cursor.ok != c.ok)) { nl++;
+            logf_("menus: %d letras | titulo %d %.0f,%.0f - %.0f,%.0f | item %d %.0f,%.0f - %.0f,%.0f (eixo y %s)", g_mn_n,
+                g_mn_title.ok, g_mn_title.x0, g_mn_title.y0, g_mn_title.x1, g_mn_title.y1,
+                g_mn_cursor.ok, g_mn_cursor.x0, g_mn_cursor.y0, g_mn_cursor.x1, g_mn_cursor.y1, g_ortho_up ? "para cima" : "para baixo"); }
+    }
+    g_mn_n = 0; mn_new_pass();
+}
 // ---------------------------------------------------------------- medição para os 60 fps ([fix] debug=1, F5)
 // Estudo (não vai para a versão normal): grava FP_FRAMES quadros seguidos de todas as chamadas de desenho do jogo,
 // com o ponteiro que o jogo passa ao glVertex3fv, coordenadas de textura (s, t, q), cor, textura, modo e o endereço
@@ -2577,9 +2664,10 @@ static void APIENTRY h_End(void) {
         if (sh_do & SH_DO_MEDAL) medal_widen();
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
-        if (sh_do & SH_DO_GLYPH) glyph_recolor();
+        if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(0); glyph_recolor(); }
         sh_replay(&cur); glEnd();
         if (sh_do & SH_DO_MEDAL) medal_draw();
+        if (sh_do & SH_DO_GLYPH) mn_draw(1);
         pr_in = 0;
         return;
     }

@@ -37,7 +37,9 @@ WIDEN = 1.2                                        # o mod alarga o quad da silh
 
 COL = dict(outline='#2A1E12', gold_hi='#FFE89A', gold='#F2B630', gold_lo='#B0701A', empty='#2B2533', groove='#4A4058',
            red='#E5392B', orange='#F7931E', yellow='#FFD43A', shine='#FFF6C8', fill_div='#7A2E10',
-           blue_c='#8CC4EA', blue_e='#2F6DA6', face='#FFF8E6', hand='#2A1E12', cross='#E8231E')
+           blue_c='#8CC4EA', blue_e='#2F6DA6', face='#FFF8E6', hand='#2A1E12', cross='#E8231E',
+           rib_hi='#FFF0C6', rib_lo='#E9C47E', rib_tail='#C9934A', rib_fold='#8E5F2A',
+           car_hi='#FFA83C', car_lo='#E2621A', car_line='#B5480F', leaf='#5BBF3A', leaf_lo='#2E8B2E')
 MEDAL_D = 0.75          # diâmetro do medalhão / altura da silhueta
 MEDAL_IN = -0.02        # borda do medalhão em relação à ponta do preenchimento (negativo: um pouco antes, o preenchimento
                         # é desenhado depois do medalhão e não pode passar por cima dele)
@@ -268,6 +270,67 @@ def watch_texture(crossed=False, px=MIRROR_PX):
     return _to_rgba(rgb, a)
 
 
+# ---------------------------------------------------------------- menus (M2): fita do título e cursor de cenoura
+def ribbon_texture():
+    """fita creme com pontas dobradas (512x128). O mod a desenha em 3 partes: as pontas (1/4 de cada lado) no
+    tamanho certo e o meio (de 1/4 a 3/4, só com degradê na vertical) esticado até a largura do título."""
+    w, h = 512, 128
+    X, Y = _grid(w, h, 1, 1)
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    y0, y1, ol = 24, 96, 4.0                                   # faixa da frente e contorno
+    ty0, ty1, notch = 40, 112, 24                              # pontas de trás, mais baixas, com recorte em V
+    for side in (0, 1):
+        xx = X if side == 0 else w - X                         # distância até a borda do lado
+        mid, half = (ty0 + ty1) / 2, (ty1 - ty0) / 2
+        cut = xx < notch * (1 - np.abs(Y - mid) / half)
+        tail = (xx <= 78) & (Y >= ty0) & (Y <= ty1) & ~cut
+        tail_o = (xx <= 78 + ol) & (Y >= ty0 - ol) & (Y <= ty1 + ol) & ~(xx < (notch - ol) * (1 - np.abs(Y - mid) / half))
+        _layer(rgb, a, tail_o, _rgb('outline'), w, h)
+        _layer(rgb, a, tail, _rgb('rib_tail'), w, h)
+        fold = (xx >= 40) & (xx <= 78) & (Y >= y1) & (Y <= ty1) & (Y - y1 <= (xx - 40) * (ty1 - y1) / 38)
+        _layer(rgb, a, fold, _rgb('rib_fold'), w, h)
+    band_o = (X >= 40 - ol) & (X <= w - 40 + ol) & (Y >= y0 - ol) & (Y <= y1 + ol)
+    _layer(rgb, a, band_o, _rgb('outline'), w, h)
+    band = (X >= 40) & (X <= w - 40) & (Y >= y0) & (Y <= y1)
+    _layer(rgb, a, band, _mix('rib_hi', 'rib_lo', (Y - y0) / (y1 - y0)), w, h)
+    shine = (X >= 48) & (X <= w - 48) & (Y >= y0 + 5) & (Y <= y0 + 9)
+    _layer(rgb, a, shine, _rgb('shine'), w, h)
+    return _to_rgba(rgb, a)
+
+
+def carrot_texture():
+    """cenoura deitada (128x128) apontando para a direita, com folhas à esquerda: o cursor do item escolhido"""
+    w = h = 128
+    X, Y = _grid(w, h, 1, 1)
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    cy, xr, xt, rr = 64, 48, 122, 19.0                         # meio, ponta grossa, ponta fina, raio da grossa
+    leaves = np.zeros(X.shape, bool); leaves_o = np.zeros(X.shape, bool)
+    for deg in (150, 180, 210):
+        t = np.radians(deg)
+        ux, uy = np.cos(t), -np.sin(t)
+        px, py = X - (xr - 6), Y - cy
+        along, across = px * ux + py * uy, -px * uy + py * ux
+        e = ((along - 15) / 17) ** 2 + (across / 7) ** 2
+        leaves |= e <= 1
+        leaves_o |= ((along - 15) / 20) ** 2 + (across / 10) ** 2 <= 1
+    _layer(rgb, a, leaves_o, _rgb('outline'), w, h)
+    _layer(rgb, a, leaves, _mix('leaf', 'leaf_lo', (Y - (cy - 26)) / 52), w, h)
+    f = np.clip((X - xr) / (xt - xr), 0, 1)
+    half = rr * (1 - f) ** 0.85 + 1.5
+    body = ((X >= xr) & (X <= xt) & (np.abs(Y - cy) <= half)) | (np.hypot(X - xr, Y - cy) <= rr)
+    body_o = ((X >= xr) & (X <= xt + 3) & (np.abs(Y - cy) <= half + 3.2)) | (np.hypot(X - xr, Y - cy) <= rr + 3.2)
+    _layer(rgb, a, body_o, _rgb('outline'), w, h)
+    _layer(rgb, a, body, _mix('car_hi', 'car_lo', (Y - (cy - rr)) / (2 * rr)), w, h)
+    grooves = np.zeros(X.shape, bool)
+    for gx, side in ((64, -1), (78, 1), (92, -1), (104, 1)):
+        hx = rr * (1 - (gx - xr) / (xt - xr)) ** 0.85
+        grooves |= (np.abs(X - gx) <= 1.2) & (side * (Y - cy) >= 0) & (np.abs(Y - cy) <= hx * 0.75) & (np.abs(Y - cy) >= hx * 0.15)
+    _layer(rgb, a, grooves & body, _rgb('car_line'), w, h)
+    shine = (np.abs(Y - (cy - rr * 0.55)) <= 1.6) & (X >= xr - 8) & (X <= xr + 30)
+    _layer(rgb, a, shine & body, _rgb('shine'), w, h)
+    return _to_rgba(rgb, a)
+
+
 # ---------------------------------------------------------------- retratos
 def key_blue(rgb):
     """alfa 0..1 do personagem sobre o fundo azul dos anéis (e a sombra azul-escura): azul saturado = fundo"""
@@ -415,3 +478,13 @@ def build_medalhao_pack(bin_dir, data_dir, sess, log=print):
     preview(out, frames, (fill_texture(False), fill_texture(True)), medals)
     log('HUD com medalhões: %d imagens em %s' % (n, out))
     return n
+
+
+def build_menu_art(bin_dir, log=print):
+    """fita do título e cursor de cenoura dos menus (hd\\menu): não dependem de nenhum arquivo do jogo"""
+    out = os.path.join(bin_dir, 'hd', 'menu')
+    os.makedirs(out, exist_ok=True)
+    write_bmp32(os.path.join(out, 'fita.bmp'), ribbon_texture())
+    write_bmp32(os.path.join(out, 'cenoura.bmp'), carrot_texture())
+    log('menus: fita e cenoura em %s' % out)
+    return 2

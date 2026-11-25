@@ -47,4 +47,18 @@ void kbd_merge(unsigned char k[256], int (*down)(int vk));
 // metade do tamanho (w/2 x h/2, mínimo 1): média 2x2 com a cor pesada pelo alfa (RGBA, byte 0 = R)
 void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst);
 
+// menus da Opção 1 (M2): classe da letra pela cor original do vértice (antes de menu_color)
+enum { MN_OTHER = 0, MN_WHITE, MN_BLUE, MN_YELLOW };
+int menu_class(const float c[4]);
+// retângulo de cada letra (célula inteira da textura 16x16, y0 < y1) e a classe dela
+typedef struct { float x0, y0, x1, y1; int cls; } MN_BOX;
+typedef struct { int ok; float x0, y0, x1, y1; } MN_RECT;
+// junta as letras em linhas (mesma classe e mesma altura) e acha o título (linha branca logo acima ou abaixo de uma
+// lista azul) e o item escolhido (linha amarela junto de uma linha azul, com as duas se cruzando na horizontal)
+void menu_find(const MN_BOX *g, int n, MN_RECT *title, MN_RECT *cursor);
+// fita atrás do título: q = x0, x1, ylo, yhi do quad (textura 512x128) e x onde a textura chega a s = 1/4 e 3/4 (as
+// pontas não esticam). up = o y maior fica em cima na tela. A tinta das letras ocupa as linhas 7..15 de 16.
+void menu_ribbon_quad(const MN_RECT *t, int up, float q[6]);
+// cenoura à esquerda do item: q = x0, x1, ylo, yhi (quadrado); phase 0..1 faz ela ir e voltar um pouco
+void menu_carrot_quad(const MN_RECT *c, int up, float phase, float q[4]);
 #endif

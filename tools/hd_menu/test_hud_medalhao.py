@@ -157,3 +157,28 @@ def test_watch_texture():
     gold = hm.watch_texture(False)
     g = (gold[..., 0] > 180) & (gold[..., 1] > 120) & (gold[..., 2] < 110) & (gold[..., 3] > 200)
     assert g.sum() > 600                                                   # caixa dourada
+
+
+def test_ribbon_texture():
+    img = hm.ribbon_texture()
+    assert img.shape == (128, 512, 4)
+    mid = img[64, 256].astype(int)
+    assert mid[3] == 255 and mid[0] > 200 and mid[1] > 180 and mid[2] > 130            # creme no meio
+    assert img[0, 256, 3] == 0 and img[127, 256, 3] == 0                                # folga em cima e embaixo
+    assert img[64, 2, 3] == 0 or img[64, 2, 3] < 255                                    # ponta em V (recorte)
+    assert (img[:, 128:384, 3] > 200).any(axis=0).all()                                 # o meio (que estica) é contínuo
+
+
+def test_carrot_texture():
+    img = hm.carrot_texture()
+    assert img.shape == (128, 128, 4) and img[0, 0, 3] == 0 and img[127, 127, 3] == 0
+    op = img[..., 3] > 200
+    orange = op & (img[..., 0] > 200) & (img[..., 1] > 80) & (img[..., 1] < 170) & (img[..., 2] < 80)
+    green = op & (img[..., 1] > 120) & (img[..., 0] < 140) & (img[..., 2] < 120)
+    assert orange.sum() > 800 and green.sum() > 200
+
+
+def test_build_menu_art(tmp_path):
+    assert hm.build_menu_art(str(tmp_path), log=lambda *a: None) == 2
+    f = hm.read_bmp32(str(tmp_path / 'hd' / 'menu' / 'fita.bmp')); c = hm.read_bmp32(str(tmp_path / 'hd' / 'menu' / 'cenoura.bmp'))
+    assert f.shape == (128, 512, 4) and c.shape == (128, 128, 4)

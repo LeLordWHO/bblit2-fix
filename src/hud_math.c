@@ -196,3 +196,77 @@ void kbd_merge(unsigned char k[256], int (*down)(int vk)) {
     for (size_t i = 0; i < sizeof map / sizeof *map; i++)
         if (down(map[i][1])) k[map[i][0]] |= 0x80;
 }
+
+// ---- menus da Opção 1 (M2): fita do título e cenoura no item escolhido
+int menu_class(const float c[4]) {
+    if (c[0] > 0.8f && c[1] > 0.8f && c[2] > 0.8f) return MN_WHITE;
+    if (c[2] > 0.5f && c[0] < 0.35f && c[1] < 0.45f) return MN_BLUE;
+    if (c[0] > 0.8f && c[1] > 0.6f && c[2] < 0.35f) return MN_YELLOW;
+    return MN_OTHER;
+}
+typedef struct { float x0, y0, x1, y1, cy, h; int cls; } MN_LINE;
+static float mn_overlap(const MN_LINE *a, const MN_LINE *b) {
+    float l = a->x0 > b->x0 ? a->x0 : b->x0, r = a->x1 < b->x1 ? a->x1 : b->x1;
+    return r - l;
+}
+void menu_find(const MN_BOX *g, int n, MN_RECT *title, MN_RECT *cursor) {
+    MN_LINE L[48]; int nl = 0;
+    memset(title, 0, sizeof *title); memset(cursor, 0, sizeof *cursor);
+    for (int i = 0; i < n; i++) {
+        if (g[i].cls == MN_OTHER) continue;
+        float h = g[i].y1 - g[i].y0, cy = (g[i].y0 + g[i].y1) / 2;
+        if (h <= 0) continue;
+        int k = 0;
+        for (; k < nl; k++)
+            if (L[k].cls == g[i].cls && fabsf(L[k].cy - cy) < 0.3f * h && g[i].x0 <= L[k].x1 + 2.5f * h && g[i].x1 >= L[k].x0 - 2.5f * h) break;
+        if (k == nl) {
+            if (nl == 48) continue;
+            MN_LINE z = { g[i].x0, g[i].y0, g[i].x1, g[i].y1, cy, h, g[i].cls }; L[nl++] = z;
+            continue;
+        }
+        L[k].x0 = fminf(L[k].x0, g[i].x0); L[k].x1 = fmaxf(L[k].x1, g[i].x1);
+        L[k].y0 = fminf(L[k].y0, g[i].y0); L[k].y1 = fmaxf(L[k].y1, g[i].y1);
+    }
+    int cur = -1; float best = 1e30f;                  // item escolhido: amarelo junto de um azul
+    for (int y = 0; y < nl; y++) {
+        if (L[y].cls != MN_YELLOW) continue;
+        for (int b = 0; b < nl; b++) {
+            if (L[b].cls != MN_BLUE || mn_overlap(&L[y], &L[b]) <= 0) continue;
+            float d = fabsf(L[y].cy - L[b].cy);
+            if (d <= 2.5f * L[y].h && d < best) { best = d; cur = y; }
+        }
+    }
+    int list = cur >= 0;                               // lista: o item escolhido, ou dois azuis empilhados
+    for (int a = 0; a < nl && !list; a++)
+        for (int b = a + 1; b < nl && !list; b++)
+            list = L[a].cls == MN_BLUE && L[b].cls == MN_BLUE && mn_overlap(&L[a], &L[b]) > 0 && fabsf(L[a].cy - L[b].cy) <= 2.5f * L[a].h;
+    if (cur >= 0) { cursor->ok = 1; cursor->x0 = L[cur].x0; cursor->y0 = L[cur].y0; cursor->x1 = L[cur].x1; cursor->y1 = L[cur].y1; }
+    if (!list) return;
+    int tt = -1; best = 1e30f;                         // título: branco logo acima ou abaixo da lista
+    for (int w = 0; w < nl; w++) {
+        if (L[w].cls != MN_WHITE) continue;
+        for (int b = 0; b < nl; b++) {
+            if ((L[b].cls != MN_BLUE && b != cur) || mn_overlap(&L[w], &L[b]) <= 0) continue;
+            float d = fabsf(L[w].cy - L[b].cy);
+            if (d <= 3.2f * L[w].h && d < best) { best = d; tt = w; }
+        }
+    }
+    if (tt >= 0) { title->ok = 1; title->x0 = L[tt].x0; title->y0 = L[tt].y0; title->x1 = L[tt].x1; title->y1 = L[tt].y1; }
+}
+static float mn_ink_cy(const MN_RECT *r, int up) {   // meio da tinta: linhas 7..15 da célula de 16, de cima para baixo
+    float h = r->y1 - r->y0;
+    return up ? r->y1 - h * 11 / 16.f : r->y0 + h * 11 / 16.f;
+}
+void menu_ribbon_quad(const MN_RECT *t, int up, float q[6]) {
+    float h = t->y1 - t->y0, bh = 0.85f * h, Q = bh * 128 / 72, k = Q / 128, pad = 0.5f * bh, cy = mn_ink_cy(t, up);
+    q[0] = t->x0 - pad - 40 * k; q[1] = t->x1 + pad + 40 * k;    // a faixa da frente começa no x 40 da textura
+    q[2] = cy - Q / 2; q[3] = cy + Q / 2;
+    q[4] = q[0] + 128 * k; q[5] = q[1] - 128 * k;
+    if (q[4] > q[5]) q[4] = q[5] = (q[0] + q[1]) / 2;
+}
+void menu_carrot_quad(const MN_RECT *c, int up, float phase, float q[4]) {
+    float h = c->y1 - c->y0, Q = 1.5f * h, cy = mn_ink_cy(c, up);
+    float bob = 0.05f * h * (0.5f - 0.5f * cosf(6.2831853f * phase));
+    q[0] = c->x0 - 0.2f * h - Q * 124 / 128 - bob; q[1] = q[0] + Q;   // a ponta (x 124 da textura) fica antes da letra
+    q[2] = cy - Q / 2; q[3] = cy + Q / 2;
+}

@@ -139,8 +139,9 @@ def main():
         n = build_hud_pack(a.bin, sess)
         if n: print('HUD: %d texturas em %s' % (n, os.path.join(hd, 'hud')))
         # HUD com medalhões ([hud] style=1): moldura, barra em 6 partes e os retratos tirados de Play1.bmp e brazilian.bmp
-        from hud_medalhao import build_medalhao_pack
+        from hud_medalhao import build_medalhao_pack, build_menu_art
         build_medalhao_pack(a.bin, a.data, sess)
+        build_menu_art(a.bin)
         # letras novas dos menus (Lilita One, OFL): precisa das originais em bin\hd\letras\fonte (o mod exporta)
         from letras import build_letras_pack, get_font
         try:
