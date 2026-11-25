@@ -56,10 +56,10 @@ def test_fill_texture():
     img = hm.fill_texture()
     assert img.shape == (32, 512, 4)
     a, b = int(np.ceil(hm.U0 * 512)), int(hm.U1 * 512)
-    assert (img[:, a:b, 3] == 255).all()
+    assert (img[:24, a:b, 3] == 255).all() and (img[24:, :, 3] == 0).all()   # como o original: só 6 das 8 linhas
     col = int(a + (b - a) * 1.5 / 6)
-    assert int(img[4, col, 1]) > int(img[28, col, 1])                      # topo mais amarelo que a base
-    runs = _dark_runs(img[16, a:b], hm.COL['divider'])
+    assert int(img[2, col, 1]) > int(img[22, col, 1])                      # topo mais amarelo que a base
+    runs = _dark_runs(img[12, a:b], hm.COL['divider'])
     assert len(runs) == 5, runs
     for k, (p, q) in enumerate(runs, 1):
         assert abs((p + q) / 2 - (b - a) * k / 6) <= 4, (k, p, q)
@@ -86,7 +86,7 @@ def test_medal_texture_shape():
 
 
 def test_medal_place():
-    for h, want in (('6153c0570df99ae9', (0.233, 0.540)), ('3ff28889dc2f9625', (0.922, 0.578))):
+    for h, want in (('6153c0570df99ae9', (0.240, 0.543)), ('3ff28889dc2f9625', (0.918, 0.586))):   # raio 105 px = 49,8 e 30,1 texels
         cx, cy, d, e = hm.medal_place(hm.SIL[h])
         assert e == hm.WIDEN and d == 0.75
         assert abs(cx * e - (e - 1) / 2 - want[0]) <= 0.005 and abs(cy - want[1]) <= 0.005   # no quad sem alargar
@@ -96,9 +96,9 @@ def test_fill_tex_rect_widened():
     info = hm.SIL['6153c0570df99ae9']
     x0, x1, y0, y1 = hm.fill_tex_rect(info)
     W = info['w'] * 4
-    assert abs(x0 - (105.0 / 256 + (hm.WIDEN - 1) / 2) / hm.WIDEN * W) < 0.01
-    assert abs((x1 - x0) - (250.3 - 105.0) / 256 / hm.WIDEN * W) < 0.01
-    assert abs(y0 - 30.9 * 4) < 0.01 and abs(y1 - 38.2 * 4) < 0.01
+    assert abs(x0 - (106.19 / 256 + (hm.WIDEN - 1) / 2) / hm.WIDEN * W) < 0.01
+    assert abs((x1 - x0) - (246.51 - 106.19) / 256 / hm.WIDEN * W) < 0.01
+    assert abs(y0 - 31.13 * 4) < 0.01 and abs(y1 - 38.33 * 4) < 0.01
 
 
 def test_key_blue():

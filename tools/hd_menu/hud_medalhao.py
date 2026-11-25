@@ -18,15 +18,17 @@ import cv2
 
 from hud import read_bmp32, write_bmp32   # noqa: F401  (read_bmp32 para quem importar daqui)
 
-# silhuetas do HUD da versão PT-BR: tamanho da textura, pixels da tela (1440) por texel, retângulo do preenchimento da
-# barra cheia em texels (x0, x1, y0, y1; medido numa captura em 2560x1440) e de que lado fica o medalhão
+# silhuetas do HUD da versão PT-BR: tamanho da textura, pixels da tela (1440) por texel (do quad que o mod registra:
+# 540x280 e 446,7x280), retângulo do preenchimento da barra cheia em texels (x0, x1, y0, y1; parte visível, medida numa
+# captura em 2560x1440) e de que lado fica o medalhão
 SIL = {
-    '6153c0570df99ae9': dict(w=256, h=64, px=(2.039, 4.270), fill=(105.0, 250.3, 30.9, 38.2), side='left'),    # Pernalonga
-    '3ff28889dc2f9625': dict(w=128, h=64, px=(3.386, 4.270), fill=(3.3, 90.7, 33.7, 40.3), side='right'),     # Taz
+    '6153c0570df99ae9': dict(w=256, h=64, px=(2.1094, 4.375), fill=(106.19, 246.51, 31.13, 38.33), side='left'),   # Pernalonga
+    '3ff28889dc2f9625': dict(w=128, h=64, px=(3.4896, 4.375), fill=(5.53, 90.36, 33.87, 41.07), side='right'),     # Taz
 }
 FILLS = ('16463c6abc682e5c', '6da516a4789678d7')   # preenchimentos das barras (128x8)
 U0, U1 = 0.018, 0.982                              # parte do preenchimento que o PC mapeia na barra
-BAR_W, BAR_H = 79 * 3.75, 31.0                     # barra cheia na tela em 1440 (o jogo desenha largura - 1)
+BAR_W, BAR_H = 79 * 3.75, 31.5                     # barra cheia visível na tela em 1440 (o jogo desenha largura - 1)
+FILL_QH = 42.0                                     # altura do quad do preenchimento: só as 6 linhas de cima das 8 aparecem
 TAZ_MIRROR = False                                 # divisórias do Taz espelhadas ("\") — segue o preenchimento do jogo
 WIDEN = 1.2                                        # o mod alarga o quad da silhueta (as pontas da moldura passam da textura)
 
@@ -130,11 +132,11 @@ def frame_texture(info, mirror=False):
 # ---------------------------------------------------------------- preenchimento
 def fill_texture(mirror=False):
     """preenchimento novo (512x32 = 4x 128x8): amarelo com faixa laranja embaixo e as 5 divisórias em k/6 da barra
-    cheia (a parte U0..U1 da textura é a que o PC estica na barra)"""
+    cheia (a parte U0..U1 da textura é a que o PC estica na barra). Como no original, só os 3/4 de cima aparecem."""
     w, h = 512, 32
     X, Y = _grid(w, h, 1.0, 1.0)
     X = (X / w - U0) / (U1 - U0) * BAR_W
-    Y = Y / h * BAR_H
+    Y = Y / h * FILL_QH
     t = Y / BAR_H
     k = np.clip((t - 0.70) / 0.06, 0, 1)[..., None]
     col = _rgb('yellow') * (1 - k) + _rgb('orange') * k
@@ -147,7 +149,7 @@ def fill_texture(mirror=False):
     cov = div.astype(np.float64)[..., None]
     col = col * (1 - cov) + _rgb('divider') * cov
     rgb = col.reshape(h, SS, w, SS, 3).mean(axis=(1, 3))
-    return _to_rgba(rgb, np.ones((h, w)))
+    return _to_rgba(rgb, _cover(Y < BAR_H, w, h))
 
 
 # ---------------------------------------------------------------- medalhão

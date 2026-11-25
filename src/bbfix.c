@@ -6011,7 +6011,15 @@ static void debug_keys(void) {
     prev2 = d2;
     static int prev3;
     int d3 = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
-    if (d3 && !prev3 && g_rec_on) { g_extra_off = !g_extra_off; logf_("F3: quadros extras %s", g_extra_off ? "DESLIGADOS" : "ligados"); }
+    if (d3 && !prev3 && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
+        // Ctrl+Shift+F3: barras mostradas pela metade (só a largura do desenho; a vida não muda e a barra volta sozinha)
+        *(volatile short *)0x4CF1AA = 40; *(volatile short *)0x4CF1BA = 40;
+        logf_("Ctrl+Shift+F3: barras mostradas em 40 de 80 (conferir o corte)");
+    } else if (d3 && !prev3 && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) {   // Ctrl+F3: HUD preso na tela (conferir o HUD sem pausar)
+        volatile unsigned char *v4 = (volatile unsigned char *)0x4D28E4;   // variável 4 do script, bit 0 = manter o HUD
+        *v4 ^= 1;
+        logf_("Ctrl+F3: HUD %s", (*v4 & 1) ? "PRESO na tela" : "normal");
+    } else if (d3 && !prev3 && g_rec_on) { g_extra_off = !g_extra_off; logf_("F3: quadros extras %s", g_extra_off ? "DESLIGADOS" : "ligados"); }
     prev3 = d3;
     static int prev5;
     int d5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
