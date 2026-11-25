@@ -1,0 +1,76 @@
+# Testes das letras novas dos menus (só imagens e fonte sintéticas): python3 -m pytest tools/hd_menu -q
+import os, sys, tempfile
+import numpy as np
+from PIL import ImageFont
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import letras
+import hud
+
+
+def FONT(size):
+    return ImageFont.load_default(size)
+
+
+def _src(w=16, h=16, box=(3, 4, 13, 12)):
+    """letra falsa: miolo branco em box (x0, y0, x1, y1, exclusivo) e sombra escura 1 texel embaixo à direita"""
+    a = np.zeros((h, w, 4), np.uint8)
+    x0, y0, x1, y1 = box
+    a[y0 + 1:y1 + 1, x0 + 1:x1 + 1] = (20, 20, 20, 255)
+    a[y0:y1, x0:x1] = (255, 255, 255, 255)
+    return a
+
+
+def test_ink_box():
+    assert letras.ink_box(_src()) == (3, 4, 13, 12)
+    assert letras.ink_box(np.zeros((16, 16, 4), np.uint8)) is None
+
+
+def test_glyph_fits_original_box():
+    out = letras.render_glyph('H', _src(), FONT)
+    assert out.shape == (64, 64, 4)
+    ys, xs = np.nonzero(out[..., 3] > 40)
+    assert xs.min() >= (3 - 1) * 4 and xs.max() <= (13 + 1) * 4          # dentro da caixa da original (+1 texel)
+    assert ys.min() >= (4 - 1) * 4 and ys.max() <= (12 + 1) * 4
+    assert out[0, 0, 3] == 0 and out[63, 63, 3] == 0                       # fundo transparente
+
+
+def test_glyph_dark_outline_light_core():
+    out = letras.render_glyph('H', _src(), FONT).astype(int)
+    op = out[..., 3] > 200
+    lum = out[..., :3].mean(-1)
+    assert (lum[op] > 200).sum() > 50                                     # miolo claro (o jogo pinta pela cor do vértice)
+    assert (lum[op] < 70).sum() > 50                                      # contorno escuro
+
+
+def test_wide_glyph_is_narrowed():
+    src = _src(box=(5, 4, 11, 12))                                        # caixa estreita (6 texels)
+    out = letras.render_glyph('W', src, FONT)
+    xs = np.nonzero(out[..., 3] > 40)[1]
+    assert xs.max() - xs.min() <= (6 + 2) * 4                             # não passa da largura (+ contorno)
+
+
+def test_digit_texture():
+    src = _src(32, 32, (6, 4, 26, 28))
+    out = letras.digit_texture('5', src, FONT)
+    assert out.shape == (128, 128, 4) and out[0, 0, 3] == 0
+    op = out[..., 3] > 200
+    yel = (out[..., 0] > 200) & (out[..., 1] > 140) & (out[..., 2] < 120) & op
+    assert yel.sum() > 300                                                # amarelo
+    assert ((out[..., :3].astype(int).mean(-1) < 70) & op).sum() > 100    # contorno escuro
+
+
+def test_build_pack():
+    with tempfile.TemporaryDirectory() as d:
+        fl = os.path.join(d, 'hd', 'letras', 'fonte'); os.makedirs(fl)
+        fh = os.path.join(d, 'hd', 'hud', 'fonte'); os.makedirs(fh)
+        h_a = next(h for h, c in letras.CHARS.items() if c == 'A')
+        hud.write_bmp32(os.path.join(fl, h_a + '.bmp'), _src())
+        hud.write_bmp32(os.path.join(fl, 'ffffffffffffffff.bmp'), _src())  # sem rótulo: fica de fora
+        h5 = letras.DIGITS[5]
+        hud.write_bmp32(os.path.join(fh, h5 + '.bmp'), _src(32, 32, (6, 4, 26, 28)))
+        n = letras.build_letras_pack(d, FONT, log=lambda *a: None)
+        assert n == 2
+        assert os.path.exists(os.path.join(d, 'hd', 'letras', h_a + '.bmp'))
+        assert not os.path.exists(os.path.join(d, 'hd', 'letras', 'ffffffffffffffff.bmp'))
+        assert hud.read_bmp32(os.path.join(d, 'hd', 'hud', 'medalhao', h5 + '.bmp')).shape == (128, 128, 4)

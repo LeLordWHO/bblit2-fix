@@ -65,3 +65,14 @@ retrato de cada personagem. Os retratos saem das imagens do próprio jogo (o Per
 
 Para voltar às silhuetas sem apagar nada: `style=0` em `[hud]` no `bblit2fix.ini`. O preenchimento da barra é sempre
 cortado pela vida, como no PlayStation (no PC ele vinha espremido).
+
+## Letras novas dos menus (0.15)
+
+Com `[hud] style=1`, o mod troca as letras dos menus do jogo (pausa, inventário, dicas) por letras na fonte
+[Lilita One](https://fonts.google.com/specimen/Lilita+One) (licença OFL), com contorno escuro, e muda as cores: o item
+escolhido fica amarelo-alaranjado e os outros azul-claro. Os números do HUD também mudam.
+
+1. Jogue até um menu aparecer: o mod salva as letras originais em `bin\hd\letras\fonte`.
+2. Rode o `make_pack.py`: ele baixa a fonte para `cache` (com o `OFL.txt`) e grava `bin\hd\letras\<hash>.bmp`.
+
+Letra sem imagem no pacote fica como antes (xBR).

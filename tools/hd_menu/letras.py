@@ -1,0 +1,193 @@
+"""Letras novas dos menus (Opção 1): cada letra do jogo (uma textura de 16x16, branca com sombra, que o jogo pinta
+pela cor do vértice) redesenhada na fonte Lilita One, com contorno escuro e degradê, no mesmo lugar e tamanho da
+original; e os números amarelos do HUD no mesmo estilo.
+
+O mod exporta as originais para bin\\hd\\letras\\fonte (e as do HUD para bin\\hd\\hud\\fonte); este módulo grava
+bin\\hd\\letras\\<hash>.bmp (4x) e os números em bin\\hd\\hud\\medalhao. A fonte (licença OFL) é baixada para a pasta
+cache, com o OFL.txt ao lado; ela não vai para o repositório.
+"""
+import os
+import urllib.request
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from hud import read_bmp32, write_bmp32
+
+FONT_URL = 'https://raw.githubusercontent.com/google/fonts/main/ofl/lilitaone/'
+FONT_FILE, FONT_LICENSE = 'LilitaOne-Regular.ttf', 'OFL.txt'
+GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,6x mais alta que uma coluna é larga
+DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
+INK, SHADOW = (30, 26, 42), (0, 0, 0)
+WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
+OWN_BOX = {'455b345b63177fb0', 'c50ebc7bed24c0f8', 'dcd166d99a4b576d'}   # Õ grandes e Ç alto: cabem na própria caixa
+
+# hash de desenho da textura -> caractere (montado do despejo da versão PT-BR; as letras que não estão aqui ficam no xBR)
+CHARS = {
+    '455b345b63177fb0': 'Õ', 'c50ebc7bed24c0f8': 'Õ',
+    '564c98084158291f': '0', 'ab7e49f8e5c9978a': '1', 'b4f2a4ef7ad79896': '2', 'b9e5017491cd6bd5': '3',
+    'c6622c013d5cb515': '4', '90f156bd20a70ee7': '5', '4e782ae4a5e5aa16': '6', '2af594735f0939b3': '7',
+    '053433e4b2ec2089': '8', 'cc5dc467b1f36752': '9', 'de79efc1187854cb': 'A', '35c2c5150b74b0ea': 'B',
+    'e15c4b1849d82390': 'C', '9ab410dd2ec32d95': 'D', '64da2ddc2dc0c20f': 'E', '7bfb007a033fcfcb': 'F',
+    'cef62c3b523bca08': 'G', '550cd72b17915a6f': 'H', 'c5363aa3dd02343a': 'I', 'df776ca73b3f49ba': 'J',
+    'db2316d9be39d826': 'K', '283fc4277130b429': 'L', '9353e13cd13d3d26': 'M', 'db893ad4aed1e0dd': 'N',
+    'd61e820769ad6ef9': 'O', '52404156074102ee': 'P', '55d13c075fbc8ad2': 'Q', 'a0239ce51e365752': 'R',
+    '3e3984257d7f505a': 'S', '1831bfeeaf582b53': 'T', '4c1b97f6b6f77249': 'U', '9e67d847c1b96678': 'V',
+    '0cd96f880397140e': 'W', '9ad00533accb12b2': 'X', '8bba8b66fc8286db': 'Y', '139d09e0a1221af1': 'Z',
+    '75483015d52c4802': '!', '56b65736a62fa453': '?', '0301d9c626521068': ',', 'c410d9cf05561cb7': ';',
+    '5e5ef1e7c52a58a8': "'", 'd3727e38ef56f24e': 'H', 'f7eeee695f2cadd8': 'I', 'd98e2397ab08ae38': 'J',
+    'ba8bc21808321dd7': 'K', '0c2d3c4a4be7c8c8': 'L', '1244c0c5ad1cf26e': 'M', 'f4070c09d2c559dc': 'N',
+    'a4c0af7ed2b2c95b': 'O', '3976d58b79b04030': 'P', 'e77f01975c84d402': 'Q', 'd834c77f430011b4': 'R',
+    '8a6f24338165a487': 'S', '2394d92b3345ca55': 'T', 'f9116385d1b888e3': 'U', '7b922a218f546b7f': 'V',
+    '115f6b07e5b398cf': 'W', 'e89d91b7a472ef99': 'X', '8fd84f5e07fadca0': 'Y', 'a1099bbeaffa0693': 'Z',
+    '324e7c9d068e0a71': '"', '252b1b44d340ce34': '%', '277a86b012af02b5': '(', '4d131c8ecf566382': ')',
+    '22fc0536c8641f08': '*', '7273c113187a5441': '+', '0a9945d47d1e74dc': '-', '37ba6833ec45134a': '/',
+    '839627140482a809': ':', '55c077bd77cc11ee': '?', 'dcd166d99a4b576d': 'Ç', 'c0a22ec388f2bd23': 'Ü',
+    '8e5c0efda9ae0b24': 'É', '1f549588991b3e03': 'Â', 'ac249a5eceea0e7e': 'Ä', 'd1cd3b1eed4c0abe': 'À',
+    '1133637f906822d7': 'Å', 'd36d78d6e72fd9c2': 'Ê', '11e7d4253dc0f27d': 'Ë', 'e9a22e515cd4c17e': 'È',
+    '287c486ff2ba69e6': 'Ï', 'a938f8c51a176782': 'Î', '56793acc501f39b4': 'Ì', '12564ad76d9f35ec': 'Ô',
+    '37549199b3ed3353': 'Ö', '7d8d41fe7a61e850': 'Ò', '8812b8ce92add9b7': 'Û', 'c0bd46e6152bc4ba': 'Ù',
+    '20d674438ca46896': 'Á', '34b05d1a3cbbb422': 'Í', '28b75e2c6863a939': 'Ó', '66085af0d71d90d2': 'Ú',
+    'd33b8759d616831c': 'Ã', '78d8db723ff9d23f': 'Ñ', 'f7844ad6589cfc2b': '¿', 'e3c0d45605988aea': '¡',
+    'ec486b43c48aa0b3': '&', '7759b001f2a635e1': '«', 'dbae5673e5fc5661': '»', '7a3aab6ff9988113': '[',
+    '71aa86f8f34baaa3': ']',
+}
+BIG = {'0a9945d47d1e74dc', '0c2d3c4a4be7c8c8', '115f6b07e5b398cf', '1244c0c5ad1cf26e', '22fc0536c8641f08', '2394d92b3345ca55', '252b1b44d340ce34', '277a86b012af02b5', '324e7c9d068e0a71', '37ba6833ec45134a', '3976d58b79b04030', '4d131c8ecf566382', '55c077bd77cc11ee', '7273c113187a5441', '7b922a218f546b7f', '839627140482a809', '8a6f24338165a487', '8fd84f5e07fadca0', 'a1099bbeaffa0693', 'a4c0af7ed2b2c95b', 'ba8bc21808321dd7', 'd3727e38ef56f24e', 'd834c77f430011b4', 'd98e2397ab08ae38', 'e77f01975c84d402', 'e89d91b7a472ef99', 'f4070c09d2c559dc', 'f7eeee695f2cadd8', 'f9116385d1b888e3'}   # conjunto maior (H-Z e símbolos)
+DIGITS = ['8a24a8a3dc058391', 'db0a957bf8a45c7e', '5e0ceaf077778bb8', '1cdb8f624aa4c960', '92580ff79274a8f4',
+          '593232224dc3f8c3', '08757f739ab6f819', '4f1dd2973af8b13e', 'e72f6db3dc68fc82', 'f07de88f84ea054a']
+PERCENT = '88d23ca06bc73a6c'
+
+
+def get_font(cache, log=print):
+    """caminho da Lilita One na pasta cache (baixa na primeira vez, com a licença)"""
+    os.makedirs(cache, exist_ok=True)
+    p = os.path.join(cache, FONT_FILE)
+    for name in (FONT_FILE, FONT_LICENSE):
+        q = os.path.join(cache, name)
+        if not os.path.exists(q):
+            log('baixando %s' % name)
+            urllib.request.urlretrieve(FONT_URL + name, q)
+    return lambda size: ImageFont.truetype(p, size)
+
+
+def ink_box(src):
+    """caixa (x0, y0, x1, y1, exclusiva) da tinta clara da letra original, sem a sombra; None se não houver"""
+    lum = src[..., :3].astype(np.float64).mean(-1) / 255
+    ink = (src[..., 3] > 127) & (lum > 0.55)
+    if not ink.any():
+        return None
+    ys, xs = np.nonzero(ink)
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, metrics=None):
+    """desenho em 4x: miolo com degradê (top -> bottom), contorno e sombra; a letra fica na linha de base e na altura
+    das maiúsculas do conjunto (metrics = (altura, base) em texels; sem ele, a caixa da própria letra), centrada na
+    caixa da original e estreitada se passar da largura dela. Tudo num canvas em unidades da tela (16 px por unidade)
+    reduzido depois para a textura."""
+    S = 16
+    CW, CH = int(round(w * S)), int(round(h * aspect * S))
+    x0, y0, x1, y1 = box
+    cap, base = metrics if metrics else (y1 - y0, y1)
+    tcap = (cap - 2 * inset) * aspect * S
+    if tcap <= 1 or x1 <= x0:
+        return None
+    P = 400
+    hb = font(P).getbbox('H', anchor='ls')
+    size = max(4, int(round(P * tcap / max(1, -hb[1]))))
+    f = font(size)
+    l, t, r, b = f.getbbox(ch, anchor='ls')
+    if r <= l or b <= t:
+        return None
+    m = Image.new('L', (r - l + 8, b - t + 8))
+    ImageDraw.Draw(m).text((4 - l, 4 - t), ch, font=f, fill=255, anchor='ls')
+    bb = m.getbbox()
+    if not bb:
+        return None
+    m = m.crop(bb)
+    gw = min(m.width * WIDEN_X, (x1 - x0 - 2 * inset) * S * 1.05)   # mais larga, como a original; a larga (M, W) estreita
+    if abs(gw - m.width) >= 1:
+        m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
+    by0 = (base - inset) * aspect * S + (t + bb[1] - 4)    # topo da tinta, com a linha de base no lugar
+    gh = m.height
+    fill = Image.new('L', (CW, CH))
+    fill.paste(m, (int(round((x0 + x1) * S / 2 - m.width / 2)), int(round(by0))))
+    o = max(1, int(round(outline * S)))
+    from PIL import ImageFilter
+    ring = fill.filter(ImageFilter.MaxFilter(2 * (o // 2) + 1))
+    for _ in range(max(0, o // 2 - 1)):
+        ring = ring.filter(ImageFilter.MaxFilter(3))
+    sh = Image.new('L', (CW, CH))
+    sh.paste(ring, (int(round(shadow * S)), int(round(shadow * aspect * S))))
+    yy = (np.arange(CH)[:, None] - by0) / max(gh, 1)
+    t = np.clip(yy, 0, 1)
+    col = (np.array(top, float)[None, None] * (1 - t[..., None]) + np.array(bottom, float)[None, None] * t[..., None])
+    col = np.broadcast_to(col, (CH, CW, 3))
+    out = np.zeros((CH, CW, 4))
+
+    def over(mask, rgb, alpha=1.0):
+        a = np.asarray(mask, np.float64)[..., None] / 255 * alpha
+        out[..., :3] = out[..., :3] * (1 - a) + np.broadcast_to(rgb, (CH, CW, 3)) * a
+        out[..., 3:] = out[..., 3:] + (1 - out[..., 3:]) * a
+    over(sh, np.array(SHADOW, float), 0.5)
+    over(ring, np.array(INK, float))
+    over(fill, col)
+    img = Image.fromarray(np.clip(out[..., :3] / np.maximum(out[..., 3:], 1e-6), 0, 255).astype(np.uint8))
+    al = Image.fromarray(np.clip(out[..., 3] * 255 + 0.5, 0, 255).astype(np.uint8))
+    img = img.resize((w * 4, h * 4), Image.LANCZOS); al = al.resize((w * 4, h * 4), Image.LANCZOS)
+    rgba = np.dstack([np.asarray(img), np.asarray(al)])
+    rgba[rgba[..., 3] == 0, :3] = 0
+    return rgba
+
+
+def render_glyph(ch, src, font, metrics=None):
+    """letra nova (4x) para a textura original src (RGBA, de pé): branca com degradê, contorno escuro e sombra"""
+    box = ink_box(src)
+    if box is None:
+        return None
+    h, w = src.shape[:2]
+    return _render(ch, box, w, h, GLYPH_ASPECT, font, (255, 255, 255), (206, 206, 214), 0.75, 0.55, 0.3, metrics)
+
+
+def digit_texture(ch, src, font):
+    """número do HUD (4x): amarelo com degradê, contorno escuro grosso e sombra, na caixa do original"""
+    box = ink_box(src)
+    if box is None:
+        return None
+    h, w = src.shape[:2]
+    return _render(ch, box, w, h, DIGIT_ASPECT, font, (255, 240, 122), (255, 168, 28), 1.6, 1.0, 0.8)
+
+
+def build_letras_pack(bin_dir, font, log=print):
+    """grava as letras novas (bin\\hd\\letras) e os números do HUD (bin\\hd\\hud\\medalhao); devolve quantas"""
+    n = 0
+    src_dir, out_dir = os.path.join(bin_dir, 'hd', 'letras', 'fonte'), os.path.join(bin_dir, 'hd', 'letras')
+    if os.path.isdir(src_dir):
+        metrics = {}                                       # altura das maiúsculas e linha de base de cada conjunto (do H)
+        for hh, ref in ((BIG, None), (set(CHARS) - BIG, None)):
+            for k in hh:
+                if CHARS[k] == 'H' and os.path.exists(os.path.join(src_dir, k + '.bmp')):
+                    bx = ink_box(read_bmp32(os.path.join(src_dir, k + '.bmp')))
+                    if bx:
+                        metrics[id(hh)] = (bx[3] - bx[1], bx[3])
+            for k in hh:
+                if id(hh) in metrics:
+                    metrics[k] = metrics[id(hh)]
+        for f in sorted(os.listdir(src_dir)):
+            h = f[:16].lower()
+            if not f.lower().endswith('.bmp') or h not in CHARS:
+                continue
+            src = read_bmp32(os.path.join(src_dir, f))
+            met = None if h in OWN_BOX or src.shape[0] != 16 else metrics.get(h)
+            out = render_glyph(CHARS[h], src, font, met)
+            if out is not None:
+                write_bmp32(os.path.join(out_dir, h + '.bmp'), out); n += 1
+    hsrc, hout = os.path.join(bin_dir, 'hd', 'hud', 'fonte'), os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
+    for ch, h in list(zip('0123456789', DIGITS)) + [('%', PERCENT)]:
+        p = os.path.join(hsrc, h + '.bmp')
+        if os.path.exists(p):
+            out = digit_texture(ch, read_bmp32(p), font)
+            if out is not None:
+                write_bmp32(os.path.join(hout, h + '.bmp'), out); n += 1
+    if n:
+        log('letras novas: %d imagens' % n)
+    return n

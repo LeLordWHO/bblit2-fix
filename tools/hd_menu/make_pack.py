@@ -141,6 +141,12 @@ def main():
         # HUD com medalhões ([hud] style=1): moldura, barra em 6 partes e os retratos tirados de Play1.bmp e brazilian.bmp
         from hud_medalhao import build_medalhao_pack
         build_medalhao_pack(a.bin, a.data, sess)
+        # letras novas dos menus (Lilita One, OFL): precisa das originais em bin\hd\letras\fonte (o mod exporta)
+        from letras import build_letras_pack, get_font
+        try:
+            build_letras_pack(a.bin, get_font(a.cache))
+        except OSError as e:
+            print('letras novas: sem a fonte (%s); fica a letra de antes' % e)
 
 if __name__ == '__main__':
     main()
