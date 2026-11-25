@@ -25,6 +25,7 @@
 #include "interp.h"
 #include "coloradj.h"
 #include "toon.h"
+#include "glnames.h"
 
 #define FIX_VERSION "0.14"
 
@@ -481,7 +482,8 @@ static void APIENTRY h_LoadMatrixd(const GLdouble *m) {
         LOGN(n_lm, 30, "glLoadMatrixd(PROJ) %g %g %g %g | %g %g %g %g", m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13]);
     r_LoadMatrixd(m);
 }
-static void APIENTRY h_Clear(GLbitfield mask) { rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0); r_Clear(mask); }
+static void toon_snap(void);
+static void APIENTRY h_Clear(GLbitfield mask) { rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0); if (mask == GL_DEPTH_BUFFER_BIT) toon_snap(); r_Clear(mask); }
 static void APIENTRY h_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p) {
     LOGN(n_rp, 20, "glReadPixels(%d,%d,%d,%d)", x, y, w, h);
     r_ReadPixels(x, y, w, h, f, t, p);
@@ -668,12 +670,13 @@ typedef void (APIENTRY *PFN_U1i)(GLint, GLint);
 typedef void (APIENTRY *PFN_U1f)(GLint, GLfloat);
 typedef void (APIENTRY *PFN_U2f)(GLint, GLfloat, GLfloat);
 typedef void (APIENTRY *PFN_U3f)(GLint, GLfloat, GLfloat, GLfloat);
+typedef void (APIENTRY *PFN_U4f)(GLint, GLfloat, GLfloat, GLfloat, GLfloat);
 typedef void (APIENTRY *PFN_ActTex)(GLenum);
 typedef void (APIENTRY *PFN_FBTex)(GLenum, GLenum, GLenum, GLuint, GLint);
 static PFN_CrSh y_CreateShader; static PFN_ShSrc y_ShaderSource; static PFN_Obj y_CompileShader, y_LinkProgram, y_UseProgram;
 static PFN_GetObjiv y_GetShaderiv, y_GetProgramiv; static PFN_GetLog y_GetShaderInfoLog, y_GetProgramInfoLog;
 static PFN_CrProg y_CreateProgram; static PFN_Attach y_AttachShader; static PFN_GetUni y_GetUniformLocation;
-static PFN_U1i y_Uniform1i; static PFN_U1f y_Uniform1f; static PFN_U2f y_Uniform2f; static PFN_U3f y_Uniform3f;
+static PFN_U1i y_Uniform1i; static PFN_U1f y_Uniform1f; static PFN_U2f y_Uniform2f; static PFN_U3f y_Uniform3f; static PFN_U4f y_Uniform4f;
 static PFN_ActTex y_ActiveTexture; static PFN_FBTex y_FramebufferTexture2D;
 
 enum { FX_FULL, FX_HALF, FX_B1, FX_B2, FX_N };    // texturas: interna, tela, bloom A, bloom B
@@ -750,7 +753,7 @@ static int fx_load(void) {
     L(y_GetShaderiv, "glGetShaderiv"); L(y_GetShaderInfoLog, "glGetShaderInfoLog"); L(y_CreateProgram, "glCreateProgram");
     L(y_AttachShader, "glAttachShader"); L(y_LinkProgram, "glLinkProgram"); L(y_GetProgramiv, "glGetProgramiv");
     L(y_GetProgramInfoLog, "glGetProgramInfoLog"); L(y_UseProgram, "glUseProgram"); L(y_GetUniformLocation, "glGetUniformLocation");
-    L(y_Uniform1i, "glUniform1i"); L(y_Uniform1f, "glUniform1f"); L(y_Uniform2f, "glUniform2f"); L(y_Uniform3f, "glUniform3f");
+    L(y_Uniform1i, "glUniform1i"); L(y_Uniform1f, "glUniform1f"); L(y_Uniform2f, "glUniform2f"); L(y_Uniform3f, "glUniform3f"); L(y_Uniform4f, "glUniform4f");
     L(y_ActiveTexture, "glActiveTexture"); L(y_FramebufferTexture2D, "glFramebufferTexture2D");
     #undef L
     ok = y_CreateShader && y_ShaderSource && y_CompileShader && y_GetShaderiv && y_GetShaderInfoLog && y_CreateProgram &&
@@ -786,7 +789,7 @@ static void fx_free(void) {
 }
 // textura + FBO; nomes de textura fixos e altos para não cruzar com os do jogo
 static int fx_target(int i, int w, int h) {
-    g_fx_tex[i] = 0x7B1B0100 + i; g_fx_w[i] = w; g_fx_h[i] = h;
+    g_fx_tex[i] = GLN_FX_BASE + i; g_fx_w[i] = w; g_fx_h[i] = h;
     glBindTexture(GL_TEXTURE_2D, g_fx_tex[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -882,6 +885,7 @@ static int toon_setup(HGLRC rc, int w, int h);
 static void toon_free(void);
 static void toon_forget(void);
 static void toon_frame(int interp);
+static HGLRC g_toon_prog_rc;   // contexto em que os programas do contorno foram compilados
 // libera os objetos do FBO (precisa do contexto dono atual)
 static void fbo_free(void) {
     toon_free();
@@ -1132,6 +1136,9 @@ static PFN_wglDel r_wglDeleteContext;
 static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     rec_invalidate();
     if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
+    if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
+    if (rc && rc == g_fbo_rc) toon_forget();
     if (rc && rc == g_fbo_rc) {
         if (wglGetCurrentContext() == rc) fbo_free();
         g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb);
@@ -2100,7 +2107,7 @@ static int sh_make(SHADOW *e, const hud_vert v[4]) {
     unsigned char *m = malloc((size_t)W * H);
     if (!m) { e->bad = 1; return 0; }
     hud_shadow_mask(e->alpha, e->w, e->h, e->padx, e->pady, sx, sy, m);
-    e->tex = 0x7B1B0200 + (g_sh_seq++ & 0xfff);
+    e->tex = GLN_SHADOW_BASE + (g_sh_seq++ & (GLN_SHADOW_N - 1));
     GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
     glGetIntegerv(GL_UNPACK_ALIGNMENT_, &al); glGetIntegerv(GL_UNPACK_ROW_LENGTH_, &rl);
@@ -2662,15 +2669,18 @@ static void replay_ip(double alpha) {
 // profundidade. Um passe de borda (mesma regra de toon_edge_ref) desenha o traço no FBO do jogo com teste de
 // profundidade, então o que o jogo desenhou mais perto (HUD, menus, sprites, z = 0) cobre o traço.
 #define TOON_MAX_TRI 40000
-#define TOON_TEX_COL 0x7B1B0200
-#define TOON_TEX_DEP 0x7B1B0201
+#define TOON_TEX_COL (GLN_TOON_BASE + 0)
+#define TOON_TEX_DEP (GLN_TOON_BASE + 1)
+#define TOON_TEX_SCN (GLN_TOON_BASE + 2)   // profundidade da cena no fim da lista principal (antes do glClear do HUD)
 #define GL_DEPTH_ATTACHMENT_EXT_ 0x8D00
 #define GL_DEPTH_COMPONENT24_    0x81A6
 #define GL_FRAMEBUFFER_BINDING_EXT_ 0x8CA6
 static TOON_TRI *g_toon_tri;
-static GLuint g_toon_fb, g_toon_pre, g_toon_edge;
-static HGLRC g_toon_prog_rc;
+static GLuint g_toon_fb, g_toon_sfb, g_toon_pre, g_toon_edge;
 static int g_toon_ok, g_toon_w, g_toon_h, g_toon_view;
+static int g_toon_scn_ok, g_toon_snap_ok;   // alvo da profundidade da cena existe; foi copiada neste quadro
+#define GL_DEPTH_STENCIL_EXT_ 0x84F9
+#define GL_UNSIGNED_INT_24_8_EXT_ 0x84FA
 static const char *toon_vs_pre =
     "#version 110\n"
     "varying vec3 tc;\n"
@@ -2684,13 +2694,17 @@ static const char *toon_fs_pre =                   // máscara: 1 = objeto; reco
     "}\n";
 static const char *toon_fs_edge =                  // mesma regra de toon_edge_ref (toon.c): 8 direções em 2 anéis
     "#version 110\n"
-    "uniform sampler2D mtex; uniform sampler2D dtex; uniform vec2 px; uniform float r, strength, view; uniform vec3 ink;\n"
+    "uniform sampler2D mtex; uniform sampler2D dtex; uniform sampler2D stex; uniform vec2 px; uniform float r, strength, view, usescene, nvr;\n"
+    "uniform vec3 ink; uniform vec4 vr[4];\n"
     "varying vec2 uv;\n"
     "void main() {\n"
     "  float m = texture2D(mtex, uv).r, dz = texture2D(dtex, uv).r;\n"
     "  if (view > 1.5) { gl_FragColor = vec4(vec3(1.0 - clamp(dz * 3.0, 0.0, 1.0)), 1.0); gl_FragDepth = 0.0; return; }\n"
     "  if (view > 0.5) { if (m < 0.5) discard; gl_FragColor = vec4(1.0, 0.0, 0.0, 0.5); gl_FragDepth = 0.0; return; }\n"
     "  if (m < 0.5) discard;\n"
+    "  vec4 box = vec4(0.0, 0.0, 1.0, 1.0); bool got = false;\n"           // viewport do pixel: amostras fora dela não contam
+    "  for (int i = 0; i < 4; i++)\n"
+    "    if (!got && float(i) < nvr && uv.x >= vr[i].x && uv.y >= vr[i].y && uv.x < vr[i].z && uv.y < vr[i].w) { box = vr[i]; got = true; }\n"
     "  float dc = dz * 65536.0, rr = max(1.0, floor(r * 0.5 + 0.5));\n"
     "  bool hit = false;\n"
     "  for (int ring = 0; ring < 2; ring++) {\n"
@@ -2698,13 +2712,14 @@ static const char *toon_fs_edge =                  // mesma regra de toon_edge_r
     "    for (int k = 0; k < 8; k++) {\n"
     "      float a = float(k) * 0.785398163;\n"
     "      vec2 p = uv + vec2(floor(cos(a) * rad + 0.5), floor(sin(a) * rad + 0.5)) * px;\n"
-    "      bool ins = p.x >= 0.0 && p.y >= 0.0 && p.x <= 1.0 && p.y <= 1.0;\n"
-    "      float mo = ins ? texture2D(mtex, p).r : 0.0, d = ins ? texture2D(dtex, p).r * 65536.0 : 65536.0;\n"
+    "      if (p.x < box.x || p.y < box.y || p.x >= box.z || p.y >= box.w) continue;\n"
+    "      float mo = texture2D(mtex, p).r, d = texture2D(dtex, p).r * 65536.0;\n"
     "      float jump = mo > 0.5 ? max(0.06 * dc, 30.0) : 30.0;\n"
     "      if (d > dc + jump) hit = true;\n"
     "    }\n"
     "  }\n"
     "  if (!hit) discard;\n"
+    "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"   // efeito ou sprite da lista principal na frente
     "  gl_FragColor = vec4(ink, strength);\n"
     "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"   // um pouco à frente da superfície: passa no GL_LEQUAL
     "}\n";
@@ -2717,11 +2732,33 @@ static GLuint toon_program(const char *vs, const char *fs, const char *name) {
     if (!ok) { char log[1024] = ""; y_GetProgramInfoLog(p, sizeof log, NULL, log); logf_("programa %s nao ligou: %s", name, log); return 0; }
     return p;
 }
-static void toon_forget(void) { g_toon_fb = 0; g_toon_ok = 0; }   // contexto novo: os objetos foram junto com o antigo
+static void toon_forget(void) { g_toon_fb = g_toon_sfb = 0; g_toon_ok = g_toon_scn_ok = g_toon_snap_ok = 0; }   // contexto novo: os objetos foram junto com o antigo
 static void toon_free(void) {
     if (g_toon_fb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_fb);
-    if (g_toon_ok) { GLuint t[2] = { TOON_TEX_COL, TOON_TEX_DEP }; glDeleteTextures(2, t); }
-    g_toon_fb = 0; g_toon_ok = 0;
+    if (g_toon_sfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_sfb);
+    if (g_toon_ok) { GLuint t[3] = { TOON_TEX_COL, TOON_TEX_DEP, TOON_TEX_SCN }; glDeleteTextures(3, t); }
+    toon_forget();
+}
+// profundidade da cena no fim da lista principal: o jogo limpa a profundidade antes da lista do HUD, então a cópia é
+// feita nesse glClear (h_Clear). No traço, um efeito ou sprite da lista principal que ficou na frente do objeto o cobre.
+static void toon_snap(void) {
+    if (!toon_on() || !g_toon_ok || !g_toon_scn_ok || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb);
+    if ((GLuint)fb != g_fbo) return;
+    GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+    if (sc) glDisable(GL_SCISSOR_TEST);
+    static int checked;
+    if (!checked) while (glGetError() != GL_NO_ERROR) {}
+    x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_sfb);
+    x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    if (sc) glEnable(GL_SCISSOR_TEST);
+    if (!checked) {
+        checked = 1;
+        GLenum e = glGetError();
+        if (e != GL_NO_ERROR) { g_toon_scn_ok = 0; logf_("contorno: copia da profundidade da cena recusada (%04x): efeitos na frente nao cobrem o traco", e); return; }
+    }
+    g_toon_snap_ok = 1;
 }
 static int toon_setup(HGLRC rc, int w, int h) {
     toon_free();
@@ -2755,12 +2792,29 @@ static int toon_setup(HGLRC rc, int w, int h) {
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
     if (st != GL_FRAMEBUFFER_COMPLETE_EXT || err) { logf_("contorno: desligado (alvo %dx%d recusado, %04x)", w, h, st); toon_free(); cfg.toon_outline = 0; return 0; }
     g_toon_w = w; g_toon_h = h;
+    // profundidade da cena: mesmo formato do FBO do jogo (24 bits + stencil), para a cópia por glBlitFramebuffer
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
+    while (glGetError() != GL_NO_ERROR) {}
+    glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8_EXT, w, h, 0, GL_DEPTH_STENCIL_EXT_, GL_UNSIGNED_INT_24_8_EXT_, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    x_GenFramebuffers(1, &g_toon_sfb);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_sfb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, TOON_TEX_SCN, 0);
+    glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
+    st = x_CheckFramebufferStatus ? x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) : GL_FRAMEBUFFER_COMPLETE_EXT;
+    g_toon_scn_ok = st == GL_FRAMEBUFFER_COMPLETE_EXT && glGetError() == GL_NO_ERROR;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)oldtex);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+    if (!g_toon_scn_ok) logf_("contorno: sem a profundidade da cena (%04x): efeitos na frente nao cobrem o traco", st);
     logf_("contorno: alvo %dx%d, espessura %d px (raio %d), forca %d%%", w, h, cfg.toon_width, toon_radius(cfg.toon_width, g_S), cfg.toon_strength);
     return 1;
 }
 static void toon_pos(void *u, int vi, float p[3]) { (void)u; if (g_ip_a[vi] >= 0) ip_point(vi, p); }
 static void toon_tc(void *u, int ti, float z, double t[4]) { (void)u; ip_texcoord(g_show.cmd[ti].d, z, t); }
 static void toon_frame(int interp) {
+    int scene = g_toon_snap_ok; g_toon_snap_ok = 0;   // cópia da profundidade da cena feita neste quadro (toon_snap)
     if (!toon_on() || !g_toon_ok || g_fx_bypass || !g_rec_on || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
     if (!g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
@@ -2784,13 +2838,18 @@ static void toon_frame(int interp) {
     y_UseProgram(g_toon_pre);
     y_Uniform1i(y_GetUniformLocation(g_toon_pre, "tex"), 0);
     GLint u_cut = y_GetUniformLocation(g_toon_pre, "cut"), u_obj = y_GetUniformLocation(g_toon_pre, "obj"), u_use = y_GetUniformLocation(g_toon_pre, "usetex");
-    int vp = -2, orr = -2, cut = -1, obj = -1, inb = 0; unsigned tex = 0xFFFFFFFFu;
+    int vp = -2, orr = -2, cut = -1, obj = -1, inb = 0, nvr = 0; unsigned tex = 0xFFFFFFFFu;
+    GLint vr[4][4];                                  // viewports usadas (tela dividida): a borda não cruza de uma para outra
     g_replaying = 1;
     for (int i = 0; i < n; i++) {
         const TOON_TRI *t = &g_toon_tri[i];
         if (t->vp != vp || t->ortho != orr) {
             if (inb) { glEnd(); inb = 0; }
             if (t->vp >= 0 && t->vp != vp) replay_cmd(&g_show.cmd[t->vp], NULL);   // viewport do jogo, com o mapeamento do mod
+            GLint v[4]; glGetIntegerv(GL_VIEWPORT, v);
+            int seen = 0;
+            for (int k = 0; k < nvr; k++) seen |= !memcmp(vr[k], v, sizeof v);
+            if (!seen && nvr < 4) memcpy(vr[nvr++], v, sizeof v);
             glMatrixMode(GL_PROJECTION); glLoadIdentity();
             if (t->ortho >= 0) replay_cmd(&g_show.cmd[t->ortho], NULL);
             glMatrixMode(GL_MODELVIEW); glLoadIdentity();
@@ -2814,9 +2873,18 @@ static void toon_frame(int interp) {
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     y_UseProgram(g_toon_edge);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); GLint tex2 = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
     y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
     y_Uniform1i(y_GetUniformLocation(g_toon_edge, "mtex"), 0); y_Uniform1i(y_GetUniformLocation(g_toon_edge, "dtex"), 1);
+    y_Uniform1i(y_GetUniformLocation(g_toon_edge, "stex"), 2);
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "usescene"), scene && g_toon_scn_ok ? 1.f : 0.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "nvr"), y_Uniform4f ? (GLfloat)nvr : 0.f);
+    for (int k = 0; k < nvr && y_Uniform4f; k++) {
+        char nm[8] = "vr[0]"; nm[3] = (char)('0' + k);
+        y_Uniform4f(y_GetUniformLocation(g_toon_edge, nm), (GLfloat)vr[k][0] / g_toon_w, (GLfloat)vr[k][1] / g_toon_h,
+                    (GLfloat)(vr[k][0] + vr[k][2]) / g_toon_w, (GLfloat)(vr[k][1] + vr[k][3]) / g_toon_h);
+    }
     y_Uniform2f(y_GetUniformLocation(g_toon_edge, "px"), 1.0f / g_toon_w, 1.0f / g_toon_h);
     y_Uniform1f(y_GetUniformLocation(g_toon_edge, "r"), (GLfloat)toon_radius(cfg.toon_width, g_S));
     y_Uniform1f(y_GetUniformLocation(g_toon_edge, "strength"), cfg.toon_strength / 100.f);
@@ -2825,6 +2893,7 @@ static void toon_frame(int interp) {
     if (u_ink >= 0 && y_Uniform3f) y_Uniform3f(u_ink, 0.10f, 0.07f, 0.05f);
     fx_quad();
     y_UseProgram(0);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, (GLuint)tex2);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
     y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
     glMatrixMode(GL_MODELVIEW); glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix();

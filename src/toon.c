@@ -8,7 +8,7 @@ static int keep_cls(int cls) { return cls == TOON_CLS_BLOCK || toon_is_object(cl
 
 int toon_collect(const GR_CMD *cmd, int n, const TOON_SRC *src, TOON_TRI *out, int cap) {
     int got = 0, blend = 0, atest = 0, tex2d = 0, mode = 0, vp = -1, ortho = -1, tci = -1, nv = 0;
-    unsigned tex = 0;
+    unsigned tex = 0, bdst = 0;
     float alpha = 1, vtc[3] = { 0, 0, 1 };
     TOON_TRI t;
     int ok = 1, all_obj = 1, low_alpha = 0;
@@ -20,6 +20,8 @@ int toon_collect(const GR_CMD *cmd, int n, const TOON_SRC *src, TOON_TRI *out, i
             if (c->u[0] == 0x0BE2) blend = on; else if (c->u[0] == 0x0BC0) atest = on; else if (c->u[0] == 0x0DE1) tex2d = on;
             break; }
         case GR_BIND: if (c->u[0] == 0x0DE1) tex = c->u[1]; break;
+        case GR_BLENDFUNC: bdst = c->u[1]; break;
+        case GR_CLEAR: if (c->u[0] == 0x0100) return got; break;   // glClear só da profundidade: depois vem o HUD
         case GR_COLOR: alpha = (float)c->d[3]; break;
         case GR_TEXCOORD: tci = i; vtc[0] = (float)c->d[0]; vtc[1] = (float)c->d[1]; vtc[2] = (float)c->d[3]; break;
         case GR_VIEWPORT: vp = i; break;
@@ -43,8 +45,8 @@ int toon_collect(const GR_CMD *cmd, int n, const TOON_SRC *src, TOON_TRI *out, i
             for (int k = 0; k < 3; k++) { t.p[nv][k] = p[k]; t.tc[nv][k] = q[k]; }
             if (++nv < 3) break;
             nv = 0;
-            if (ok && !(blend && low_alpha)) {
-                t.tex = tex2d ? tex : 0; t.obj = (unsigned char)all_obj; t.cut = (unsigned char)atest; t.vp = vp; t.ortho = ortho;
+            if (ok && !(blend && (low_alpha || bdst == 1 /* GL_ONE: aditivo */))) {
+                t.tex = tex2d ? tex : 0; t.obj = (unsigned char)all_obj; t.cut = (unsigned char)(atest || blend); t.vp = vp; t.ortho = ortho;
                 out[got++] = t;
             }
             ok = 1; all_obj = 1; low_alpha = 0;
@@ -60,8 +62,10 @@ int toon_radius(int width_px, int S) {
     return w * (S < 1 ? 1 : S);
 }
 
-int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, int x, int y, int r) {
+int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, int x, int y, int r, const int rect[4]) {
     if (x < 0 || y < 0 || x >= w || y >= h || !mask[y * w + x]) return 0;
+    int x0 = 0, y0 = 0, x1 = w, y1 = h;
+    if (rect) { x0 = rect[0] > 0 ? rect[0] : 0; y0 = rect[1] > 0 ? rect[1] : 0; x1 = rect[2] < w ? rect[2] : w; y1 = rect[3] < h ? rect[3] : h; }
     float dc = dist[y * w + x];
     int rr = (int)lroundf(r * 0.5f); if (rr < 1) rr = 1;
     const int rad[2] = { r < 1 ? 1 : r, rr };
@@ -69,9 +73,9 @@ int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, in
         for (int k = 0; k < 8; k++) {
             float a = (float)k * 0.785398163f;
             int sx = x + (int)lroundf(cosf(a) * (float)rad[ring]), sy = y + (int)lroundf(sinf(a) * (float)rad[ring]);
-            int in = sx >= 0 && sy >= 0 && sx < w && sy < h;
-            int mo = in ? mask[sy * w + sx] : 0;
-            float d = in ? dist[sy * w + sx] : TOON_FAR;
+            if (sx < x0 || sy < y0 || sx >= x1 || sy >= y1) continue;   // fora da viewport: não conta
+            int mo = mask[sy * w + sx];
+            float d = dist[sy * w + sx];
             float jump = mo ? fmaxf(TOON_REL_JUMP * dc, TOON_ABS_JUMP) : TOON_ABS_JUMP;
             if (d > dc + jump) return 1;
         }

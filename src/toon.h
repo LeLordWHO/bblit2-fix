@@ -36,14 +36,17 @@ typedef struct {
 } TOON_SRC;
 
 // triângulos de GL_TRIANGLES com os três vértices de cenário ou de objeto, fora z == 0 e fora os transparentes
-// (mistura ligada com alfa do vértice < TOON_SOLID_ALPHA); devolve quantos escreveu (no máximo cap)
+// (mistura ligada com alfa do vértice < TOON_SOLID_ALPHA ou aditiva); para no glClear só da profundidade, que separa
+// a lista principal da do HUD; com mistura ligada, cut = 1 (o pré-passe descarta o transparente da textura);
+// devolve quantos escreveu (no máximo cap)
 int toon_collect(const GR_CMD *cmd, int n, const TOON_SRC *src, TOON_TRI *out, int cap);
 
 // raio da borda em pixels do alvo: espessura da tela (1 a 6) vezes o supersampling
 int toon_radius(int width_px, int S);
 
 // referência da regra da borda do shader: 1 = o pixel (x, y) é traço. mask 1 = objeto; dist = distância (TOON_FAR =
-// vazio); 16 amostras (8 direções em 2 anéis, raio r e r/2); fora da grade conta como vazio
-int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, int x, int y, int r);
+// vazio, céu); 16 amostras (8 direções em 2 anéis, raio r e r/2). Amostra fora de rect (x0, y0, x1, y1, fim
+// exclusivo; a viewport do pixel) não conta: sem traço na borda da tela nem na divisa da tela dividida. NULL = grade toda
+int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, int x, int y, int r, const int rect[4]);
 
 #endif

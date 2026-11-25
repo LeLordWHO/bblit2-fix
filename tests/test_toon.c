@@ -3,6 +3,7 @@
 #include <string.h>
 #include "../src/glrec.h"
 #include "../src/toon.h"
+#include "../src/glnames.h"
 
 static int g_fail, g_run;
 #define CHECK(c) do { g_run++; if (!(c)) { g_fail++; printf("FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -45,6 +46,19 @@ static void test_collect_blend(void) {
     LN = 0; put(GR_COLOR, 0, 0, 1, 1, 1, .5, 0); tri(TOON_CLS_BLOCK, -1000);
     CHECK(toon_collect(L, LN, NULL, T, 8) == 1 && T[0].cut == 0);      // sem mistura, o alfa do vértice não importa
 }
+static void test_collect_lists(void) {   // por quadro: glClear(cor+prof.), lista principal, glClear só da profundidade, HUD
+    LN = 0; put(GR_CLEAR, 0x4100, 0, 0, 0, 0, 0, 0); tri(TOON_CLS_BLOCK, -1000);
+    put(GR_CLEAR, 0x0100, 0, 0, 0, 0, 0, 0); tri(TOON_CLS_MESH2, -500);
+    CHECK(toon_collect(L, LN, NULL, T, 8) == 1 && T[0].obj == 0);      // o que vem depois do glClear do HUD fica fora
+}
+static void test_collect_translucent(void) {
+    LN = 0; put(GR_ENABLE, 0x0BE2, 0, 0, 0, 0, 0, 0); put(GR_COLOR, 0, 0, 1, 1, 1, 1, 0); tri(TOON_CLS_MESH2, -1000);
+    CHECK(toon_collect(L, LN, NULL, T, 8) == 1 && T[0].cut == 1);      // mistura sem teste de alfa: o alfa da textura decide
+    LN = 0; put(GR_ENABLE, 0x0BE2, 0, 0, 0, 0, 0, 0); put(GR_BLENDFUNC, 0x0302, 1, 0, 0, 0, 0, 0); tri(TOON_CLS_MESH2, -1000);
+    CHECK(toon_collect(L, LN, NULL, T, 8) == 0);                       // aditivo (destino GL_ONE): brilho, fora
+    LN = 0; put(GR_BLENDFUNC, 0x0302, 1, 0, 0, 0, 0, 0); tri(TOON_CLS_MESH2, -1000);
+    CHECK(toon_collect(L, LN, NULL, T, 8) == 1 && T[0].cut == 0);      // função aditiva sem mistura ligada: opaco
+}
 static void src_pos(void *u, int vi, float p[3]) { (void)u; (void)vi; p[0] = 1; p[1] = 2; p[2] = -3; }
 static void test_collect_state(void) {
     LN = 0; put(GR_ENABLE, 0x0DE1, 0, 0, 0, 0, 0, 0); put(GR_BIND, 0x0DE1, 7, 0, 0, 0, 0, 0); tri(TOON_CLS_BLOCK, -1000);
@@ -82,28 +96,39 @@ static void grid(float right_dist, int right_obj) {
 }
 static void test_edge(void) {
     grid(3000, 0);
-    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2) == 1);                     // borda do objeto com cenário atrás
-    CHECK(toon_edge_ref(M, D, 9, 9, 2, 4, 2) == 0);                     // meio do objeto
-    CHECK(toon_edge_ref(M, D, 9, 9, 5, 4, 2) == 0);                     // cenário: o traço fica do lado do objeto
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, NULL) == 1);                     // borda do objeto com cenário atrás
+    CHECK(toon_edge_ref(M, D, 9, 9, 2, 4, 2, NULL) == 0);                     // meio do objeto
+    CHECK(toon_edge_ref(M, D, 9, 9, 5, 4, 2, NULL) == 0);                     // cenário: o traço fica do lado do objeto
     grid(1100, 1);
-    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2) == 1);                     // braço na frente do corpo (10%)
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, NULL) == 1);                     // braço na frente do corpo (10%)
     grid(1010, 1);
-    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2) == 0);                     // superfície contínua (junta)
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, NULL) == 0);                     // superfície contínua (junta)
     grid(TOON_FAR, 0);
-    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2) == 1);                     // nada atrás (céu)
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, NULL) == 1);                     // nada atrás (céu)
     grid(900, 0);
-    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2) == 0);                     // cenário na frente do objeto
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, NULL) == 0);                     // cenário na frente do objeto
     grid(1000, 1);
-    CHECK(toon_edge_ref(M, D, 9, 9, 0, 4, 2) == 1);                     // fora da grade conta como vazio
+    CHECK(toon_edge_ref(M, D, 9, 9, 0, 4, 2, NULL) == 0);               // fora da imagem não conta: sem traço na borda da tela
+    grid(3000, 0);
+    static const int left[4] = { 0, 0, 5, 9 };                          // tela dividida: viewport da esquerda (x < 5)
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, left) == 0);               // o vizinho da outra viewport não conta
+    static const int all[4] = { 0, 0, 9, 9 };
+    CHECK(toon_edge_ref(M, D, 9, 9, 4, 4, 2, all) == 1);
 }
 static void test_radius(void) {
     CHECK(toon_radius(2, 2) == 4);
     CHECK(toon_radius(9, 1) == 6);
     CHECK(toon_radius(0, 2) == 2);
 }
+static int overlap(unsigned a, unsigned an, unsigned b, unsigned bn) { return a < b + bn && b < a + an; }
+static void test_gl_names(void) {   // nomes fixos do mod: faixas sem sobreposição (a do contorno já caiu em cima das sombras do HUD)
+    CHECK(!overlap(GLN_FX_BASE, GLN_FX_N, GLN_TOON_BASE, GLN_TOON_N));
+    CHECK(!overlap(GLN_FX_BASE, GLN_FX_N, GLN_SHADOW_BASE, GLN_SHADOW_N));
+    CHECK(!overlap(GLN_TOON_BASE, GLN_TOON_N, GLN_SHADOW_BASE, GLN_SHADOW_N));
+}
 int main(void) {
-    test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap();
-    test_edge(); test_radius();
+    test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
+    test_edge(); test_radius(); test_gl_names();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }
