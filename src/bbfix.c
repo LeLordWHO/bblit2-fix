@@ -4007,10 +4007,11 @@ static void menu_font_init(void) {
 }
 static struct { HFONT src, dst; double k; } g_fc[32]; static int g_fcn;
 static HFONT scaled_font(HFONT f) {
-    if (g_k == 1.0 || !f) return f;
+    if (!f || (g_k == 1.0 && !g_lilita)) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
     LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return f;
     int sw = g_lilita && cfg.hud_style == 1 && menu_font_swap(lf.lfFaceName);
+    if (g_k == 1.0 && !sw) return f;                 // sem ampliar (hires_menu=0): só a fonte trocada é recriada
     {
         static char seen[8][LF_FACESIZE]; static int ns; int k = 0;
         while (k < ns && strcmp(seen[k], lf.lfFaceName)) k++;

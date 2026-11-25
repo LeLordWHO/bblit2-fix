@@ -304,6 +304,34 @@ static void test_menu_font_width(void) {      // Lilita One mais larga que a fon
     CHECK(menu_font_width(1000, 900, 30) == 0);    // mais estreita: fica a largura natural
     CHECK(menu_font_width(0, 900, 30) == 0 && menu_font_width(1000, 0, 30) == 0);
 }
+static void test_menu_find_middle_item(void) { // lista de 3 com o do meio escolhido: o passo vem também do amarelo
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -480, 360, 15, MN_WHITE);
+    mn_line(g, &n, -320, 250, 10, MN_BLUE);
+    mn_line(g, &n, -350, 160, 11, MN_YELLOW);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(t.ok && c.ok && fabsf(c.y0 - 110) < 0.5f);
+}
+static void test_menu_find_white_first_item(void) { // primeiro item branco (piscando) logo embaixo do título: o título fica
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -480, 360, 15, MN_WHITE);
+    mn_line(g, &n, -350, 250, 11, MN_WHITE);
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    mn_line(g, &n, -350, -20, 11, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(t.ok && fabsf(t.y0 - 310) < 0.5f);
+}
+static void test_menu_find_short_title(void) {  // título curto em cima de um primeiro item curto e itens largos embaixo
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -900, 360, 4, MN_WHITE);
+    mn_line(g, &n, -100, 250, 3, MN_YELLOW);
+    mn_line(g, &n, -1000, 160, 20, MN_BLUE);
+    mn_line(g, &n, -1000, 70, 20, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(t.ok && c.ok);
+}
 static void test_menu_ribbon_quad(void) {
     MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
     menu_ribbon_quad(&t, 1, q);              // q = x0, x1, ylo, yhi, x de s = 1/4 e de s = 3/4
@@ -358,6 +386,9 @@ int main(void) {
     test_menu_find_white_item();
     test_menu_font_swap();
     test_menu_font_width();
+    test_menu_find_middle_item();
+    test_menu_find_white_first_item();
+    test_menu_find_short_title();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

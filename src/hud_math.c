@@ -227,10 +227,11 @@ void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor) 
         L[k].x0 = fminf(L[k].x0, g[i].x0); L[k].x1 = fmaxf(L[k].x1, g[i].x1);
         L[k].y0 = fminf(L[k].y0, g[i].y0); L[k].y1 = fmaxf(L[k].y1, g[i].y1);
     }
-    float pitch = 0;                                   // passo da lista: menor distância entre duas azuis empilhadas
-    for (int a = 0; a < nl; a++)
+    float pitch = 0;                                   // passo da lista: menor distância entre uma azul e outra azul
+    for (int a = 0; a < nl; a++)                       // ou amarela empilhadas (duas amarelas são as dicas de baixo)
         for (int b = a + 1; b < nl; b++) {
-            if (L[a].cls != MN_BLUE || L[b].cls != MN_BLUE || mn_overlap(&L[a], &L[b]) <= 0) continue;
+            int ok = (L[a].cls == MN_BLUE && (L[b].cls == MN_BLUE || L[b].cls == MN_YELLOW)) || (L[b].cls == MN_BLUE && L[a].cls == MN_YELLOW);
+            if (!ok || mn_overlap(&L[a], &L[b]) <= 0) continue;
             float d = fabsf(L[a].cy - L[b].cy);
             if (d > 0.3f * L[a].h && d <= 2.5f * L[a].h && (pitch == 0 || d < pitch)) pitch = d;
         }
@@ -246,19 +247,27 @@ void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor) 
     int list = cur >= 0 || pitch > 0;                  // lista: o item escolhido, ou duas azuis empilhadas
     if (cur >= 0) { cursor->ok = 1; cursor->x0 = L[cur].x0; cursor->y0 = L[cur].y0; cursor->x1 = L[cur].x1; cursor->y1 = L[cur].y1; }
     if (!list) return;
-    int top = -1;                                      // linha de cima da lista (na tela)
+    int top = -1;                                      // linha de cima da lista (na tela) e largura dela toda
+    MN_LINE span = { 1e30f, 0, -1e30f, 0, 0, 0, 0 };
     for (int b = 0; b < nl; b++) {
         if (L[b].cls != MN_BLUE && b != cur) continue;
         if (top < 0 || (up ? L[b].cy > L[top].cy : L[b].cy < L[top].cy)) top = b;
+        span.x0 = fminf(span.x0, L[b].x0); span.x1 = fmaxf(span.x1, L[b].x1);
+    }
+    unsigned char item[48] = { 0 };                    // branca a até 1,1 passo da lista: é item (piscando), não título
+    for (int w = 0; w < nl; w++) {
+        if (L[w].cls != MN_WHITE || pitch <= 0 || mn_overlap(&L[w], &span) <= 0) continue;
+        for (int b = 0; b < nl && !item[w]; b++)
+            item[w] = (L[b].cls == MN_BLUE || b == cur) && fabsf(L[w].cy - L[b].cy) <= 1.1f * pitch;
     }
     int tt = -1; best = 1e30f;                         // título: branco sozinho logo acima da lista
     for (int w = 0; w < nl; w++) {
-        if (L[w].cls != MN_WHITE || mn_overlap(&L[w], &L[top]) <= 0) continue;
+        if (L[w].cls != MN_WHITE || item[w] || mn_overlap(&L[w], &span) <= 0) continue;
         float d = up ? L[w].cy - L[top].cy : L[top].cy - L[w].cy;
         if (d <= 0 || d > 3.2f * L[w].h || (pitch > 0 && d < 1.15f * pitch)) continue;
         int alone = 1;
         for (int o = 0; o < nl && alone; o++)
-            alone = o == w || L[o].cls != MN_WHITE || fabsf(L[o].cy - L[w].cy) > 1.6f * L[w].h || mn_overlap(&L[o], &L[w]) <= 0;
+            alone = o == w || L[o].cls != MN_WHITE || item[o] || fabsf(L[o].cy - L[w].cy) > 1.6f * L[w].h || mn_overlap(&L[o], &L[w]) <= 0;
         if (alone && d < best) { best = d; tt = w; }
     }
     if (tt >= 0) { title->ok = 1; title->x0 = L[tt].x0; title->y0 = L[tt].y0; title->x1 = L[tt].x1; title->y1 = L[tt].y1; }

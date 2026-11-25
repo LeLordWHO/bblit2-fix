@@ -235,3 +235,21 @@ def test_build_icons3d(tmp_path):
     assert hm.build_icons3d(str(tmp_path), log=lambda *a: None) == 2
     med = tmp_path / 'hd' / 'hud' / 'medalhao'
     assert (med / (hm.CLAPPER + '.bmp')).exists() and (med / (hm.COIN + '.bmp')).exists() and not (med / (hm.LEAVES + '.bmp')).exists()
+
+
+def test_soft_edges_not_dark():                # borda suave com a cor de verdade (alfa não multiplicado na cor)
+    img = hm.leaves_texture(_leaf_src())
+    edge = (img[..., 3] >= 64) & (img[..., 3] <= 192)
+    assert edge.sum() > 20 and img[edge][:, 1].min() >= 140
+    rib = hm.ribbon_texture()
+    e2 = (rib[..., 3] >= 64) & (rib[..., 3] <= 192)
+    assert e2.sum() > 20 and (rib[e2][:, :3].astype(int) >= np.array([0x2A, 0x1E, 0x12]) - 12).all()        # nada mais escuro que o contorno
+
+
+def test_fill_edge_keeps_colour():             # o preenchimento já guarda a cor de verdade: a borda de baixo não clareia
+    img = hm.fill_texture()
+    row = img[:, 256]
+    part = (row[:, 3] > 0) & (row[:, 3] < 255)
+    full = row[(row[:, 3] == 255)]
+    if part.any():
+        assert row[part][:, :3].astype(int).max() <= full[:, :3].astype(int).max() + 2

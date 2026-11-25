@@ -85,7 +85,11 @@ def _layer(rgb, a, mask, col, w, h):
     a[...] = a + (1 - a) * cov
 
 
-def _to_rgba(rgb, a):
+def _to_rgba(rgb, a, premul=True):
+    """RGBA de 8 bits. _layer guarda a cor já multiplicada pela cobertura: aqui ela volta à cor de verdade (o jogo
+    mistura com alfa simples; sem isso a borda suave escurece). premul=False: a cor já é a de verdade."""
+    if premul:
+        rgb = np.where(a[..., None] > 1e-6, rgb / np.maximum(a, 1e-6)[..., None], 0)
     return np.dstack([np.clip(rgb + 0.5, 0, 255), np.clip(a * 255 + 0.5, 0, 255)]).astype(np.uint8)
 
 
@@ -172,7 +176,7 @@ def fill_texture(mirror=False):
         div |= np.abs(X - BAR_W * kk / 6 - sd * (BAR_H / 2 - Y)) <= 1.0
     col = np.where(div[..., None], _rgb('fill_div'), col)
     rgb = _down(col, w, h)
-    return _to_rgba(rgb, _down(Y < BAR_H, w, h))
+    return _to_rgba(rgb, _down(Y < BAR_H, w, h), premul=False)
 
 
 # ---------------------------------------------------------------- medalhão
