@@ -1485,7 +1485,7 @@ static void canvas_button(PX4 *cv, int CW, int CH, float cx, float cy, float rad
         float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy);
         if (d > rad) continue;
         const float col[3] = { rr, rg, rb }; float o[4];
-        pad_button_shade(dx / rad, dy / rad, col, o);                  // Opção 1: disco cheio com brilho e contorno
+        pad_button_shade(cfg.hud_style, dx / rad, dy / rad, col, o);   // style=1 (Opção 1): disco cheio com brilho
         if (o[3] > 0) px_over(&cv[(size_t)y * CW + x], o[0], o[1], o[2], o[3]);
     }
 }
@@ -1495,7 +1495,9 @@ static void btn_color(int b, float *r, float *g, float *bb) {
     case BTN_B: *r = 0.95f; *g = 0.27f; *bb = 0.22f; break;
     case BTN_X: *r = 0.25f; *g = 0.58f; *bb = 1.00f; break;
     case BTN_Y: *r = 1.00f; *g = 0.80f; *bb = 0.15f; break;
-    default:    *r = 0.30f; *g = 0.32f; *bb = 0.36f; break;   // View e Menu: disco escuro com o símbolo branco
+    default:    if (cfg.hud_style == 1) { *r = 0.30f; *g = 0.32f; *bb = 0.36f; }   // View e Menu: disco escuro, símbolo branco
+                else { *r = 0.82f; *g = 0.82f; *bb = 0.84f; }
+                break;
     }
 }
 // Desenha o ícone na textura HD (W x H = 4x a original). A fonte é desenhada no espaço 512x240 do PS1, em que cada
@@ -1539,7 +1541,8 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
+            if (cfg.hud_style == 1) canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
+            else canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
         }
     } else if (btn == BTN_LB || btn == BTN_RB || btn == BTN_BACK) {        // texto branco com sombra, como "L1" e "START"
         const char *t = btn == BTN_LB ? "LB" : btn == BTN_RB ? "RB" : "BACK";
@@ -1559,7 +1562,8 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
+            if (cfg.hud_style == 1) canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
+            else canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
         }
     }
     #undef TX
@@ -2473,7 +2477,7 @@ static void mn_draw(int post) {                    // post = 0: fita (antes da l
 static void mn_frame_end(void) {
     if (cfg.hud_style == 1) {
         MN_RECT t = g_mn_title, c = g_mn_cursor;
-        menu_find(g_mn_box, g_mn_n, &g_mn_title, &g_mn_cursor);
+        menu_find(g_mn_box, g_mn_n, g_ortho_up, &g_mn_title, &g_mn_cursor);
         static int nl;
         if (cfg.debug && nl < 12 && (g_mn_title.ok != t.ok || g_mn_cursor.ok != c.ok)) { nl++;
             logf_("menus: %d letras | titulo %d %.0f,%.0f - %.0f,%.0f | item %d %.0f,%.0f - %.0f,%.0f (eixo y %s)", g_mn_n,
@@ -2981,6 +2985,7 @@ static int toon_shade_prepare(int interp);
 static void replay_ip(double alpha) {
     g_ip_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     toon_shade_prepare(1);
+    mn_new_pass();                                   // a fita e a cenoura entram de novo neste quadro
     g_replaying = 1; gr_replay(&g_show, replay_cmd_ip, NULL); g_replaying = 0;
     g_toon_interp = 1;
 }
@@ -3534,6 +3539,7 @@ static int toon_shade_prepare(int interp) {
 static void toon_live(void) {
     if (!toon_vol_on() || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
     if (toon_shade_prepare(0) <= 0) return;
+    mn_new_pass();
     g_replaying = 1; gr_replay(&g_show, replay_cmd, NULL); g_replaying = 0;
 }
 
@@ -3590,6 +3596,7 @@ static void __cdecl bbfix_pacer(void) {
         while ((t = pacer_next(g0, period, start, after, end, margin)) >= 0) {
             do { QueryPerformanceCounter(&now); if (now.QuadPart < t) YieldProcessor(); } while (now.QuadPart < t);
             toon_shade_prepare(0);
+            mn_new_pass();
             g_replaying = 1; gr_replay(&g_show, replay_cmd, NULL); g_replaying = 0;
             g_toon_interp = 0;
             present_extra();

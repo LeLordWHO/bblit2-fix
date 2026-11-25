@@ -71,18 +71,31 @@ static void test_b_goes_back_while_f4_prompt_on_screen(void) {
 
 static void test_button_shade(void) {          // Opção 1: disco cheio na cor do botão, com brilho em cima e borda escura
     const float green[3] = { 0.45f, 0.82f, 0.22f }; float c[4], top[4], bot[4], edge[4], out[4];
-    pad_button_shade(0, 0, green, c);
+    pad_button_shade(1, 0, 0, green, c);
     CHECK(c[3] == 1 && fabsf(c[1] - 0.82f) < 0.2f && c[1] > c[0] && c[1] > c[2]);
-    pad_button_shade(0, -0.7f, green, top); pad_button_shade(0, 0.7f, green, bot);
+    pad_button_shade(1, 0, -0.7f, green, top); pad_button_shade(1, 0, 0.7f, green, bot);
     CHECK(top[0] + top[1] + top[2] > bot[0] + bot[1] + bot[2] + 0.3f);
-    pad_button_shade(0.97f, 0, green, edge);
+    pad_button_shade(1, 0.97f, 0, green, edge);
     CHECK(edge[3] == 1 && edge[0] + edge[1] + edge[2] < 0.5f);
-    pad_button_shade(0.8f, 0.8f, green, out);
+    pad_button_shade(1, 0.8f, 0.8f, green, out);
+    CHECK(out[3] == 0);
+}
+
+static void test_button_shade_old(void) {      // [hud] style=0: o botão de antes (miolo escuro, anel na cor, borda preta)
+    const float red[3] = { 0.95f, 0.27f, 0.22f }; float c[4], ring[4], edge[4], out[4];
+    pad_button_shade(0, 0, 0, red, c);
+    CHECK(c[3] == 1 && fabsf(c[0] - 0.20f) < 0.01f && fabsf(c[2] - 0.22f) < 0.01f);
+    pad_button_shade(0, 0.85f, 0, red, ring);
+    CHECK(ring[0] == 0.95f && ring[1] == 0.27f && ring[2] == 0.22f);
+    pad_button_shade(0, 0, 0.95f, red, edge);
+    CHECK(edge[3] == 1 && edge[0] == 0 && edge[1] == 0 && edge[2] == 0);
+    pad_button_shade(0, 0.8f, 0.8f, red, out);
     CHECK(out[3] == 0);
 }
 
 int main(void) {
     test_button_shade();
+    test_button_shade_old();
     test_icon_chars_hit_their_glyph();
     test_face_buttons_round_and_letter_sized();
     test_enter_and_menu_match_the_face_buttons();

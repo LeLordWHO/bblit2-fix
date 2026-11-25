@@ -209,7 +209,7 @@ static float mn_overlap(const MN_LINE *a, const MN_LINE *b) {
     float l = a->x0 > b->x0 ? a->x0 : b->x0, r = a->x1 < b->x1 ? a->x1 : b->x1;
     return r - l;
 }
-void menu_find(const MN_BOX *g, int n, MN_RECT *title, MN_RECT *cursor) {
+void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor) {
     MN_LINE L[48]; int nl = 0;
     memset(title, 0, sizeof *title); memset(cursor, 0, sizeof *cursor);
     for (int i = 0; i < n; i++) {
@@ -227,29 +227,39 @@ void menu_find(const MN_BOX *g, int n, MN_RECT *title, MN_RECT *cursor) {
         L[k].x0 = fminf(L[k].x0, g[i].x0); L[k].x1 = fmaxf(L[k].x1, g[i].x1);
         L[k].y0 = fminf(L[k].y0, g[i].y0); L[k].y1 = fmaxf(L[k].y1, g[i].y1);
     }
-    int cur = -1; float best = 1e30f;                  // item escolhido: amarelo junto de um azul
+    float pitch = 0;                                   // passo da lista: menor distância entre duas azuis empilhadas
+    for (int a = 0; a < nl; a++)
+        for (int b = a + 1; b < nl; b++) {
+            if (L[a].cls != MN_BLUE || L[b].cls != MN_BLUE || mn_overlap(&L[a], &L[b]) <= 0) continue;
+            float d = fabsf(L[a].cy - L[b].cy);
+            if (d > 0.3f * L[a].h && d <= 2.5f * L[a].h && (pitch == 0 || d < pitch)) pitch = d;
+        }
+    int cur = -1; float best = 1e30f;                  // item escolhido: amarelo junto de um azul, a até um passo
     for (int y = 0; y < nl; y++) {
         if (L[y].cls != MN_YELLOW) continue;
         for (int b = 0; b < nl; b++) {
             if (L[b].cls != MN_BLUE || mn_overlap(&L[y], &L[b]) <= 0) continue;
             float d = fabsf(L[y].cy - L[b].cy);
-            if (d <= 2.5f * L[y].h && d < best) { best = d; cur = y; }
+            if (d <= 2.5f * L[y].h && (pitch == 0 || d <= 1.25f * pitch) && d < best) { best = d; cur = y; }
         }
     }
-    int list = cur >= 0;                               // lista: o item escolhido, ou dois azuis empilhados
-    for (int a = 0; a < nl && !list; a++)
-        for (int b = a + 1; b < nl && !list; b++)
-            list = L[a].cls == MN_BLUE && L[b].cls == MN_BLUE && mn_overlap(&L[a], &L[b]) > 0 && fabsf(L[a].cy - L[b].cy) <= 2.5f * L[a].h;
+    int list = cur >= 0 || pitch > 0;                  // lista: o item escolhido, ou duas azuis empilhadas
     if (cur >= 0) { cursor->ok = 1; cursor->x0 = L[cur].x0; cursor->y0 = L[cur].y0; cursor->x1 = L[cur].x1; cursor->y1 = L[cur].y1; }
     if (!list) return;
-    int tt = -1; best = 1e30f;                         // título: branco logo acima ou abaixo da lista
+    int top = -1;                                      // linha de cima da lista (na tela)
+    for (int b = 0; b < nl; b++) {
+        if (L[b].cls != MN_BLUE && b != cur) continue;
+        if (top < 0 || (up ? L[b].cy > L[top].cy : L[b].cy < L[top].cy)) top = b;
+    }
+    int tt = -1; best = 1e30f;                         // título: branco sozinho logo acima da lista
     for (int w = 0; w < nl; w++) {
-        if (L[w].cls != MN_WHITE) continue;
-        for (int b = 0; b < nl; b++) {
-            if ((L[b].cls != MN_BLUE && b != cur) || mn_overlap(&L[w], &L[b]) <= 0) continue;
-            float d = fabsf(L[w].cy - L[b].cy);
-            if (d <= 3.2f * L[w].h && d < best) { best = d; tt = w; }
-        }
+        if (L[w].cls != MN_WHITE || mn_overlap(&L[w], &L[top]) <= 0) continue;
+        float d = up ? L[w].cy - L[top].cy : L[top].cy - L[w].cy;
+        if (d <= 0 || d > 3.2f * L[w].h || (pitch > 0 && d < 1.15f * pitch)) continue;
+        int alone = 1;
+        for (int o = 0; o < nl && alone; o++)
+            alone = o == w || L[o].cls != MN_WHITE || fabsf(L[o].cy - L[w].cy) > 1.6f * L[w].h || mn_overlap(&L[o], &L[w]) <= 0;
+        if (alone && d < best) { best = d; tt = w; }
     }
     if (tt >= 0) { title->ok = 1; title->x0 = L[tt].x0; title->y0 = L[tt].y0; title->x1 = L[tt].x1; title->y1 = L[tt].y1; }
 }

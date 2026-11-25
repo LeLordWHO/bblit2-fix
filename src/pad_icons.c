@@ -30,10 +30,17 @@ int pad_menu_back(unsigned now, unsigned prompt_tick) {
     return prompt_tick != 0 && (unsigned)(now - prompt_tick) < 300u;
 }
 
-void pad_button_shade(float dx, float dy, const float col[3], float out[4]) {
+void pad_button_shade(int style, float dx, float dy, const float col[3], float out[4]) {
     float d = sqrtf(dx * dx + dy * dy);
     if (d > 1) { out[0] = out[1] = out[2] = out[3] = 0; return; }
     out[3] = 1;
+    if (style != 1) {                                                             // o de antes
+        if (d > 0.92f) { out[0] = out[1] = out[2] = 0; return; }
+        if (d > 0.79f) { out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; return; }
+        float t = d / 0.79f, v = 0.20f - 0.11f * t, hl = dy < 0 ? 0.06f * -dy : 0;
+        out[0] = v + hl; out[1] = v + hl; out[2] = v + 0.02f + hl;
+        return;
+    }
     if (d > 0.9f) { out[0] = 0.10f; out[1] = 0.08f; out[2] = 0.12f; return; }    // contorno escuro
     float k = 1.18f - 0.36f * (dy + 1) / 2;                                       // mais claro em cima
     if (d > 0.8f) k *= 0.82f;                                                    // aro um pouco mais escuro

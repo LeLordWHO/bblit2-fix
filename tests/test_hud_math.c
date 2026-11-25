@@ -235,7 +235,7 @@ static void test_menu_find_pause(void) {      // pausa: título branco, item ama
     mn_line(g, &n, -350, -110, 11, MN_BLUE);
     mn_line(g, &n, -100, -470, 10, MN_YELLOW);
     mn_line(g, &n, -100, -560, 9, MN_YELLOW);
-    menu_find(g, n, &t, &c);
+    menu_find(g, n, 1, &t, &c);
     CHECK(t.ok && fabsf(t.x0 + 480) < 0.5f && fabsf(t.x1 - (-480 + 14 * 64 + 60)) < 0.5f && fabsf(t.y0 - 310) < 0.5f && fabsf(t.y1 - 410) < 0.5f);
     CHECK(c.ok && fabsf(c.x0 + 350) < 0.5f && fabsf(c.y0 - 200) < 0.5f);
 }
@@ -245,18 +245,55 @@ static void test_menu_find_last_item(void) {  // último item escolhido: a cenou
     mn_line(g, &n, -480, 70, 15, MN_BLUE);
     mn_line(g, &n, -350, -20, 11, MN_YELLOW);
     mn_line(g, &n, -100, -470, 10, MN_YELLOW);
-    menu_find(g, n, &t, &c);
+    menu_find(g, n, 1, &t, &c);
     CHECK(!t.ok && c.ok && fabsf(c.y0 + 70) < 0.5f);
 }
 static void test_menu_find_none(void) {       // texto solto (sem lista azul): nem fita nem cenoura
     MN_BOX g[200]; int n = 0; MN_RECT t, c;
     mn_line(g, &n, -480, 360, 15, MN_WHITE);
     mn_line(g, &n, -350, 250, 11, MN_YELLOW);
-    menu_find(g, n, &t, &c);
+    menu_find(g, n, 1, &t, &c);
     CHECK(!t.ok && !c.ok);
     n = 0; mn_line(g, &n, -480, 360, 15, MN_WHITE); mn_line(g, &n, -480, -300, 15, MN_BLUE); mn_line(g, &n, -480, -390, 15, MN_BLUE);
-    menu_find(g, n, &t, &c);
+    menu_find(g, n, 1, &t, &c);
     CHECK(!t.ok && !c.ok);                    // lista longe do branco: o branco não é título dela
+}
+static void test_menu_find_white_block(void) { // duas linhas brancas (uma mensagem) em cima da lista: não é título
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -480, 450, 15, MN_WHITE);
+    mn_line(g, &n, -480, 360, 15, MN_WHITE);
+    mn_line(g, &n, -350, 250, 11, MN_YELLOW);
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(!t.ok && c.ok);
+}
+static void test_menu_find_hint_near_list(void) {   // lista sem item amarelo e dica amarela logo embaixo: sem cenoura
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    mn_line(g, &n, -350, -20, 11, MN_BLUE);
+    mn_line(g, &n, -300, -220, 10, MN_YELLOW);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(!c.ok);
+}
+static void test_menu_find_white_item(void) {    // item branco (piscando) no alto da lista, a um passo dela: não é título
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -350, 250, 11, MN_WHITE);
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    mn_line(g, &n, -480, 70, 15, MN_BLUE);
+    mn_line(g, &n, -350, -20, 11, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(!t.ok);
+    n = 0;                                        // eixo y para baixo: o título fica com o y menor
+    mn_line(g, &n, -480, -360, 15, MN_WHITE);
+    mn_line(g, &n, -350, -250, 11, MN_YELLOW);
+    mn_line(g, &n, -320, -160, 10, MN_BLUE);
+    mn_line(g, &n, -480, -70, 15, MN_BLUE);
+    menu_find(g, n, 0, &t, &c);
+    CHECK(t.ok && fabsf(t.y0 + 410) < 0.5f && c.ok);
+    menu_find(g, n, 1, &t, &c);                   // com o eixo para cima o branco fica embaixo da lista: não é título
+    CHECK(!t.ok);
 }
 static void test_menu_ribbon_quad(void) {
     MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
@@ -307,6 +344,9 @@ int main(void) {
     test_menu_find_pause();
     test_menu_find_last_item();
     test_menu_find_none();
+    test_menu_find_white_block();
+    test_menu_find_hint_near_list();
+    test_menu_find_white_item();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

@@ -53,9 +53,12 @@ int menu_class(const float c[4]);
 // retângulo de cada letra (célula inteira da textura 16x16, y0 < y1) e a classe dela
 typedef struct { float x0, y0, x1, y1; int cls; } MN_BOX;
 typedef struct { int ok; float x0, y0, x1, y1; } MN_RECT;
-// junta as letras em linhas (mesma classe e mesma altura) e acha o título (linha branca logo acima ou abaixo de uma
-// lista azul) e o item escolhido (linha amarela junto de uma linha azul, com as duas se cruzando na horizontal)
-void menu_find(const MN_BOX *g, int n, MN_RECT *title, MN_RECT *cursor);
+// junta as letras em linhas (mesma classe e mesma altura) e acha:
+// - o item escolhido: linha amarela junto de uma azul (as duas se cruzando na horizontal), no máximo a um passo da
+//   lista (a menor distância entre duas azuis) e a 2,5 alturas;
+// - o título: uma linha branca sozinha (sem outra branca perto), em cima da lista (up = o y maior fica em cima na
+//   tela), a mais de 1,15 passo e no máximo 3,2 alturas da linha de cima da lista.
+void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor);
 // fita atrás do título: q = x0, x1, ylo, yhi do quad (textura 512x128) e x onde a textura chega a s = 1/4 e 3/4 (as
 // pontas não esticam). up = o y maior fica em cima na tela. A tinta das letras ocupa as linhas 7..15 de 16.
 void menu_ribbon_quad(const MN_RECT *t, int up, float q[6]);
