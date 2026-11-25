@@ -84,3 +84,14 @@ A disposição e o comportamento continuam os do jogo.
 - **2ª barra (slots 4/5, máximo 240):** usa o mesmo preenchimento da vida. O Night não a quer no HUD novo (na imagem dele ela foi um engano). Se o jogo a desenhar, sai também em 6 partes, abaixo da principal; fica anotado.
 - **Recorte do Taz na tela de título:** o braço e o corpo do Pernalonga passam por trás. A posição exata fica para o construtor, conferida em imagem.
 - **Quem é quem nos dois preenchimentos de 128x8:** não importa, porque os dois recebem a mesma barra.
+
+## Revisão 2 (25/11, depois do teste no jogo): visual da "Opção 1"
+
+O Night mandou a imagem "Opção 1: remaster 2D vibrante" e pediu o HUD igual a ela, mantendo as 6 partes da barra:
+
+- **Medalhão:** sem a borda ondulada creme. Anel dourado grosso com brilho (claro em cima à esquerda, escuro embaixo à direita), contorno escuro fino por fora e por dentro, fundo azul em degradê redondo (claro no meio), retrato do mesmo jeito.
+- **Barra:** cápsula com a ponta de fora redonda, borda dourada com brilho e contorno escuro; vazio escuro com 5 divisórias discretas. Preenchimento em degradê ao longo da barra, vermelho na ponta do medalhão até amarelo na outra, com brilho em cima e as 5 divisórias. No Taz o degradê é espelhado (vermelho do lado do medalhão), então com pouca vida as duas barras ficam vermelhas.
+- **Relógio no lugar do espelho:** as duas texturas do espelho (normal e riscado) viram um relógio de bolso dourado (mostrador claro, ponteiros, argola em cima); o riscado ganha um X vermelho como o original. Continua mostrando quem está ativo e quando a troca está bloqueada.
+- Tamanhos e lugares não mudam.
+
+Menus e ícones da mesma imagem (fonte nova em todos os menus, faixa no título da pausa, cenoura como cursor, ícones A/B) são outra etapa, com design próprio.
