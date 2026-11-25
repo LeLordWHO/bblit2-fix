@@ -31,8 +31,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 40, 30 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -73,6 +73,10 @@ static void load_config(void) {
     cfg.toon_strength = ini_int("toon", "outline_strength", 85);
     if (cfg.toon_strength < 0) cfg.toon_strength = 0; else if (cfg.toon_strength > 100) cfg.toon_strength = 100;
     if (!cfg.toon_strength) cfg.toon_outline = 0;
+    cfg.toon_volume   = ini_int("toon", "volume", 40);
+    if (cfg.toon_volume < 0) cfg.toon_volume = 0; else if (cfg.toon_volume > 100) cfg.toon_volume = 100;
+    cfg.toon_rim      = ini_int("toon", "rim", 30);
+    if (cfg.toon_rim < 0) cfg.toon_rim = 0; else if (cfg.toon_rim > 100) cfg.toon_rim = 100;
     cfg.xinput    = ini_int("pad", "xinput", 1);
     cfg.unlock_joy= ini_int("pad", "unlock_dinput_joystick", 0);
     cfg.a_enter   = ini_int("pad", "a_is_enter", 1);
@@ -320,7 +324,8 @@ static LONGLONG g_show_t, g_prev_t;     // QPC do fim de B e de A
 static DWORD g_show_tick, g_prev_tick;  // contador de ticks do jogo ([0x4d0708]) em B e em A
 static int g_rec_on, g_replaying, g_rec_ok, g_rec_bad, g_rec_draws;   // gravando; repetindo agora; instantâneo pronto; invalidado
 static int g_extra_on;   // quadros extras (fps > 30); sem eles a gravação pode servir só ao contorno
-static int toon_on(void) { return cfg.toon_outline != 0; }   // Projeto A: algum efeito que precisa da gravação
+static int toon_on(void) { return cfg.toon_outline || cfg.toon_volume || cfg.toon_rim; }   // Projeto A: algum efeito que precisa da gravação
+static int toon_ink_on(void) { return cfg.toon_outline != 0; }   // contorno: o único que precisa do FBO
 static void rec(unsigned op, unsigned u0, unsigned u1, unsigned u2, const double *d, int nd) {
     if (!g_rec_on || g_replaying) return;
     unsigned u[3] = { u0, u1, u2 };
@@ -903,7 +908,7 @@ static void fbo_setup(HGLRC rc) {
     else { g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb); memset(g_fx_fb, 0, sizeof g_fx_fb); memset(g_fx_tex, 0, sizeof g_fx_tex); g_fx_ok = 0; toon_forget(); }
     g_S = 1; g_fbo_ok = 0; g_fbo_rc = NULL;
     load_gl_ext();
-    if ((cfg.msaa < 2 && cfg.ssaa < 2 && !fx.on && !toon_on()) || !x_BlitFramebuffer) { g_fbo_rc = rc; return; }
+    if ((cfg.msaa < 2 && cfg.ssaa < 2 && !fx.on && !toon_ink_on()) || !x_BlitFramebuffer) { g_fbo_rc = rc; return; }
     update_rect();
     if (!g_winw || !g_winh) return;                 // janela ainda sem tamanho: tenta de novo depois
     g_fbo_rc = rc;
@@ -914,11 +919,11 @@ static void fbo_setup(HGLRC rc) {
     int S = cfg.ssaa < 1 ? 1 : cfg.ssaa > 4 ? 4 : cfg.ssaa;
     while (S > 1 && (long long)g_winw * S * g_winh * S > 5120LL * 2880) S--;   // teto: 2x de 2560x1440
     while (S > 1 && maxrb && (g_winw * S > maxrb || g_winh * S > maxrb)) S--;
-    while (S > 1 || samples || fx.on || toon_on()) {
+    while (S > 1 || samples || fx.on || toon_ink_on()) {
         int w = g_winw * S, h = g_winh * S;
         g_fbo = make_fbo(w, h, samples, 1, g_rb);
         int fxok = g_fbo && fx.on && fx_setup(rc, w, h, S);
-        if (g_fbo && !fxok && !(S > 1 || samples || toon_on())) { fbo_free(); break; }   // sem efeitos, sem AA e sem contorno: o FBO não serve
+        if (g_fbo && !fxok && !(S > 1 || samples || toon_ink_on())) { fbo_free(); break; }   // sem efeitos, sem AA e sem contorno: o FBO não serve
         g_res = (g_fbo && !fxok && S > 1 && samples) ? make_fbo(w, h, 0, 0, g_rb + 2) : 0;   // resolve do MSAA antes de reduzir
         if (g_fbo && (fxok || !(S > 1 && samples && !g_res))) {
             g_fbo_w = w; g_fbo_h = h; g_fbo_ok = 1; g_S = S;
@@ -1040,8 +1045,9 @@ static int swap_skip(void) {
     if (skip) { g_swap_skipped = 1; after_swap(); }
     return skip;
 }
-static BOOL WINAPI h_wglSwapBuffers(HDC dc) { g_swap_dc = dc; g_swap_gdi = 0; if (swap_skip()) return TRUE; toon_frame(0); fbo_present(); shot_check(); BOOL r = r_wglSwapBuffers(dc); fbo_rebind(); after_swap(); return r; }
-static BOOL WINAPI h_SwapBuffersGdi(HDC dc) { g_swap_dc = dc; g_swap_gdi = 1; if (swap_skip()) return TRUE; toon_frame(0); fbo_present(); shot_check(); BOOL r = r_SwapBuffersGdi(dc); fbo_rebind(); after_swap(); return r; }
+static void toon_live(void);
+static BOOL WINAPI h_wglSwapBuffers(HDC dc) { g_swap_dc = dc; g_swap_gdi = 0; if (swap_skip()) return TRUE; toon_live(); toon_frame(0); fbo_present(); shot_check(); BOOL r = r_wglSwapBuffers(dc); fbo_rebind(); after_swap(); return r; }
+static BOOL WINAPI h_SwapBuffersGdi(HDC dc) { g_swap_dc = dc; g_swap_gdi = 1; if (swap_skip()) return TRUE; toon_live(); toon_frame(0); fbo_present(); shot_check(); BOOL r = r_SwapBuffersGdi(dc); fbo_rebind(); after_swap(); return r; }
 
 // ----- MSAA: escolhe um formato multisample via WGL_ARB_pixel_format com um contexto temporário
 #define WGL_DRAW_TO_WINDOW_ARB 0x2001
@@ -2138,7 +2144,7 @@ static void hud_on_quad(GLuint tex, const hud_vert v[4], float z, float alpha) {
     glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
     glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
     glDepthMask(GL_FALSE);
-    if (toon_on()) {   // contorno: a sombra grava profundidade (z do sprite, 0) onde aparece, como o ícone, e o traço não passa por cima
+    if (toon_ink_on()) {   // contorno: a sombra grava profundidade (z do sprite, 0) onde aparece, como o ícone, e o traço não passa por cima
         glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
         glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
     }
@@ -2520,6 +2526,18 @@ static void APIENTRY h_Hint(GLenum t, GLenum m) { rec(GR_HINT, t, m, 0, NULL, 0)
 static void APIENTRY h_ClearColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) { double d[4] = { r, g, b, a }; rec(GR_CLEARCOLOR, 0, 0, 0, d, 4); r_ClearColor(r, g, b, a); }
 static void APIENTRY h_LoadIdentity(void) { rec(GR_LOADIDENTITY, 0, 0, 0, NULL, 0); r_LoadIdentity(); }
 
+// volume (Projeto A, etapa A4): cor sombreada por vértice de g_show (toon_shade_prepare, logo antes de cada repetição)
+static float (*g_toon_col)[3];         // por comando GR_VERTEX de g_show: cor sombreada
+static unsigned char *g_toon_colok;    // 1 = o vértice sai com g_toon_col
+static int g_toon_shaded;              // vértices sombreados na repetição atual (0 = nada muda)
+static double g_tv_col[4] = { 1, 1, 1, 1 };   // cor do jogo em vigor na repetição
+static int g_tv_dirty;                 // o último vértice saiu com a cor sombreada: o próximo sem cor volta à do jogo
+static void toon_vertex_color(const GR_CMD *c) {
+    if (!g_toon_shaded || c < g_show.cmd || c >= g_show.cmd + g_show.n) return;
+    int i = (int)(c - g_show.cmd);
+    if (g_toon_colok[i]) { h_Color4f(g_toon_col[i][0], g_toon_col[i][1], g_toon_col[i][2], (GLfloat)g_tv_col[3]); g_tv_dirty = 1; }
+    else if (g_tv_dirty) { h_Color4f((GLfloat)g_tv_col[0], (GLfloat)g_tv_col[1], (GLfloat)g_tv_col[2], (GLfloat)g_tv_col[3]); g_tv_dirty = 0; }
+}
 // repete um comando do instantâneo pelos ganchos (as camadas do mod valem de novo); GR_RAW = valores já do OpenGL
 static void replay_cmd(const GR_CMD *c, void *ctx) {
     (void)ctx;
@@ -2529,9 +2547,13 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
     case GR_END: h_End(); break;
     case GR_VERTEX: {
         GLfloat v[3] = { (GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2] };
+        toon_vertex_color(c);
         if (d[3] == 1) h_Vertex3fv(v); else h_Vertex4f(v[0], v[1], v[2], (GLfloat)d[3]);
         break; }
-    case GR_COLOR: h_Color4f((GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2], (GLfloat)d[3]); break;
+    case GR_COLOR:
+        for (int k = 0; k < 4; k++) g_tv_col[k] = d[k];
+        g_tv_dirty = 0;
+        h_Color4f((GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2], (GLfloat)d[3]); break;
     case GR_TEXCOORD: h_TexCoord4f((GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2], (GLfloat)d[3]); break;
     case GR_BIND: h_BindTexture(u[0], u[1]); break;
     case GR_ENABLE: h_Enable(u[0]); break;
@@ -2650,7 +2672,7 @@ static void replay_cmd_ip(const GR_CMD *c, void *ctx) {
         else h_Color4f(tint[w][0], tint[w][1], tint[w][2], (GLfloat)c->d[3]);
         return;
     }
-    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); h_Vertex3fv(o); return; }
+    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); toon_vertex_color(c); h_Vertex3fv(o); return; }
     if (c->op == GR_TEXCOORD && g_ip_tc[i] >= 0 && g_ip_a[g_ip_tc[i]] >= 0) {
         float o[3]; double t[4]; ip_point(g_ip_tc[i], o); ip_texcoord(c->d, o[2], t);
         h_TexCoord4f((GLfloat)t[0], (GLfloat)t[1], (GLfloat)t[2], (GLfloat)t[3]);
@@ -2658,8 +2680,10 @@ static void replay_cmd_ip(const GR_CMD *c, void *ctx) {
     }
     replay_cmd(c, ctx);
 }
+static int toon_shade_prepare(int interp);
 static void replay_ip(double alpha) {
     g_ip_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+    toon_shade_prepare(1);
     g_replaying = 1; gr_replay(&g_show, replay_cmd_ip, NULL); g_replaying = 0;
     g_toon_interp = 1;
 }
@@ -2742,7 +2766,7 @@ static void toon_free(void) {
 // profundidade da cena no fim da lista principal: o jogo limpa a profundidade antes da lista do HUD, então a cópia é
 // feita nesse glClear (h_Clear). No traço, um efeito ou sprite da lista principal que ficou na frente do objeto o cobre.
 static void toon_snap(void) {
-    if (!toon_on() || !g_toon_ok || !g_toon_scn_ok || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    if (!toon_ink_on() || !g_toon_ok || !g_toon_scn_ok || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
     GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb);
     if ((GLuint)fb != g_fbo) return;
     GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
@@ -2762,7 +2786,7 @@ static void toon_snap(void) {
 }
 static int toon_setup(HGLRC rc, int w, int h) {
     toon_free();
-    if (!toon_on()) return 0;
+    if (!toon_ink_on()) return 0;
     if (!fx_load() || !x_GenFramebuffers || !y_FramebufferTexture2D) { logf_("contorno: desligado (placa sem shaders GLSL ou sem FBO)"); cfg.toon_outline = 0; return 0; }
     if (!g_toon_tri && !(g_toon_tri = malloc(sizeof(TOON_TRI) * TOON_MAX_TRI))) { logf_("contorno: desligado (sem memoria)"); cfg.toon_outline = 0; return 0; }
     if (g_toon_prog_rc != rc) {
@@ -2815,7 +2839,7 @@ static void toon_pos(void *u, int vi, float p[3]) { (void)u; if (g_ip_a[vi] >= 0
 static void toon_tc(void *u, int ti, float z, double t[4]) { (void)u; ip_texcoord(g_show.cmd[ti].d, z, t); }
 static void toon_frame(int interp) {
     int scene = g_toon_snap_ok; g_toon_snap_ok = 0;   // cópia da profundidade da cena feita neste quadro (toon_snap)
-    if (!toon_on() || !g_toon_ok || g_fx_bypass || !g_rec_on || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
+    if (!toon_ink_on() || !g_toon_ok || g_fx_bypass || !g_rec_on || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
     if (!g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
     TOON_SRC src = { toon_pos, toon_tc, NULL };
@@ -2906,6 +2930,73 @@ static void toon_frame(int interp) {
     }
 }
 
+// ---------------------------------------------------------------- volume (Projeto A, etapa A4)
+// Antes de cada repetição de g_show, as normais dos pontos de objeto saem das posições daquele quadro (interpoladas ou
+// não; toon_normals) e cada vértice de objeto ganha a cor do jogo sombreada (luz fixa em relação à câmera) com brilho
+// na borda; a repetição troca a cor só nesses vértices (toon_vertex_color). O quadro do próprio jogo, quando é mostrado
+// (fps=30, tela dividida), também sai pela repetição, no fim do quadro, se houver algum vértice sombreado.
+#define TOON_NW_PTS 16384
+#define TOON_NW_TRIS 16384
+static TOON_NWORK g_toon_nw;
+static float (*g_toon_nrm)[3];
+static int g_toon_vol_bad;             // sem memória: volume desligado
+static int g_toon_colok_n;             // quantas marcas podem estar ligadas (n de g_show da última preparação)
+static int toon_vol_on(void) {
+    return (cfg.toon_volume || cfg.toon_rim) && !g_toon_vol_bad && !g_fx_bypass && g_rec_on && !g_ip_tint && !g_cls_tint;
+}
+static int toon_shade_prepare(int interp) {
+    static LONGLONG keep_t; static int keep_ok, keep_n;   // última preparação sem interpolação (mesmo tick: mesmas cores)
+    g_tv_dirty = 0;
+    if (!interp && keep_ok && keep_t == g_show_t && toon_vol_on() && g_rec_ok) return g_toon_shaded = keep_n;
+    keep_ok = 0; g_toon_shaded = 0;
+    if (g_toon_colok && g_toon_colok_n) memset(g_toon_colok, 0, (size_t)g_toon_colok_n);
+    g_toon_colok_n = 0;
+    if (!toon_vol_on() || !g_rec_ok || g_show.overflow || g_show.n <= 0) return 0;
+    if (!g_toon_nrm) {
+        g_toon_nrm = malloc(sizeof *g_toon_nrm * REC_CAP); g_toon_col = malloc(sizeof *g_toon_col * REC_CAP); g_toon_colok = calloc(REC_CAP, 1);
+        if (!g_toon_nrm || !g_toon_col || !g_toon_colok || !toon_nwork_init(&g_toon_nw, TOON_NW_PTS, TOON_NW_TRIS)) {
+            free(g_toon_nrm); free(g_toon_col); free(g_toon_colok); g_toon_nrm = NULL; g_toon_col = NULL; g_toon_colok = NULL;
+            g_toon_vol_bad = 1; logf_("volume: desligado (sem memoria)"); return 0;
+        }
+        logf_("volume: forca %d%%, brilho na borda %d%%", cfg.toon_volume, cfg.toon_rim);
+    }
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    float K = *(volatile float *)0x639eb4;
+    TOON_SRC src = { toon_pos, NULL, NULL };
+    int nv = toon_normals(g_show.cmd, g_show.n, interp ? &src : NULL, K, g_toon_nrm, &g_toon_nw);
+    if (nv <= 0) return 0;
+    float vol = cfg.toon_volume / 100.f, rim = cfg.toon_rim / 100.f, col[3] = { 1, 1, 1 };
+    for (int i = 0; i < g_show.n; i++) {
+        const GR_CMD *c = &g_show.cmd[i];
+        if (c->op == GR_COLOR) { col[0] = (float)c->d[0]; col[1] = (float)c->d[1]; col[2] = (float)c->d[2]; continue; }
+        if (c->op != GR_VERTEX) continue;
+        const float *n = g_toon_nrm[i];
+        if (n[0] == 0 && n[1] == 0 && n[2] == 0) continue;
+        float p[3] = { (float)c->d[0], (float)c->d[1], (float)c->d[2] }, q[3];
+        if (interp && g_ip_a[i] >= 0) ip_point(i, p);
+        toon_view(p[0], p[1], p[2], K, q);
+        float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        if (!(l > 0)) continue;
+        float v[3] = { -q[0] / l, -q[1] / l, -q[2] / l };
+        toon_shade(col, n, v, vol, rim, g_toon_col[i]);
+        g_toon_colok[i] = 1; g_toon_shaded++;
+    }
+    g_toon_colok_n = g_show.n;
+    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; }
+    if (cfg.debug) {
+        static int nf; static double acc; LARGE_INTEGER t1, f; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f);
+        acc += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
+        if (++nf >= 300) { logf_("volume: %.2f ms por quadro (cpu), %d vertices sombreados", acc / nf, g_toon_shaded); nf = 0; acc = 0; }
+    }
+    return g_toon_shaded;
+}
+// quadro do jogo mostrado (não pulado): sai de novo pela repetição, com as cores sombreadas
+static void toon_live(void) {
+    if (!toon_vol_on() || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
+    if (toon_shade_prepare(0) <= 0) return;
+    g_replaying = 1; gr_replay(&g_show, replay_cmd, NULL); g_replaying = 0;
+}
+
 // ---------------------------------------------------------------- 60 fps (etapa 1): quadros extras na espera do jogo
 // O jogo chama a espera 0x415700 no fim de cada tick (0x4013a1). Antes dela, até o prazo do tick, o mod repete o
 // instantâneo do desenho pelos ganchos e troca o quadro, nos horários de pacer_next. Prazo do tick anterior (= início
@@ -2958,6 +3049,7 @@ static void __cdecl bbfix_pacer(void) {
         LONGLONG after = now.QuadPart;                     // pontos que já passaram ficam para trás (sem rajada)
         while ((t = pacer_next(g0, period, start, after, end, margin)) >= 0) {
             do { QueryPerformanceCounter(&now); if (now.QuadPart < t) YieldProcessor(); } while (now.QuadPart < t);
+            toon_shade_prepare(0);
             g_replaying = 1; gr_replay(&g_show, replay_cmd, NULL); g_replaying = 0;
             g_toon_interp = 0;
             present_extra();
