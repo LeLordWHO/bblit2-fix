@@ -107,6 +107,72 @@ static void test_fonte_rewrite_on_brightness(void) {
     CHECK(hud_fonte_action(1, 0, 0, 0x9999) == FONTE_WRITE);          // .txt sumiu ou ilegível: exporta de novo
 }
 
+// ---------------------------------------------------------------- HUD novo (A6)
+#include <math.h>
+static int near(float a, float b, float e) { return fabsf(a - b) <= e; }
+#define FULL (79 * 3.75f)
+static void test_fill_full_unchanged(void) {
+    float x0 = -700, x1 = -700 + FULL;
+    CHECK(near(hud_fill_s(x0, x0, x1, 0.018f, 0.982f, FULL, 0), 0.018f, 1e-4f));
+    CHECK(near(hud_fill_s(x1, x0, x1, 0.018f, 0.982f, FULL, 0), 0.982f, 1e-4f));
+    CHECK(near(hud_fill_s(x1, x0, x1, 0.018f, 0.982f, FULL, 1), 0.982f, 1e-4f));
+}
+static void test_fill_left_crop(void) {      // metade da vida: o degradê é cortado, não espremido
+    float x0 = -700, x1 = -700 + FULL / 2;
+    CHECK(near(hud_fill_s(x0, x0, x1, 0.018f, 0.982f, FULL, 0), 0.018f, 1e-4f));
+    CHECK(near(hud_fill_s(x1, x0, x1, 0.018f, 0.982f, FULL, 0), 0.5f, 1e-4f));
+}
+static void test_fill_right_crop(void) {     // Taz: a ponta direita fica
+    float x0 = 600, x1 = 600 + FULL / 2;
+    CHECK(near(hud_fill_s(x1, x0, x1, 0.018f, 0.982f, FULL, 1), 0.982f, 1e-4f));
+    CHECK(near(hud_fill_s(x0, x0, x1, 0.018f, 0.982f, FULL, 1), 0.5f, 1e-4f));
+}
+static void test_fill_right_mirrored(void) { // degradê desenhado espelhado
+    float x0 = 600, x1 = 600 + FULL / 2;
+    CHECK(near(hud_fill_s(x1, x0, x1, 0.982f, 0.018f, FULL, 1), 0.018f, 1e-4f));
+    CHECK(near(hud_fill_s(x0, x0, x1, 0.982f, 0.018f, FULL, 1), 0.5f, 1e-4f));
+}
+static void test_fill_too_wide(void) {       // escala estranha: fica como o jogo mandou
+    CHECK(near(hud_fill_s(0, 0, 400, 0.018f, 0.982f, FULL, 0), 0.018f, 1e-5f));
+    CHECK(near(hud_fill_s(400, 0, 400, 0.018f, 0.982f, FULL, 0), 0.982f, 1e-5f));
+    CHECK(near(hud_fill_s(100, 0, 100, 0.018f, 0.982f, 0, 0), 0.982f, 1e-5f));
+    CHECK(near(hud_fill_s(5, 5, 5, 0.3f, 0.3f, FULL, 0), 0.3f, 1e-5f));          // largura 0: sem divisão por zero
+}
+static void test_medal_parse(void) {
+    float m[3] = { 0 };
+    CHECK(hud_medal_parse("0.236 0.548 0.75\n", m) == 1);
+    CHECK(near(m[0], 0.236f, 1e-6f) && near(m[1], 0.548f, 1e-6f) && near(m[2], 0.75f, 1e-6f));
+    CHECK(hud_medal_parse("0.2 0.5", m) == 0);
+    CHECK(hud_medal_parse("0.2 0.5 0", m) == 0);
+    CHECK(hud_medal_parse("nan 0.5 0.7", m) == 0);
+    CHECK(hud_medal_parse("3 0.5 0.7", m) == 0);
+    CHECK(hud_medal_parse("", m) == 0);
+    CHECK(hud_medal_parse(NULL, m) == 0);
+}
+static void test_medal_quad(void) {          // t = 0 embaixo da imagem, y da tela crescendo para baixo
+    const float m[3] = { 0.236f, 0.548f, 0.75f };
+    float qx[2], qy[2];
+    hud_medal_quad(365, 522, 377, -269, m, qx, qy);
+    CHECK(near(qx[0], 387.32f, 0.05f) && near(qx[1], 589.07f, 0.05f));
+    CHECK(near(qy[0], 356.29f, 0.05f) && near(qy[1], 154.54f, 0.05f));
+    hud_medal_quad(365, 522, 108, 269, m, qx, qy);   // eixo y para cima: t = 0 fica no y menor
+    CHECK(qy[0] < qy[1] && near(qy[1] - qy[0], 201.75f, 0.05f));
+}
+static void test_rgba_half(void) {
+    uint32_t s[8] = { 0xFFFFFFFFu, 0x00000000u, 0x80402010u, 0x80402010u,
+                      0xFFFFFFFFu, 0x00000000u, 0x80402010u, 0x80402010u }, d[2] = { 0 };
+    rgba_half(s, 4, 2, d);
+    CHECK((d[0] >> 24) == 128);                          // metade opaca
+    CHECK((d[0] & 0xFFFFFF) == 0xFFFFFF);                // branco, não cinza (o transparente não escurece)
+    CHECK(d[1] == 0x80402010u);                          // igual fica igual
+    uint32_t one = 0x11223344u, o2 = 0;
+    rgba_half(&one, 1, 1, &o2);
+    CHECK(o2 == one);
+    uint32_t z[4] = { 0 }, oz = 1;
+    rgba_half(z, 2, 2, &oz);
+    CHECK(oz == 0);                                      // tudo transparente: zero, sem divisão por zero
+}
+
 int main(void) {
     test_hud_kind();
     test_bmp_roundtrip();
@@ -118,6 +184,14 @@ int main(void) {
     test_shadow_sum();
     test_shadow_aniso();
     test_fonte_rewrite_on_brightness();
+    test_fill_full_unchanged();
+    test_fill_left_crop();
+    test_fill_right_crop();
+    test_fill_right_mirrored();
+    test_fill_too_wide();
+    test_medal_parse();
+    test_medal_quad();
+    test_rgba_half();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail ? 1 : 0;
 }

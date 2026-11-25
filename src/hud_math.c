@@ -1,6 +1,7 @@
 // Contas puras do HUD (sem Windows nem OpenGL), testadas em tests/test_hud_math.c
 #include "hud_math.h"
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
@@ -122,4 +123,50 @@ void hud_shadow_mask(const unsigned char *alpha, int w, int h, int padx, int pad
 int hud_fonte_action(int bmp_exists, int txt_ok, unsigned long long txt_hash, unsigned long long cur_hash) {
     if (!bmp_exists || !txt_ok) return FONTE_WRITE;
     return txt_hash == cur_hash ? FONTE_KEEP : FONTE_REWRITE;
+}
+
+// ---------------------------------------------------------------- HUD novo (A6)
+float hud_fill_s(float x, float x0, float x1, float s0, float s1, float full, int right) {
+    float wd = x1 - x0;
+    if (!(wd > 0)) return s0;
+    float lin = s0 + (x - x0) * (s1 - s0) / wd;
+    if (!(full > 0) || wd > full * 1.02f) return lin;
+    float k = (s1 - s0) / full;
+    return right ? s1 - (x1 - x) * k : s0 + (x - x0) * k;
+}
+
+int hud_medal_parse(const char *txt, float m[3]) {
+    float a, b, c;
+    if (!txt || sscanf(txt, "%f %f %f", &a, &b, &c) != 3) return 0;
+    if (!isfinite(a) || !isfinite(b) || !isfinite(c)) return 0;
+    if (!(a > -1 && a < 2 && b > -1 && b < 2 && c > 0 && c <= 2)) return 0;
+    m[0] = a; m[1] = b; m[2] = c;
+    return 1;
+}
+
+void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[3], float qx[2], float qy[2]) {
+    float cx = x0 + ax * m[0], cy = y0 + ay * (1 - m[1]), h = m[2] * fabsf(ay) / 2;
+    float hx = ax < 0 ? -h : h, hy = ay < 0 ? -h : h;
+    qx[0] = cx - hx; qx[1] = cx + hx;
+    qy[0] = cy - hy; qy[1] = cy + hy;
+}
+
+void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst) {
+    int W = w > 1 ? w / 2 : 1, H = h > 1 ? h / 2 : 1;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        unsigned sa = 0, sc[3] = { 0, 0, 0 }, n = 0;
+        for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
+            int sx = 2 * x + dx, sy = 2 * y + dy;
+            if (sx >= w || sy >= h) continue;
+            uint32_t p = src[(size_t)sy * w + sx], a = p >> 24;
+            n++; sa += a;
+            for (int c = 0; c < 3; c++) sc[c] += ((p >> 8 * c) & 255) * a;
+        }
+        uint32_t o = 0;
+        if (sa) {
+            for (int c = 0; c < 3; c++) o |= ((sc[c] + sa / 2) / sa) << 8 * c;
+            o |= ((sa + n / 2) / n) << 24;
+        }
+        dst[(size_t)y * W + x] = o;
+    }
 }

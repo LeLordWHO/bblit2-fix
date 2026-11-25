@@ -24,4 +24,17 @@ int hud_fonte_action(int bmp_exists, int txt_ok, unsigned long long txt_hash, un
 // (w+2*padx) x (h+2*pady). Valor > 0 nunca arredonda para 0 (a borda da sombra não some).
 void hud_shadow_mask(const unsigned char *alpha, int w, int h, int padx, int pady, float sx, float sy, unsigned char *out);
 
+// HUD novo (A6). Preenchimento da barra cortado como no PlayStation: novo s do vértice em x de um preenchimento que vai
+// de x0 (s0) a x1 (s1); full = largura da barra cheia nas mesmas unidades; right = ancorada à direita (Taz). Mantém o s
+// da ponta ancorada e usa a inclinação da barra cheia. Sem corte (s linear de antes) se full <= 0, largura <= 0 ou
+// largura > 1,02 * full.
+float hud_fill_s(float x, float x0, float x1, float s0, float s1, float full, int right);
+// medalhão: "cx cy d" = centro em frações da imagem da silhueta de pé (cx da esquerda, cy de cima) e diâmetro / altura
+int hud_medal_parse(const char *txt, float m[3]);
+// silhueta na tela em X(s) = x0 + ax*s, Y(t) = y0 + ay*t (t = 0 embaixo da imagem). qx[0], qx[1] = x do medalhão em
+// s = 0 e 1; qy[0], qy[1] = y em t = 0 e 1 (seguem o sentido dos eixos da silhueta)
+void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[3], float qx[2], float qy[2]);
+// metade do tamanho (w/2 x h/2, mínimo 1): média 2x2 com a cor pesada pelo alfa (RGBA, byte 0 = R)
+void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst);
+
 #endif

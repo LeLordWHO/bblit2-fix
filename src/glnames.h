@@ -6,6 +6,8 @@
 #define GLN_FX_N        4u
 #define GLN_TOON_BASE   0x7B1B0110u   // contorno: máscara, profundidade do pré-passe, profundidade da cena; sombras de contato: 2
 #define GLN_TOON_N      5u
+#define GLN_MEDAL_BASE  0x7B1B0120u   // HUD novo: um medalhão por personagem
+#define GLN_MEDAL_N     2u
 #define GLN_SHADOW_BASE 0x7B1B0200u   // sombras do HUD (sh_make), uma por textura do HUD
 #define GLN_SHADOW_N    0x1000u
 #endif
