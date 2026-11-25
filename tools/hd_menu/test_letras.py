@@ -115,7 +115,15 @@ def test_glyph_inside_original_box():                 # letra nova (com contorno
             out = letras.render_glyph(ch, src, FONT, (7, 14))                      # a borda da esquerda fica depois disso
             cols = np.nonzero((out[..., 3] > 16).any(0))[0]
             assert cols.min() >= box[0] * 4 + 1 and cols.max() < (box[2] + 1) * 4, (box, ch, cols.min(), cols.max())
-            body = np.nonzero((out[..., 3] > 200).any(0))[0]                       # o corpo com o contorno fica na caixa
-            assert body.max() < box[2] * 4 + 2, (box, ch, body.max())
+            body = np.nonzero((out[..., 3] > 200).any(0))[0]                       # o contorno usa no máximo meia coluna
+            assert body.max() < box[2] * 4 + 4, (box, ch, body.max())              # da sombra da original
             core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)              # e tem miolo claro (não vira mancha)
             assert core.any(), (box, ch)
+
+
+def test_thin_i_keeps_light_body():                    # I de 3 texels: miolo claro de pelo menos 2 texels (em 1080p o I
+    src = _src(box=(0, 7, 3, 14))                      # com contorno grosso virava um risco escuro)
+    out = letras.render_glyph('I', src, FONT, (7, 14))
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+    widths = [np.ptp(np.nonzero(r)[0]) + 1 for r in core if r.any()]
+    assert np.median(widths) >= 2 * 4, np.median(widths)

@@ -304,6 +304,14 @@ static void test_menu_font_swap(void) {       // fontes do jogo trocadas pela Li
     CHECK(menu_font_swap("Brady Bunch Remastered") && menu_font_swap("BRADYBUN") && menu_font_swap("Adelaide"));
     CHECK(!menu_font_swap("Keystrokes MT") && !menu_font_swap("Arial") && !menu_font_swap("") && !menu_font_swap(NULL));
 }
+static void test_menu_font_dy(void) {         // a Lilita desce até o topo das maiúsculas ficar onde o da fonte do jogo ficava
+    // brady bunch altura 30: topo das maiúsculas 9 px abaixo do topo da célula; Lilita altura 26: 5 px
+    CHECK(menu_font_dy(MN_DT_TOP, 9, 30, 5, 26) == 4);
+    CHECK(menu_font_dy(MN_DT_VCENTER, 9, 30, 5, 26) == 2);   // centrada: a célula menor já desce 2
+    CHECK(menu_font_dy(MN_DT_BOTTOM, 9, 30, 5, 26) == 0);    // embaixo: a célula menor desce 4
+    CHECK(menu_font_dy(MN_DT_TOP, 5, 26, 9, 30) == -4);      // a nova com o topo mais baixo: sobe
+    CHECK(menu_font_dy(MN_DT_TOP, 8.6f, 30, 5, 26) == 4);    // arredonda
+}
 static void test_menu_font_width(void) {      // Lilita One mais larga que a fonte do jogo: estreita até caber no mesmo espaço
     CHECK(menu_font_width(1000, 1200, 30) == 25);
     CHECK(menu_font_width(1000, 900, 30) == 0);    // mais estreita: fica a largura natural
@@ -345,6 +353,25 @@ static void test_menu_find_texture_order(void) {   // o jogo desenha as letras a
     mn_line(g, &n, -1000, 70, 24, MN_BLUE);
     menu_find(g, n, 1, &t, &c);
     CHECK(c.ok && fabsf(c.x0 + 1000) < 0.5f && fabsf(c.x1 - (-1000 + 23 * 64 + 60)) < 0.5f);
+}
+static void test_menu_find_dialog(void) {      // pergunta amarela em cima de uma fileira SIM NÃO CANCELAR: não é lista
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;           // de pé, então nada de cenoura (nem na pergunta, nem na fileira)
+    mn_line(g, &n, -900, 250, 28, MN_YELLOW);
+    mn_line(g, &n, -300, 160, 3, MN_BLUE);
+    mn_line(g, &n, -60, 160, 3, MN_BLUE);
+    mn_line(g, &n, 150, 160, 8, MN_YELLOW);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(!c.ok && !t.ok);
+}
+static void test_menu_carrot_clear(void) {     // a cenoura não pode encostar em letra de outra linha
+    MN_BOX g[200]; int n = 0; MN_RECT c = { 1, -350, 200, 350, 300 };
+    mn_line(g, &n, -350, 250, 11, MN_YELLOW);         // a própria linha
+    mn_line(g, &n, -1000, 160, 20, MN_BLUE);          // linha de baixo mais larga, a um passo: não encosta
+    CHECK(menu_carrot_clear(g, n, &c, 1));
+    mn_line(g, &n, -520, 250, 2, MN_BLUE);            // letra no lugar da cenoura, na mesma altura
+    CHECK(!menu_carrot_clear(g, n, &c, 1));
+    MN_RECT off = { 0, -350, 200, 350, 300 };
+    CHECK(!menu_carrot_clear(g, 0, &off, 1));
 }
 static void test_menu_ribbon_quad(void) {
     MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
@@ -401,10 +428,13 @@ int main(void) {
     test_menu_find_white_item();
     test_menu_font_swap();
     test_menu_font_width();
+    test_menu_font_dy();
     test_menu_find_middle_item();
     test_menu_find_white_first_item();
     test_menu_find_short_title();
     test_menu_find_texture_order();
+    test_menu_find_dialog();
+    test_menu_carrot_clear();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

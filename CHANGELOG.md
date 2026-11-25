@@ -2,6 +2,8 @@
 
 ## 0.15 (em preparação)
 - **Última versão pensada para rodar em qualquer PC.** Da 0.16 em diante, as novidades podem exigir mais da máquina e recursos modernos da placa de vídeo (referência: RTX 3080). Em PC mais fraco, use a 0.15.
+- **Letras dos menus sem cortes**: cada letra nova cabe na caixa da original; o I e o Í ganharam corpo claro (em 1080p viravam um traço escuro). Nas telas do início e da Configuração, o texto na Lilita One fica na mesma altura da fonte original, então o jogo não apaga mais o topo das letras ao redesenhar a linha de cima (o "Q" da câmera em Controles).
+- **Cenoura dos menus**: só aparece em listas de pé (não nas perguntas SIM / NÃO / CANCELAR) e não é desenhada se fosse encostar em letras de outra linha.
 
 ## 0.14
 - **Movimento suave a 60, 120, 144 fps ou na taxa do monitor** (`[video] fps`, padrão 0 = taxa do monitor, de 60 a 240; 31 a 360 = valor fixo; 30 = original). A lógica do jogo continua a 30 por segundo; o mod grava o desenho de cada tick e mostra quadros intermediários com cenário, câmera, personagens, objetos, sombras e efeitos 2D em posições interpoladas. A imagem fica 1 tick (~33 ms) atrás do jogo, como no [BBLIT Remaster](https://github.com/InLineR495/BBLIT-Remaster), de onde vêm a ideia e a regra de salto (`fps_jump`). Cortes de câmera, teletransportes e a tela dividida não são interpolados.

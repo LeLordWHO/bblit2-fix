@@ -2496,6 +2496,10 @@ static void mn_frame_end(void) {
     if (cfg.hud_style == 1) {
         MN_RECT t = g_mn_title, c = g_mn_cursor;
         menu_find(g_mn_box, g_mn_n, g_ortho_up, &g_mn_title, &g_mn_cursor);
+        if (g_mn_cursor.ok && !menu_carrot_clear(g_mn_box, g_mn_n, &g_mn_cursor, g_ortho_up)) {
+            g_mn_cursor.ok = 0;                        // a cenoura encostaria em letra de outra linha: fica sem ela
+            static int nc; if (cfg.debug && nc++ < 4) logf_("menus: cenoura tirada (encostaria em outra linha)");
+        }
         static int nl;
         static int nd;
         if (cfg.debug && nd < 1 && g_mn_cursor.ok && (!c.ok || fabsf(c.y0 - g_mn_cursor.y0) > 1)) { nd++; g_mn_dump = 60; }
@@ -4024,7 +4028,7 @@ static void menu_font_init(void) {
     g_lilita = AddFontResourceExA(p, FR_PRIVATE, 0) > 0;
     logf_("menus: fonte %s %s", p, g_lilita ? "carregada (texto do menu principal e da Configuracao)" : "nao carregou");
 }
-static struct { HFONT src, dst; double k; } g_fc[32]; static int g_fcn;
+static struct { HFONT src, dst; double k; int dy[3]; } g_fc[32]; static int g_fcn;
 static HFONT scaled_font(HFONT f) {
     if (!f || (g_k == 1.0 && !g_lilita)) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
@@ -4037,8 +4041,8 @@ static HFONT scaled_font(HFONT f) {
         if (k == ns && ns < 8) { lstrcpynA(seen[ns++], lf.lfFaceName, LF_FACESIZE);
             logf_("menu: fonte do jogo '%s' altura %ld peso %ld%s", lf.lfFaceName, (long)lf.lfHeight, (long)lf.lfWeight, sw ? " -> Lilita One" : ""); }
     }
+    LOGFONTA o = lf;
     if (sw) {                                       // Lilita One no tamanho da do jogo, estreitada se ocupar mais espaço
-        LOGFONTA o = lf;
         lstrcpynA(lf.lfFaceName, "Lilita One", LF_FACESIZE); lf.lfWeight = FW_NORMAL; lf.lfItalic = 0; lf.lfWidth = 0;
         lf.lfHeight = (LONG)floor(lf.lfHeight * 0.88 + (lf.lfHeight < 0 ? -0.5 : 0.5));   // as pernas (g, j) cabem no retângulo do jogo
         static const char smp[] = "Ponta dos pes / Camera para a esquerda Jogador configurado ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -4059,9 +4063,25 @@ static HFONT scaled_font(HFONT f) {
     lf.lfQuality = ANTIALIASED_QUALITY;
     HFONT n = CreateFontIndirectA(&lf);
     if (!n) return f;
+    int dy[3] = { 0, 0, 0 };
+    if (sw) {   // a Lilita tem o topo das maiúsculas mais alto na célula: desce até onde o da fonte do jogo ficava
+        o.lfHeight = (LONG)floor(o.lfHeight * g_k + (o.lfHeight < 0 ? -0.5 : 0.5)); o.lfWidth = (LONG)floor(o.lfWidth * g_k + 0.5);
+        HDC v = vdc(); HFONT fo = CreateFontIndirectA(&o); float cap[2], cell[2]; int ok = fo != NULL;
+        HFONT ff[2] = { fo, n };
+        for (int i = 0; i < 2 && ok; i++) {
+            HGDIOBJ old = r_SelectObject(v, ff[i]); TEXTMETRICA tm; GLYPHMETRICS gm; MAT2 id = { {0,1}, {0,0}, {0,0}, {0,1} };
+            ok = GetTextMetricsA(v, &tm) && GetGlyphOutlineA(v, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR;
+            cap[i] = (float)(tm.tmAscent - gm.gmptGlyphOrigin.y); cell[i] = (float)tm.tmHeight;
+            r_SelectObject(v, old);
+        }
+        if (ok) for (int m = 0; m < 3; m++) dy[m] = menu_font_dy(m, cap[0], cell[0], cap[1], cell[1]);
+        if (fo) DeleteObject(fo);
+        static int nl; if (ok && nl++ < 4) logf_("menu: Lilita One desce %d px (topo das maiusculas %.0f -> %.0f px, celula %.0f -> %.0f)",
+                                                 dy[0], cap[1], cap[0], cell[1], cell[0]);
+    }
     int slot = g_fcn < 32 ? g_fcn++ : 0;
     if (slot == 0 && g_fcn == 32 && g_fc[0].dst) DeleteObject(g_fc[0].dst);
-    g_fc[slot].src = f; g_fc[slot].dst = n; g_fc[slot].k = g_k;
+    g_fc[slot].src = f; g_fc[slot].dst = n; g_fc[slot].k = g_k; memcpy(g_fc[slot].dy, dy, sizeof dy);
     return n;
 }
 static HDC vdc(void) {
@@ -4880,6 +4900,11 @@ static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
     if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) {
         HDC v = vdc();
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
+        HFONT vf = (HFONT)GetCurrentObject(v, OBJ_FONT);
+        for (int i = 0; i < g_fcn; i++) if (g_fc[i].dst == vf) {       // Lilita: topo das letras onde o jogo esperava
+            int m = (f & DT_SINGLELINE) ? ((f & DT_BOTTOM) ? MN_DT_BOTTOM : (f & DT_VCENTER) ? MN_DT_VCENTER : MN_DT_TOP) : MN_DT_TOP;
+            r2.top += g_fc[i].dy[m]; r2.bottom += g_fc[i].dy[m]; break;
+        }
         int cl = vclip_begin(d, v);
         double sq = (f & (DT_CENTER | DT_RIGHT | DT_WORDBREAK)) ? 1.0 : label_squeeze(d, t, n, rc);
         HFONT cf = sq < 0.999 ? condensed_font((HFONT)GetCurrentObject(v, OBJ_FONT), sq) : NULL;

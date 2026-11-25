@@ -121,18 +121,23 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     left, cx = x0, (x0 + x1) / 2
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
         left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
-        outline = min(outline, 0.25 * (x1 - left))         # letra estreita: contorno mais fino, o miolo não some
-        fw = max((x1 - left - 2 * outline), 0.5 * (x1 - left)) * S   # corpo: a caixa menos o contorno dos dois lados
-        cx = (left + x1) / 2
+        right = x1 + 0.5                                   # o contorno pode usar meia coluna da sombra da original
+        if right - left < 5:
+            outline = min(outline, 0.35)                   # letra fina (I, !): contorno mais fino, o miolo claro não some
+        outline = min(outline, 0.25 * (right - left))
+        fw = max((right - left - 2 * outline), 0.5 * (right - left)) * S   # corpo: a caixa menos o contorno dos dois lados
+        cx = (left + right) / 2
         gw = min(m.width * WIDEN_X, fw)
     else:                                                  # número do HUD: o quad mostra a textura inteira
         fw = (x1 - x0 - 2 * inset) * S
         gw = min(m.width * WIDEN_X, fw * 1.05)
     if ch.isalnum():
         gw = max(gw, fw * 0.7)                             # a fina (I) não deixa buraco no espaçamento do jogo
+    if fit and ch in 'IÍÌÎÏ':
+        gw = fw                                            # I: barra na largura toda do espaço da original
     if abs(gw - m.width) >= 1:
         m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
-    if ch in 'IÍÌÎ':
+    if ch in 'IÍÌÎÏ':
         m = Image.fromarray(solid_stem(np.asarray(m), min(m.height, tcap)))
     by0 = (base - inset) * aspect * S + (t + bb[1] - 4)    # topo da tinta, com a linha de base no lugar
     gh = m.height

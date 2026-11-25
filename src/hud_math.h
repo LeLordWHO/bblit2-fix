@@ -62,6 +62,9 @@ void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor);
 // fita atrás do título: q = x0, x1, ylo, yhi do quad (textura 512x128) e x onde a textura chega a s = 1/4 e 3/4 (as
 // pontas não esticam). up = o y maior fica em cima na tela. A tinta das letras ocupa as linhas 7..15 de 16.
 void menu_ribbon_quad(const MN_RECT *t, int up, float q[6]);
+// a cenoura do item c (sem o vaivém) fica longe das letras das outras linhas? (a parte visível dela contra a faixa da
+// tinta de cada letra; 0 também se c não vale)
+int menu_carrot_clear(const MN_BOX *g, int n, const MN_RECT *c, int up);
 // cenoura à esquerda do item: q = x0, x1, ylo, yhi (quadrado); phase 0..1 faz ela ir e voltar um pouco
 void menu_carrot_quad(const MN_RECT *c, int up, float phase, float q[4]);
 // fonte do Windows que o jogo usa nos menus (menu principal, Configuração) e que vira Lilita One com style=1: as de
@@ -70,4 +73,8 @@ int menu_font_swap(const char *face);
 // largura média (lfWidth) para a fonte nova ocupar o mesmo espaço que a do jogo num texto de amostra: orig_cx e new_cx =
 // largura da amostra em cada fonte, new_ave = largura média natural da nova; 0 = não precisa estreitar
 int menu_font_width(int orig_cx, int new_cx, int new_ave);
+// quanto (px, + para baixo) descer o texto da fonte nova para o topo das maiúsculas ficar onde o da fonte do jogo
+// ficava; cap_* = distância do topo da célula ao topo do H, cell_* = altura da célula; mode = alinhamento do DrawText
+enum { MN_DT_TOP, MN_DT_VCENTER, MN_DT_BOTTOM };
+int menu_font_dy(int mode, float cap_o, float cell_o, float cap_n, float cell_n);
 #endif
