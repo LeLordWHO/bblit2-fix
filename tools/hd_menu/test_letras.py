@@ -109,11 +109,13 @@ def test_install_font(tmp_path):                       # a fonte (e a licença) 
 
 
 def test_glyph_inside_original_box():                 # letra nova (com contorno) dentro da caixa da original: o jogo põe as
-    for box in ((0, 7, 10, 14), (0, 7, 3, 14), (0, 4, 13, 14)):   # letras no espaço das originais; a sombra só até 1 coluna depois
-        src = _src(box=box)
-        for ch in ('D', 'I', 'M'):
-            out = letras.render_glyph(ch, src, FONT, (7, 14))
+    for box in ((0, 7, 10, 14), (0, 7, 3, 14), (0, 4, 13, 14), (6, 7, 7, 14), (6, 7, 8, 14)):   # letras no espaço delas; a
+        src = _src(box=box)                                                        # sombra só até 1 coluna depois. O jogo
+        for ch in ('D', 'I', 'M', '.', '1'):                                       # mostra a textura a partir de 0,3 texel:
+            out = letras.render_glyph(ch, src, FONT, (7, 14))                      # a borda da esquerda fica depois disso
             cols = np.nonzero((out[..., 3] > 16).any(0))[0]
-            assert cols.min() >= box[0] * 4 and cols.max() < (box[2] + 1) * 4, (box, ch, cols.min(), cols.max())
+            assert cols.min() >= box[0] * 4 + 1 and cols.max() < (box[2] + 1) * 4, (box, ch, cols.min(), cols.max())
             body = np.nonzero((out[..., 3] > 200).any(0))[0]                       # o corpo com o contorno fica na caixa
             assert body.max() < box[2] * 4 + 2, (box, ch, body.max())
+            core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)              # e tem miolo claro (não vira mancha)
+            assert core.any(), (box, ch)

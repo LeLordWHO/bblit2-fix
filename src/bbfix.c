@@ -2361,16 +2361,6 @@ static void medal_widen(void) {
 }
 // menus da Opção 1: letras do pacote novo com a cor do vértice trocada (menu_color)
 static int glyph_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_GLYPH && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
-// a letra nova é mais larga que a original (contorno e sombra): o quad passa a mostrar a célula inteira da textura
-static void glyph_cell(void) {
-    float x[48], sv[48]; int k = sh_mode == GL_QUADS ? 4 : 6;
-    for (int i = 0; i < sh_n; i++) { float w = sh_v[i].tc[3] != 0 ? sh_v[i].tc[3] : 1; x[i] = sh_v[i].x; sv[i] = sh_v[i].tc[0] / w; }
-    static int nl;
-    if (cfg.debug && nl < 6 && sh_n >= k) { nl++; float a = 1, b = 0; for (int i = 0; i < k; i++) { a = fminf(a, sv[i]); b = fmaxf(b, sv[i]); }
-        logf_("letras: textura %u mostrada de s %.3f a %.3f (agora 0 a 1)", sh_tex, a, b); }
-    glyph_full_cell(x, sv, sh_n, k);
-    for (int i = 0; i < sh_n; i++) { float w = sh_v[i].tc[3] != 0 ? sh_v[i].tc[3] : 1; sh_v[i].x = x[i]; sh_v[i].tc[0] = sv[i] * w; }
-}
 static void glyph_recolor(void) {
     static float seen[12][4]; static int ns;
     for (int i = 0; i < sh_n; i++) {
@@ -2418,10 +2408,10 @@ static void medal_draw(void) {
 // ---- menus da Opção 1 (M2): fita atrás do título e cenoura no item escolhido. As letras de cada quadro são juntadas
 // em linhas no fim dele (menu_find); no quadro seguinte a fita entra antes da primeira letra (fica atrás de todas) e a
 // cenoura logo depois dela. Os quadros extras (144 Hz) repetem o desenho pelos mesmos ganchos: não juntam letras.
-static MN_BOX g_mn_box[256]; static int g_mn_n, g_mn_pre, g_mn_post, g_mn_tex;   // g_mn_tex: 0 não tentou, 1 ok, -1 faltando
+static MN_BOX g_mn_box[256]; static int g_mn_n, g_mn_pre, g_mn_tex;   // g_mn_tex: 0 não tentou, 1 ok, -1 faltando
 static MN_RECT g_mn_title, g_mn_cursor;
 static void mn_reset(void) { g_mn_tex = 0; }
-static void mn_new_pass(void) { g_mn_pre = g_mn_post = 0; }
+static void mn_new_pass(void) { g_mn_pre = 0; }
 static int mn_load(void) {
     if (g_mn_tex) return g_mn_tex > 0;
     g_mn_tex = -1;
@@ -2441,10 +2431,8 @@ static int mn_load(void) {
     static int nl; if (!nl++) logf_("menus: fita e cenoura carregadas de hd\\menu");
     return 1;
 }
-static MN_BOX g_mn_cur[12]; static int g_mn_curn;   // letras deste desenho (no máximo 48 vértices = 12 letras)
 static int g_mn_dump;                              // debug: quantos desenhos de letras ainda registrar (quadro seguinte a uma mudança)
 static void mn_collect(void) {                     // célula inteira de cada letra (s e t de 0 a 1) com a cor original
-    g_mn_curn = 0;
     if (cfg.hud_style != 1) return;
     if (g_mn_dump > 0 && !g_replaying) {
         g_mn_dump--; GLfloat mv[16]; glGetFloatv(GL_MODELVIEW_MATRIX, mv);
@@ -2452,14 +2440,14 @@ static void mn_collect(void) {                     // célula inteira de cada le
         logf_("letras: desenho textura %u cor %.2f %.2f %.2f, %d vertices, x %.0f..%.0f y %.0f, matriz %.1f %.1f", sh_tex,
             sh_v[0].c[0], sh_v[0].c[1], sh_v[0].c[2], sh_n, a, b, sh_v[0].y, mv[12], mv[13]);
     }
+    if (g_replaying) return;                       // os quadros extras repetem o mesmo desenho
     int k = sh_mode == GL_QUADS ? 4 : 6;
-    for (int g = 0; g + k <= sh_n; g += k) {
+    for (int g = 0; g + k <= sh_n && g_mn_n < 256; g += k) {
         SH_RECT r;
         if (!sh_rect(g, k, &r)) continue;
         float xa = r.x0, xb = r.x0 + r.ax, ya = r.y0, yb = r.y0 + r.ay;
         MN_BOX b = { fminf(xa, xb), fminf(ya, yb), fmaxf(xa, xb), fmaxf(ya, yb), menu_class(sh_v[g].c) };
-        if (g_mn_curn < 12) g_mn_cur[g_mn_curn++] = b;
-        if (!g_replaying && g_mn_n < 256) g_mn_box[g_mn_n++] = b;   // os quadros extras repetem o mesmo desenho
+        g_mn_box[g_mn_n++] = b;
     }
 }
 static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float s0, float s1, float z) {
@@ -2470,42 +2458,39 @@ static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float 
     glTexCoord2f(s1, tt); glVertex3f(x1, yhi, z); glTexCoord2f(s0, tt); glVertex3f(x0, yhi, z);
     glEnd();
 }
-// post = 0: fita, antes do primeiro desenho de uma letra do título; 1: cenoura, depois do primeiro desenho de uma letra
-// do item escolhido. As duas entram no desenho de uma letra da própria linha (mesma matriz do jogo); o jogo não desenha
-// as letras da esquerda para a direita, então a posição é a da linha inteira guardada no quadro anterior.
-static void mn_draw(int post) {
-    if (cfg.hud_style != 1 || (post ? g_mn_post : g_mn_pre)) return;
-    const MN_RECT *r = post ? &g_mn_cursor : &g_mn_title; float dx = 0;
-    if (!menu_anchor(g_mn_cur, g_mn_curn, r, post ? MN_YELLOW : MN_WHITE, &dx) || !sh_n || !mn_load()) return;
-    if (post) g_mn_post = 1; else g_mn_pre = 1;
-    if (cfg.debug) {
-        static int nl; GLfloat mv[16];
-        if (nl < 8) { nl++; glGetFloatv(GL_MODELVIEW_MATRIX, mv);
-            logf_("menus: %s presa na letra x %.0f (linha %.0f..%.0f, y %.0f..%.0f) matriz desloca %.1f %.1f", post ? "cenoura" : "fita",
-                r->x0 + dx, r->x0, r->x1, r->y0, r->y1, mv[12], mv[13]); }
+// fita e cenoura: antes do primeiro desenho de letras do quadro, atrás de todo o texto, no lugar das linhas guardadas no
+// quadro anterior (o jogo desenha as letras agrupadas por textura, com a mesma matriz; uma linha que anda fica 1 quadro
+// atrás, sem sumir)
+static void mn_draw(void) {
+    if (cfg.hud_style != 1 || g_mn_pre) return;
+    g_mn_pre = 1;
+    if ((!g_mn_title.ok && !g_mn_cursor.ok) || !sh_n || !mn_load()) return;
+    for (int post = 0; post < 2; post++) {
+        const MN_RECT *r = post ? &g_mn_cursor : &g_mn_title;
+        if (!r->ok) continue;
+        float z = sh_v[0].z, a = sh_v[0].c[3];
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+        glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+        glDepthMask(GL_FALSE);
+        if (toon_pre_on()) {   // como o medalhão: grava profundidade onde aparece, e o contorno do cenário não passa por cima
+            glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+            glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+        }
+        glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        glColor4f(1, 1, 1, a);
+        if (!post) {
+            float q[6]; menu_ribbon_quad(r, g_ortho_up, q);
+            mn_quad(GLN_MENU_BASE, q[0], q[4], q[2], q[3], 0, 0.25f, z);
+            mn_quad(GLN_MENU_BASE, q[4], q[5], q[2], q[3], 0.25f, 0.75f, z);
+            mn_quad(GLN_MENU_BASE, q[5], q[1], q[2], q[3], 0.75f, 1, z);
+        } else {
+            float q[4]; menu_carrot_quad(r, g_ortho_up, (float)(GetTickCount() % 900) / 900.f, q);
+            mn_quad(GLN_MENU_BASE + 1, q[0], q[1], q[2], q[3], 0, 1, z);
+        }
+        glPopAttrib();
     }
-    float z = sh_v[0].z, a = sh_v[0].c[3];
-    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
-    glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
-    glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
-    glDepthMask(GL_FALSE);
-    if (toon_pre_on()) {   // como o medalhão: grava profundidade onde aparece, e o contorno do cenário não passa por cima
-        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
-        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
-    }
-    glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1, 1, 1, a);
-    if (!post) {
-        float q[6]; menu_ribbon_quad(r, g_ortho_up, q);
-        mn_quad(GLN_MENU_BASE, q[0], q[4], q[2], q[3], 0, 0.25f, z);
-        mn_quad(GLN_MENU_BASE, q[4], q[5], q[2], q[3], 0.25f, 0.75f, z);
-        mn_quad(GLN_MENU_BASE, q[5], q[1], q[2], q[3], 0.75f, 1, z);
-    } else {
-        float q[4]; menu_carrot_quad(r, g_ortho_up, (float)(GetTickCount() % 900) / 900.f, q);
-        mn_quad(GLN_MENU_BASE + 1, q[0], q[1], q[2], q[3], 0, 1, z);
-    }
-    glPopAttrib();
 }
 static void mn_frame_end(void) {
     if (cfg.hud_style == 1) {
@@ -2703,10 +2688,9 @@ static void APIENTRY h_End(void) {
         if (sh_do & SH_DO_MEDAL) medal_widen();
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
-        if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(0); glyph_recolor(); glyph_cell(); }
+        if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(); glyph_recolor(); }
         sh_replay(&cur); glEnd();
         if (sh_do & SH_DO_MEDAL) medal_draw();
-        if (sh_do & SH_DO_GLYPH) mn_draw(1);
         pr_in = 0;
         return;
     }

@@ -248,6 +248,11 @@ static void test_menu_find_last_item(void) {  // último item escolhido: a cenou
     menu_find(g, n, 1, &t, &c);
     CHECK(!t.ok && c.ok && fabsf(c.y0 + 70) < 0.5f);
 }
+static void test_menu_find_empty(void) {       // quadro sem letras: nada, sem ler a lista
+    MN_RECT t = { 1, 1, 1, 1, 1 }, c = { 1, 1, 1, 1, 1 };
+    menu_find(NULL, 0, 1, &t, &c);
+    CHECK(!t.ok && !c.ok);
+}
 static void test_menu_find_none(void) {       // texto solto (sem lista azul): nem fita nem cenoura
     MN_BOX g[200]; int n = 0; MN_RECT t, c;
     mn_line(g, &n, -480, 360, 15, MN_WHITE);
@@ -332,28 +337,6 @@ static void test_menu_find_short_title(void) {  // título curto em cima de um p
     menu_find(g, n, 1, &t, &c);
     CHECK(t.ok && c.ok);
 }
-static void test_glyph_full_cell(void) {      // o jogo mostra só a largura da letra original (s de 0 a avanço/16): o quad
-    float x[4] = { 100, 160, 160, 100 }, s[4] = { 0, 0.625f, 0.625f, 0 };  // passa a mostrar a célula inteira (s 0..1)
-    glyph_full_cell(x, s, 4, 4);
-    CHECK(fabsf(x[1] - 196) < 0.01f && fabsf(x[2] - 196) < 0.01f && s[1] == 1 && s[2] == 1);
-    CHECK(x[0] == 100 && x[3] == 100 && s[0] == 0 && s[3] == 0);
-    float x2[6] = { 10, 30, 30, 10, 30, 10 }, s2[6] = { 0.25f, 0.75f, 0.75f, 0.25f, 0.75f, 0.25f };   // triângulos, s de 1/4 a 3/4
-    glyph_full_cell(x2, s2, 6, 6);
-    CHECK(fabsf(x2[0]) < 0.01f && fabsf(x2[1] - 40) < 0.01f && s2[0] == 0 && s2[1] == 1);
-    float x3[4] = { 0, 0, 0, 0 }, s3[4] = { 0.5f, 0.5f, 0.5f, 0.5f };       // sem largura: fica como está
-    glyph_full_cell(x3, s3, 4, 4);
-    CHECK(s3[0] == 0.5f && x3[1] == 0);
-}
-static void test_menu_anchor(void) {          // fita e cenoura presas à letra da linha no quadro atual (o texto pode mudar
-    MN_BOX cur[3] = { { 0, 100, 60, 200, MN_BLUE }, { 50, 210, 110, 310, MN_YELLOW }, { 114, 210, 174, 310, MN_YELLOW } };
-    MN_RECT r = { 1, -20, 200, 500, 300 }; float dx = 0;    // de lugar de um quadro para outro, como nas Opções)
-    CHECK(menu_anchor(cur, 3, &r, MN_YELLOW, &dx) && fabsf(dx - 70) < 0.01f);
-    CHECK(!menu_anchor(cur, 3, &r, MN_WHITE, &dx));
-    MN_RECT far = { 1, -20, 400, 500, 500 };
-    CHECK(!menu_anchor(cur, 3, &far, MN_YELLOW, &dx));
-    MN_RECT off = { 0, -20, 200, 500, 300 };
-    CHECK(!menu_anchor(cur, 3, &off, MN_YELLOW, &dx));       // sem linha guardada: nada
-}
 static void test_menu_find_texture_order(void) {   // o jogo desenha as letras agrupadas por textura, não da esquerda
     MN_BOX y[24], g[200]; int ny = 0, n = 0; MN_RECT t, c;   // para a direita: linha longa chega em pedaços fora de ordem
     mn_line(y, &ny, -1000, 250, 24, MN_YELLOW);
@@ -412,6 +395,7 @@ int main(void) {
     test_menu_find_pause();
     test_menu_find_last_item();
     test_menu_find_none();
+    test_menu_find_empty();
     test_menu_find_white_block();
     test_menu_find_hint_near_list();
     test_menu_find_white_item();
@@ -420,8 +404,6 @@ int main(void) {
     test_menu_find_middle_item();
     test_menu_find_white_first_item();
     test_menu_find_short_title();
-    test_glyph_full_cell();
-    test_menu_anchor();
     test_menu_find_texture_order();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();

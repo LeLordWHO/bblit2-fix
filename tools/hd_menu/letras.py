@@ -16,6 +16,7 @@ from hud import read_bmp32, write_bmp32
 
 FONT_URL = 'https://raw.githubusercontent.com/google/fonts/main/ofl/lilitaone/'
 FONT_FILE, FONT_LICENSE = 'LilitaOne-Regular.ttf', 'OFL.txt'
+FIT_MARGIN = 0.3        # o jogo desenha cada letra com s de 0,018 a 0,982: a coluna 0 da textura aparece pela metade
 GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,6x mais alta que uma coluna é larga
 DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
@@ -117,8 +118,12 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     if not bb:
         return None
     m = m.crop(bb)
+    left, cx = x0, (x0 + x1) / 2
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
-        fw = (x1 - x0 - 2 * outline) * S                   # corpo: a caixa da original menos o contorno dos dois lados
+        left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
+        outline = min(outline, 0.25 * (x1 - left))         # letra estreita: contorno mais fino, o miolo não some
+        fw = max((x1 - left - 2 * outline), 0.5 * (x1 - left)) * S   # corpo: a caixa menos o contorno dos dois lados
+        cx = (left + x1) / 2
         gw = min(m.width * WIDEN_X, fw)
     else:                                                  # número do HUD: o quad mostra a textura inteira
         fw = (x1 - x0 - 2 * inset) * S
@@ -132,7 +137,7 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     by0 = (base - inset) * aspect * S + (t + bb[1] - 4)    # topo da tinta, com a linha de base no lugar
     gh = m.height
     fill = Image.new('L', (CW, CH))
-    fill.paste(m, (int(round((x0 + x1) * S / 2 - m.width / 2)), int(round(by0))))
+    fill.paste(m, (int(round(cx * S - m.width / 2)), int(round(by0))))
     o = max(1, int(round(outline * S)))
     from PIL import ImageFilter
     ring = fill.filter(ImageFilter.MaxFilter(2 * (o // 2) + 1))
