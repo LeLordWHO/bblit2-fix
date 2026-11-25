@@ -2441,15 +2441,25 @@ static int mn_load(void) {
     static int nl; if (!nl++) logf_("menus: fita e cenoura carregadas de hd\\menu");
     return 1;
 }
+static MN_BOX g_mn_cur[12]; static int g_mn_curn;   // letras deste desenho (no máximo 48 vértices = 12 letras)
+static int g_mn_dump;                              // debug: quantos desenhos de letras ainda registrar (quadro seguinte a uma mudança)
 static void mn_collect(void) {                     // célula inteira de cada letra (s e t de 0 a 1) com a cor original
-    if (g_replaying || cfg.hud_style != 1) return;
+    g_mn_curn = 0;
+    if (cfg.hud_style != 1) return;
+    if (g_mn_dump > 0 && !g_replaying) {
+        g_mn_dump--; GLfloat mv[16]; glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+        float a = 1e9f, b = -1e9f; for (int i = 0; i < sh_n; i++) { a = fminf(a, sh_v[i].x); b = fmaxf(b, sh_v[i].x); }
+        logf_("letras: desenho textura %u cor %.2f %.2f %.2f, %d vertices, x %.0f..%.0f y %.0f, matriz %.1f %.1f", sh_tex,
+            sh_v[0].c[0], sh_v[0].c[1], sh_v[0].c[2], sh_n, a, b, sh_v[0].y, mv[12], mv[13]);
+    }
     int k = sh_mode == GL_QUADS ? 4 : 6;
-    for (int g = 0; g + k <= sh_n && g_mn_n < 256; g += k) {
+    for (int g = 0; g + k <= sh_n; g += k) {
         SH_RECT r;
         if (!sh_rect(g, k, &r)) continue;
         float xa = r.x0, xb = r.x0 + r.ax, ya = r.y0, yb = r.y0 + r.ay;
         MN_BOX b = { fminf(xa, xb), fminf(ya, yb), fmaxf(xa, xb), fmaxf(ya, yb), menu_class(sh_v[g].c) };
-        g_mn_box[g_mn_n++] = b;
+        if (g_mn_curn < 12) g_mn_cur[g_mn_curn++] = b;
+        if (!g_replaying && g_mn_n < 256) g_mn_box[g_mn_n++] = b;   // os quadros extras repetem o mesmo desenho
     }
 }
 static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float s0, float s1, float z) {
@@ -2460,11 +2470,20 @@ static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float 
     glTexCoord2f(s1, tt); glVertex3f(x1, yhi, z); glTexCoord2f(s0, tt); glVertex3f(x0, yhi, z);
     glEnd();
 }
-static void mn_draw(int post) {                    // post = 0: fita (antes da letra); 1: cenoura (depois)
+// post = 0: fita, antes do primeiro desenho de uma letra do título; 1: cenoura, depois do primeiro desenho de uma letra
+// do item escolhido. As duas entram no desenho de uma letra da própria linha (mesma matriz do jogo); o jogo não desenha
+// as letras da esquerda para a direita, então a posição é a da linha inteira guardada no quadro anterior.
+static void mn_draw(int post) {
     if (cfg.hud_style != 1 || (post ? g_mn_post : g_mn_pre)) return;
+    const MN_RECT *r = post ? &g_mn_cursor : &g_mn_title; float dx = 0;
+    if (!menu_anchor(g_mn_cur, g_mn_curn, r, post ? MN_YELLOW : MN_WHITE, &dx) || !sh_n || !mn_load()) return;
     if (post) g_mn_post = 1; else g_mn_pre = 1;
-    const MN_RECT *r = post ? &g_mn_cursor : &g_mn_title;
-    if (!r->ok || !sh_n || !mn_load()) return;
+    if (cfg.debug) {
+        static int nl; GLfloat mv[16];
+        if (nl < 8) { nl++; glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+            logf_("menus: %s presa na letra x %.0f (linha %.0f..%.0f, y %.0f..%.0f) matriz desloca %.1f %.1f", post ? "cenoura" : "fita",
+                r->x0 + dx, r->x0, r->x1, r->y0, r->y1, mv[12], mv[13]); }
+    }
     float z = sh_v[0].z, a = sh_v[0].c[3];
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
     glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
@@ -2493,6 +2512,8 @@ static void mn_frame_end(void) {
         MN_RECT t = g_mn_title, c = g_mn_cursor;
         menu_find(g_mn_box, g_mn_n, g_ortho_up, &g_mn_title, &g_mn_cursor);
         static int nl;
+        static int nd;
+        if (cfg.debug && nd < 1 && g_mn_cursor.ok && (!c.ok || fabsf(c.y0 - g_mn_cursor.y0) > 1)) { nd++; g_mn_dump = 60; }
         if (cfg.debug && nl < 12 && (g_mn_title.ok != t.ok || g_mn_cursor.ok != c.ok)) { nl++;
             logf_("menus: %d letras | titulo %d %.0f,%.0f - %.0f,%.0f | item %d %.0f,%.0f - %.0f,%.0f (eixo y %s)", g_mn_n,
                 g_mn_title.ok, g_mn_title.x0, g_mn_title.y0, g_mn_title.x1, g_mn_title.y1,

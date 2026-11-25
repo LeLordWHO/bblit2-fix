@@ -344,6 +344,25 @@ static void test_glyph_full_cell(void) {      // o jogo mostra só a largura da 
     glyph_full_cell(x3, s3, 4, 4);
     CHECK(s3[0] == 0.5f && x3[1] == 0);
 }
+static void test_menu_anchor(void) {          // fita e cenoura presas à letra da linha no quadro atual (o texto pode mudar
+    MN_BOX cur[3] = { { 0, 100, 60, 200, MN_BLUE }, { 50, 210, 110, 310, MN_YELLOW }, { 114, 210, 174, 310, MN_YELLOW } };
+    MN_RECT r = { 1, -20, 200, 500, 300 }; float dx = 0;    // de lugar de um quadro para outro, como nas Opções)
+    CHECK(menu_anchor(cur, 3, &r, MN_YELLOW, &dx) && fabsf(dx - 70) < 0.01f);
+    CHECK(!menu_anchor(cur, 3, &r, MN_WHITE, &dx));
+    MN_RECT far = { 1, -20, 400, 500, 500 };
+    CHECK(!menu_anchor(cur, 3, &far, MN_YELLOW, &dx));
+    MN_RECT off = { 0, -20, 200, 500, 300 };
+    CHECK(!menu_anchor(cur, 3, &off, MN_YELLOW, &dx));       // sem linha guardada: nada
+}
+static void test_menu_find_texture_order(void) {   // o jogo desenha as letras agrupadas por textura, não da esquerda
+    MN_BOX y[24], g[200]; int ny = 0, n = 0; MN_RECT t, c;   // para a direita: linha longa chega em pedaços fora de ordem
+    mn_line(y, &ny, -1000, 250, 24, MN_YELLOW);
+    for (int i = 0; i < ny; i++) g[n++] = y[(i * 7) % ny];          // 7 e 24 primos entre si: todas, embaralhadas
+    mn_line(g, &n, -1000, 160, 24, MN_BLUE);
+    mn_line(g, &n, -1000, 70, 24, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(c.ok && fabsf(c.x0 + 1000) < 0.5f && fabsf(c.x1 - (-1000 + 23 * 64 + 60)) < 0.5f);
+}
 static void test_menu_ribbon_quad(void) {
     MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
     menu_ribbon_quad(&t, 1, q);              // q = x0, x1, ylo, yhi, x de s = 1/4 e de s = 3/4
@@ -402,6 +421,8 @@ int main(void) {
     test_menu_find_white_first_item();
     test_menu_find_short_title();
     test_glyph_full_cell();
+    test_menu_anchor();
+    test_menu_find_texture_order();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

@@ -76,11 +76,11 @@ def test_build_pack():
         assert hud.read_bmp32(os.path.join(d, 'hd', 'hud', 'medalhao', h5 + '.bmp')).shape == (128, 128, 4)
 
 
-def test_narrow_letter_keeps_width():                 # I fino da fonte nova não deixa buraco: pelo menos 70% da original
-    src = _src(box=(4, 4, 12, 12))
+def test_narrow_letter_keeps_width():                 # I fino da fonte nova não deixa buraco: com o contorno (que agora fica
+    src = _src(box=(4, 4, 12, 12))                     # dentro da caixa da original), pelo menos 60% da largura dela
     out = letras.render_glyph('I', src, FONT)
     xs = np.nonzero(out[..., 3] > 200)[1]
-    assert xs.max() - xs.min() >= 0.7 * 8 * 4
+    assert xs.max() - xs.min() >= 0.6 * 8 * 4
 
 
 def test_tall_cedilla_layout():                        # Ç de 16x32: corpo até a linha 26, cedilha embaixo
@@ -106,3 +106,14 @@ def test_install_font(tmp_path):                       # a fonte (e a licença) 
     assert letras.install_font(str(tmp_path / 'bin'), str(cache)) == 2
     out = tmp_path / 'bin' / 'hd' / 'letras'
     assert (out / letras.FONT_FILE).read_bytes() == b'ttf' and (out / letras.FONT_LICENSE).read_bytes() == b'ofl'
+
+
+def test_glyph_inside_original_box():                 # letra nova (com contorno) dentro da caixa da original: o jogo põe as
+    for box in ((0, 7, 10, 14), (0, 7, 3, 14), (0, 4, 13, 14)):   # letras no espaço das originais; a sombra só até 1 coluna depois
+        src = _src(box=box)
+        for ch in ('D', 'I', 'M'):
+            out = letras.render_glyph(ch, src, FONT, (7, 14))
+            cols = np.nonzero((out[..., 3] > 16).any(0))[0]
+            assert cols.min() >= box[0] * 4 and cols.max() < (box[2] + 1) * 4, (box, ch, cols.min(), cols.max())
+            body = np.nonzero((out[..., 3] > 200).any(0))[0]                       # o corpo com o contorno fica na caixa
+            assert body.max() < box[2] * 4 + 2, (box, ch, body.max())

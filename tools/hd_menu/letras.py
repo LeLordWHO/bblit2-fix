@@ -92,7 +92,7 @@ def solid_stem(m, body_h):
     return out
 
 
-def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, metrics=None):
+def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, metrics=None, fit=True):
     """desenho em 4x: miolo com degradê (top -> bottom), contorno e sombra; a letra fica na linha de base e na altura
     das maiúsculas do conjunto (metrics = (altura, base) em texels; sem ele, a caixa da própria letra), centrada na
     caixa da original e estreitada se passar da largura dela. Tudo num canvas em unidades da tela (16 px por unidade)
@@ -117,10 +117,14 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     if not bb:
         return None
     m = m.crop(bb)
-    inkw = (x1 - x0 - 2 * inset) * S
-    gw = min(m.width * WIDEN_X, inkw * 1.05)               # mais larga, como a original; a larga (M, W) estreita
+    if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
+        fw = (x1 - x0 - 2 * outline) * S                   # corpo: a caixa da original menos o contorno dos dois lados
+        gw = min(m.width * WIDEN_X, fw)
+    else:                                                  # número do HUD: o quad mostra a textura inteira
+        fw = (x1 - x0 - 2 * inset) * S
+        gw = min(m.width * WIDEN_X, fw * 1.05)
     if ch.isalnum():
-        gw = max(gw, inkw * 0.7)                           # a fina (I) não deixa buraco no espaçamento do jogo
+        gw = max(gw, fw * 0.7)                             # a fina (I) não deixa buraco no espaçamento do jogo
     if abs(gw - m.width) >= 1:
         m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
     if ch in 'IÍÌÎ':
@@ -163,7 +167,7 @@ def render_glyph(ch, src, font, metrics=None, aspect=GLYPH_ASPECT):
     if box is None:
         return None
     h, w = src.shape[:2]
-    return _render(ch, box, w, h, aspect, font, (255, 255, 255), (206, 206, 214), 0.75, 0.55, 0.3, metrics)
+    return _render(ch, box, w, h, aspect, font, (255, 255, 255), (206, 206, 214), 0.6, 0.5, 0.3, metrics)
 
 
 def digit_texture(ch, src, font):
@@ -172,7 +176,7 @@ def digit_texture(ch, src, font):
     if box is None:
         return None
     h, w = src.shape[:2]
-    return _render(ch, box, w, h, DIGIT_ASPECT, font, (255, 240, 122), (255, 168, 28), 1.6, 1.0, 0.8)
+    return _render(ch, box, w, h, DIGIT_ASPECT, font, (255, 240, 122), (255, 168, 28), 1.6, 1.0, 0.8, fit=False)
 
 
 def build_letras_pack(bin_dir, font, log=print):

@@ -74,4 +74,7 @@ int menu_font_width(int orig_cx, int new_cx, int new_ave);
 // larga, ficava cortado do lado direito. Cada grupo de k vértices (x, s = coordenada de textura sem o q) passa a ir de
 // s = 0 a 1, com o x no mesmo passo por s; grupo sem largura em s fica como está.
 void glyph_full_cell(float *x, float *s, int n, int k);
+// letra do desenho atual (cur, n) que é a primeira da linha guardada r no quadro anterior: da classe cls e com o meio
+// (em y) dentro da linha. 1 = achou; dx = quanto a linha andou na horizontal (x da letra - x0 da linha)
+int menu_anchor(const MN_BOX *cur, int n, const MN_RECT *r, int cls, float *dx);
 #endif

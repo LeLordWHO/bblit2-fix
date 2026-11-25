@@ -209,9 +209,17 @@ static float mn_overlap(const MN_LINE *a, const MN_LINE *b) {
     float l = a->x0 > b->x0 ? a->x0 : b->x0, r = a->x1 < b->x1 ? a->x1 : b->x1;
     return r - l;
 }
-void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor) {
+static int mn_cmp_x(const void *a, const void *b) {
+    float d = ((const MN_BOX *)a)->x0 - ((const MN_BOX *)b)->x0;
+    return d < 0 ? -1 : d > 0;
+}
+void menu_find(const MN_BOX *g0, int n, int up, MN_RECT *title, MN_RECT *cursor) {
     MN_LINE L[48]; int nl = 0;
     memset(title, 0, sizeof *title); memset(cursor, 0, sizeof *cursor);
+    static MN_BOX g[256];                              // o jogo desenha agrupado por textura: em ordem de x, cada linha
+    if (n > 256) n = 256;                              // cresce da esquerda para a direita e não se parte em pedaços
+    memcpy(g, g0, sizeof *g * (size_t)(n > 0 ? n : 0));
+    qsort(g, (size_t)(n > 0 ? n : 0), sizeof *g, mn_cmp_x);
     for (int i = 0; i < n; i++) {
         if (g[i].cls == MN_OTHER) continue;
         float h = g[i].y1 - g[i].y0, cy = (g[i].y0 + g[i].y1) / 2;
@@ -318,4 +326,12 @@ void glyph_full_cell(float *x, float *s, int n, int k) {
             else if (fabsf(s[i] - s1) < 1e-4f) { s[i] = 1; x[i] = xa + ax; }
         }
     }
+}
+int menu_anchor(const MN_BOX *cur, int n, const MN_RECT *r, int cls, float *dx) {
+    if (!r->ok) return 0;
+    for (int i = 0; i < n; i++) {
+        float cy = (cur[i].y0 + cur[i].y1) / 2;
+        if (cur[i].cls == cls && cy >= r->y0 && cy <= r->y1) { *dx = cur[i].x0 - r->x0; return 1; }
+    }
+    return 0;
 }
