@@ -104,7 +104,8 @@ O que o próprio mod desenha por cima precisa vir depois da composição, ou esc
 | `outline_strength` | 85 | 0 a 100, opacidade do traço |
 | `volume` | 60 | 0 a 100, força do sombreado |
 | `rim` | 30 | 0 a 100, força do brilho na borda |
-| `contact_shadows` | 40 | 0 a 100, força das sombras de contato |
+| `contact_shadows` | 60 | 0 a 100, força das sombras de contato |
+| `contact_radius` | 120 | 10 a 400, tamanho das sombras de contato em unidades do jogo (chave criada na A5) |
 
 Os padrões são proposta do Claude e serão ajustados pelo Night na A6.
 
