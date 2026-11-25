@@ -1,6 +1,9 @@
 // Contorno de desenho animado: separação dos triângulos e regra da borda (ver toon.h)
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 #include "toon.h"
+#include "interp.h"
 
 int toon_is_object(int cls) { return cls >= TOON_CLS_MESH2 && cls <= TOON_CLS_MESH4; }
 
@@ -80,4 +83,205 @@ int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, in
             if (d > dc + jump) return 1;
         }
     return 0;
+}
+
+// ---------------------------------------------------------------- volume (etapa A4)
+void toon_view(float X, float Y, float z, float K, float out[3]) {
+    double D = ip_div(z);
+    out[0] = (float)(X * D / K); out[1] = (float)(Y * D / K); out[2] = z;
+}
+
+static int pow2_at_least(int v) { int p = 1; while (p < v && p < (1 << 26)) p <<= 1; return p; }
+
+void toon_nwork_free(TOON_NWORK *w) {
+    free(w->pkey); free(w->pgen); free(w->pacc); free(w->ekey); free(w->egen); free(w->eref);
+    free(w->tpt); free(w->tcmd); free(w->tadj); free(w->tn); free(w->tc); free(w->tcomp); free(w->queue);
+    free(w->tflip); free(w->cst); free(w->ccnt);
+    memset(w, 0, sizeof *w);
+}
+
+int toon_nwork_init(TOON_NWORK *w, int points, int tris) {
+    memset(w, 0, sizeof *w);
+    w->pcap = pow2_at_least(points < 1 ? 1 : points);
+    w->tcap = tris < 1 ? 1 : tris;
+    w->ecap = pow2_at_least(w->tcap * 6);
+    size_t P = (size_t)w->pcap, E = (size_t)w->ecap, T = (size_t)w->tcap;
+    w->pkey = calloc(P * 3, sizeof *w->pkey); w->pgen = calloc(P, sizeof *w->pgen); w->pacc = calloc(P * 4, sizeof *w->pacc);
+    w->ekey = calloc(E * 2, sizeof *w->ekey); w->egen = calloc(E, sizeof *w->egen); w->eref = calloc(E * 2, sizeof *w->eref);
+    w->tpt = calloc(T * 3, sizeof *w->tpt); w->tcmd = calloc(T * 3, sizeof *w->tcmd); w->tadj = calloc(T * 3, sizeof *w->tadj);
+    w->tn = calloc(T * 3, sizeof *w->tn); w->tc = calloc(T * 3, sizeof *w->tc);
+    w->tcomp = calloc(T, sizeof *w->tcomp); w->queue = calloc(T, sizeof *w->queue); w->tflip = calloc(T, sizeof *w->tflip);
+    w->cst = calloc(T * 8, sizeof *w->cst); w->ccnt = calloc(T * 2, sizeof *w->ccnt);
+    if (!w->pkey || !w->pgen || !w->pacc || !w->ekey || !w->egen || !w->eref || !w->tpt || !w->tcmd || !w->tadj || !w->tn ||
+        !w->tc || !w->tcomp || !w->queue || !w->tflip || !w->cst || !w->ccnt) { toon_nwork_free(w); return 0; }
+    return 1;
+}
+
+static unsigned mix3(unsigned a, unsigned b, unsigned c) {
+    unsigned h = a * 0x9E3779B1u ^ b * 0x85EBCA77u ^ c * 0xC2B2AE3Du;
+    return h ^ h >> 15;
+}
+// ponto do pool (u[0..2]) no mapa: índice, ou -1 se lotou
+static int point_slot(TOON_NWORK *w, const unsigned u[3]) {
+    unsigned m = (unsigned)w->pcap - 1, s = mix3(u[0], u[1], u[2]) & m;
+    for (int k = 0; k < w->pcap; k++, s = (s + 1) & m) {
+        unsigned *key = &w->pkey[s * 3];
+        if (w->pgen[s] != w->gen) {
+            w->pgen[s] = w->gen; key[0] = u[0]; key[1] = u[1]; key[2] = u[2];
+            w->pacc[s * 4] = w->pacc[s * 4 + 1] = w->pacc[s * 4 + 2] = w->pacc[s * 4 + 3] = 0;
+            return (int)s;
+        }
+        if (key[0] == u[0] && key[1] == u[1] && key[2] == u[2]) return (int)s;
+    }
+    return -1;
+}
+// aresta (lo, hi) no mapa: índice, *fresh = 1 se acabou de entrar; -1 se lotou
+static int edge_slot(TOON_NWORK *w, unsigned lo, unsigned hi, int *fresh) {
+    unsigned m = (unsigned)w->ecap - 1, s = mix3(lo, hi, 0x51ED) & m;
+    for (int k = 0; k < w->ecap; k++, s = (s + 1) & m) {
+        if (w->egen[s] != w->gen) { w->egen[s] = w->gen; w->ekey[s * 2] = lo; w->ekey[s * 2 + 1] = hi; *fresh = 1; return (int)s; }
+        if (w->ekey[s * 2] == lo && w->ekey[s * 2 + 1] == hi) { *fresh = 0; return (int)s; }
+    }
+    return -1;
+}
+
+static float dot3(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (*nrm)[3], TOON_NWORK *w) {
+    for (int i = 0; i < n; i++) nrm[i][0] = nrm[i][1] = nrm[i][2] = 0;
+    if (!w || !w->tpt || !(K > 0)) return 0;
+    if (++w->gen == 0) {   // a geração deu a volta: limpa as marcas
+        memset(w->pgen, 0, sizeof *w->pgen * (size_t)w->pcap); memset(w->egen, 0, sizeof *w->egen * (size_t)w->ecap); w->gen = 1;
+    }
+    // 1. triângulos de objeto, no espaço de vista
+    int nt = 0, blend = 0, mode = 0, nv = 0, ok = 1, low = 0, ci[3] = { 0, 0, 0 };
+    unsigned bdst = 0; float alpha = 1, v[3][3];
+    for (int i = 0; i < n && nt < w->tcap; i++) {
+        const GR_CMD *c = &cmd[i];
+        unsigned op = c->op & ~(unsigned)GR_RAW;
+        if (op == GR_ENABLE || op == GR_DISABLE) { if (c->u[0] == 0x0BE2) blend = op == GR_ENABLE; }
+        else if (op == GR_BLENDFUNC) bdst = c->u[1];
+        else if (op == GR_CLEAR) { if (c->u[0] == 0x0100) break; }   // glClear só da profundidade: depois vem o HUD
+        else if (op == GR_COLOR) alpha = (float)c->d[3];
+        else if (op == GR_BEGIN) { mode = (int)c->u[0]; nv = 0; ok = 1; low = 0; }
+        else if (op == GR_END) mode = 0;
+        else if (op == GR_VERTEX && mode == 4) {
+            float p[3] = { (float)c->d[0], (float)c->d[1], (float)c->d[2] };
+            if (!toon_is_object((int)c->d[4]) || c->d[2] == 0) ok = 0;
+            if (alpha < TOON_SOLID_ALPHA) low = 1;
+            if (src && src->pos) src->pos(src->u, i, p);
+            if (p[2] > -2) ok = 0;                        // atrás da câmera ou colado nela
+            ci[nv] = i; toon_view(p[0], p[1], p[2], K, v[nv]);
+            if (++nv < 3) continue;
+            nv = 0;
+            if (ok && !(blend && (low || bdst == 1 /* GL_ONE: aditivo */))) {
+                int pt[3];
+                for (int k = 0; k < 3; k++) pt[k] = point_slot(w, cmd[ci[k]].u);
+                if (pt[0] >= 0 && pt[1] >= 0 && pt[2] >= 0) {
+                    float a[3] = { v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2] };
+                    float b[3] = { v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2] };
+                    float *N = &w->tn[nt * 3], *C = &w->tc[nt * 3];
+                    N[0] = a[1] * b[2] - a[2] * b[1]; N[1] = a[2] * b[0] - a[0] * b[2]; N[2] = a[0] * b[1] - a[1] * b[0];
+                    for (int k = 0; k < 3; k++) {
+                        C[k] = (v[0][k] + v[1][k] + v[2][k]) / 3;
+                        w->tpt[nt * 3 + k] = pt[k]; w->tcmd[nt * 3 + k] = ci[k];
+                    }
+                    nt++;
+                }
+            }
+            ok = 1; low = 0;
+        }
+    }
+    // 2. vizinhas pelas arestas comuns (as duas primeiras faces de cada aresta)
+    for (int f = 0; f < nt; f++)
+        for (int e = 0; e < 3; e++) {
+            int a = w->tpt[f * 3 + e], b = w->tpt[f * 3 + (e + 1) % 3], fresh;
+            w->tadj[f * 3 + e] = -1;
+            if (a == b) continue;
+            int dir = a < b, s = edge_slot(w, (unsigned)(a < b ? a : b), (unsigned)(a < b ? b : a), &fresh);
+            if (s < 0) continue;
+            int *r = &w->eref[s * 2];
+            if (fresh) { r[0] = f * 3 + e; r[1] = dir << 8 | 1; continue; }
+            int cnt = r[1] & 0xff;
+            if (cnt == 1 && r[0] / 3 != f) {
+                int rel = (r[1] >> 8) == dir;                 // mesmo sentido: as duas faces discordam
+                w->tadj[r[0]] = f * 2 + rel; w->tadj[f * 3 + e] = r[0] / 3 * 2 + rel;
+            }
+            if (cnt < 255) r[1]++;
+        }
+    // 3. peças: busca em largura pondo as faces no mesmo sentido
+    for (int f = 0; f < nt; f++) w->tcomp[f] = -1;
+    int nc = 0;
+    for (int f0 = 0; f0 < nt; f0++) {
+        if (w->tcomp[f0] >= 0) continue;
+        int head = 0, tail = 0;
+        w->tcomp[f0] = nc; w->tflip[f0] = 0; w->queue[tail++] = f0;
+        while (head < tail) {
+            int x = w->queue[head++];
+            for (int e = 0; e < 3; e++) {
+                int r = w->tadj[x * 3 + e];
+                if (r < 0 || w->tcomp[r >> 1] >= 0) continue;
+                w->tcomp[r >> 1] = nc; w->tflip[r >> 1] = (unsigned char)(w->tflip[x] ^ (r & 1)); w->queue[tail++] = r >> 1;
+            }
+        }
+        nc++;
+    }
+    // 4. por peça: volume (fluxo da posição pelas faces) e quantas arestas sem vizinha
+    memset(w->cst, 0, sizeof *w->cst * 8 * (size_t)nc); memset(w->ccnt, 0, sizeof *w->ccnt * 2 * (size_t)nc);
+    for (int f = 0; f < nt; f++) {
+        double *s = &w->cst[w->tcomp[f] * 8];
+        const float *N = &w->tn[f * 3], *C = &w->tc[f * 3];
+        double sg = w->tflip[f] ? -1 : 1, ar = sqrt((double)dot3(N, N)) / 2;
+        for (int k = 0; k < 3; k++) { s[k] += sg * N[k]; s[4 + k] += ar * C[k]; }
+        s[3] += sg * ((double)N[0] * C[0] + (double)N[1] * C[1] + (double)N[2] * C[2]); s[7] += ar;
+        int *cc = &w->ccnt[w->tcomp[f] * 2];
+        cc[0]++;
+        for (int e = 0; e < 3; e++) cc[1] += w->tadj[f * 3 + e] < 0;
+    }
+    // decisão por peça (na fila, que já foi usada): +1 / -1 = fechada, com o lado de fora; 0 = aberta ou chata
+    for (int c = 0; c < nc; c++) {
+        const double *s = &w->cst[c * 8];
+        int dec = 0;
+        if (s[7] > 0 && w->ccnt[c * 2 + 1] <= 0.1 * 3 * w->ccnt[c * 2]) {
+            double A = s[7], F = s[3] - (s[4] * s[0] + s[5] * s[1] + s[6] * s[2]) / A;   // sum N·(c - centro)
+            double ratio = F / (2 * A * sqrt(A / (4 * 3.14159265358979)));                // esfera: 1
+            if (fabs(ratio) >= 0.05) dec = F > 0 ? 1 : -1;
+        }
+        w->queue[c] = dec;
+    }
+    // 5. soma por ponto, com peso de área
+    for (int f = 0; f < nt; f++) {
+        const float *N = &w->tn[f * 3], *C = &w->tc[f * 3];
+        int dec = w->queue[w->tcomp[f]];
+        float sg = dec ? (float)dec * (w->tflip[f] ? -1.0f : 1.0f) : (-dot3(N, C) < 0 ? -1.0f : 1.0f);
+        float wt = sqrtf(dot3(N, N));
+        for (int k = 0; k < 3; k++) {
+            float *acc = &w->pacc[w->tpt[f * 3 + k] * 4];
+            acc[0] += sg * N[0]; acc[1] += sg * N[1]; acc[2] += sg * N[2]; acc[3] += wt;
+        }
+    }
+    // 6. normal de cada vértice
+    int got = 0;
+    for (int f = 0; f < nt; f++)
+        for (int k = 0; k < 3; k++) {
+            const float *acc = &w->pacc[w->tpt[f * 3 + k] * 4];
+            float l = sqrtf(dot3(acc, acc));
+            if (!(acc[3] > 0) || !(l > 1e-4f * acc[3])) continue;   // média anulada ou sem área: cor original
+            float *o = nrm[w->tcmd[f * 3 + k]];
+            o[0] = acc[0] / l; o[1] = acc[1] / l; o[2] = acc[2] / l;
+            got++;
+        }
+    return got;
+}
+
+void toon_shade(const float c[3], const float n[3], const float v[3], float volume, float rim, float out[3]) {
+    float L[3] = { TOON_LIGHT_X, TOON_LIGHT_Y, TOON_LIGHT_Z }, ll = sqrtf(dot3(L, L));
+    L[0] /= ll; L[1] /= ll; L[2] /= ll;
+    float meio = 0.5f + 0.5f * dot3(n, L), s = 1 - volume * 0.7f * (1 - meio);
+    float nv = dot3(n, v); nv = nv < 0 ? 0 : nv > 1 ? 1 : nv;
+    float b = rim * (1 - nv) * (1 - nv) * (1 - nv);
+    for (int k = 0; k < 3; k++) {
+        float x = c[k] * s, y = x + (1 - x) * b * 0.5f;
+        out[k] = y < 0 ? 0 : y > 1 ? 1 : y;
+    }
 }

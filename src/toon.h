@@ -49,4 +49,45 @@ int toon_radius(int width_px, int S);
 // exclusivo; a viewport do pixel) não conta: sem traço na borda da tela nem na divisa da tela dividida. NULL = grade toda
 int toon_edge_ref(const unsigned char *mask, const float *dist, int w, int h, int x, int y, int r, const int rect[4]);
 
+// ---------------------------------------------------------------- volume (etapa A4)
+// Espaço de vista: x para a direita, y para cima, z para a câmera (câmera na origem olhando para -z).
+// Ponto do pool (X, Y de tela, z) -> vista (X·D/K, Y·D/K, z), com D = ip_div(z) e K = [0x639eb4].
+void toon_view(float X, float Y, float z, float K, float out[3]);
+
+// espaço de trabalho das normais (alocado uma vez): pontos e arestas em mapas de endereçamento aberto, triângulos e
+// peças (grupos de triângulos ligados por arestas comuns)
+typedef struct {
+    int pcap, ecap, tcap;      // pcap e ecap: potências de 2
+    unsigned gen;              // geração atual dos mapas (evita limpar a cada quadro)
+    unsigned *pkey, *pgen;     // pcap·3 (u[0..2] do vértice: ponteiro do pool, nó, chave), pcap
+    float *pacc;               // pcap·4: soma das normais das faces (peso: área) e soma dos pesos
+    unsigned *ekey, *egen;     // ecap·2 (ponto menor, ponto maior), ecap
+    int *eref;                 // ecap·2: primeira face·3 + aresta, e (sentido << 8 | quantas faces)
+    int *tpt, *tcmd, *tadj;    // tcap·3: pontos, comandos e vizinho de cada aresta (face·2 + sentido igual, -1 = nenhum)
+    float *tn, *tc;            // tcap·3: normal da face (produto vetorial, 2·área) e centro
+    int *tcomp, *queue;        // tcap: peça de cada face; fila da busca
+    unsigned char *tflip;      // tcap: face invertida para concordar com as vizinhas
+    double *cst;               // tcap·8: por peça: soma N (3), soma N·c, soma a·c (3), soma a
+    int *ccnt;                 // tcap·2: por peça: faces e arestas sem vizinha
+} TOON_NWORK;
+// 1 = alocado (points e tris arredondados para cima); 0 = sem memória (nada alocado)
+int toon_nwork_init(TOON_NWORK *w, int points, int tris);
+void toon_nwork_free(TOON_NWORK *w);
+
+// normal unitária de cada GR_VERTEX de objeto dentro de um triângulo (mesmas regras de toon_collect: GL_TRIANGLES,
+// para no glClear só da profundidade, fora z == 0, atrás da câmera (z > -2), aditivo ou transparente); o resto fica
+// zerado. As faces de cada peça são postas no mesmo sentido pelas arestas comuns; numa peça fechada, o lado de fora
+// é o do volume positivo; peça aberta ou chata: cada face virada para a câmera. Média com peso de área por ponto
+// (u[0..2]). Ponto cuja média se anula ou que não coube no espaço de trabalho: sem normal. Devolve quantos vértices
+// ganharam normal. src->pos (se houver) dá as posições do quadro.
+int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (*nrm)[3], TOON_NWORK *w);
+
+// luz fixa em relação à câmera (de cima e um pouco da esquerda), antes de normalizar
+#define TOON_LIGHT_X -0.35f
+#define TOON_LIGHT_Y 0.55f
+#define TOON_LIGHT_Z 0.75f
+// cor sombreada: meio = 0.5 + 0.5·dot(n, L); s = 1 - volume·0.7·(1 - meio); borda = rim·(1 - clamp(dot(n, v)))³;
+// cor = c·s + (1 - c·s)·borda·0.5, cortada entre 0 e 1. volume e rim de 0 a 1; v = direção do ponto para a câmera
+void toon_shade(const float c[3], const float n[3], const float v[3], float volume, float rim, float out[3]);
+
 #endif

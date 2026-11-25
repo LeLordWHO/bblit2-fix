@@ -22,7 +22,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_interp tests/test
 build/test_interp
 gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_coloradj tests/test_coloradj.c src/coloradj.c -lm
 build/test_coloradj
-gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_toon tests/test_toon.c src/toon.c -lm
+gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_toon tests/test_toon.c src/toon.c src/interp.c -lm
 build/test_toon
 i686-w64-mingw32-gcc -std=c11 -O2 -msse2 -mfpmath=sse -Wall -Wextra -Wredundant-decls -Wno-unused-parameter -Wno-cast-function-type -Wno-misleading-indentation \
     -shared -static-libgcc -Wl,--enable-stdcall-fixup \

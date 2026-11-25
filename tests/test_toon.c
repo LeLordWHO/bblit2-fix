@@ -1,6 +1,7 @@
 // Testes do contorno (Projeto A, etapa A3), rodam no Linux: bash build.sh
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "../src/glrec.h"
 #include "../src/toon.h"
 #include "../src/glnames.h"
@@ -9,7 +10,7 @@ static int g_fail, g_run;
 #define CHECK(c) do { g_run++; if (!(c)) { g_fail++; printf("FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 // lista de comandos montada à mão, como a gravação do mod
-static GR_CMD L[64]; static int LN;
+static GR_CMD L[256]; static int LN;
 static void put(unsigned op, unsigned u0, unsigned u1, double a, double b, double c, double d, double e) {
     GR_CMD *k = &L[LN++]; memset(k, 0, sizeof *k);
     k->op = op; k->u[0] = u0; k->u[1] = u1;
@@ -126,9 +127,153 @@ static void test_gl_names(void) {   // nomes fixos do mod: faixas sem sobreposi�
     CHECK(!overlap(GLN_FX_BASE, GLN_FX_N, GLN_SHADOW_BASE, GLN_SHADOW_N));
     CHECK(!overlap(GLN_TOON_BASE, GLN_TOON_N, GLN_SHADOW_BASE, GLN_SHADOW_N));
 }
+
+// ---------------------------------------------------------------- volume (etapa A4)
+#define KK 1000.0f
+static float NR[256][3];
+static TOON_NWORK NW;
+static float len3(const float *v) { return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+static int near3(const float *v, float x, float y, float z, float tol) { return fabsf(v[0] - x) < tol && fabsf(v[1] - y) < tol && fabsf(v[2] - z) < tol; }
+static int zero3(const float *v) { return v[0] == 0 && v[1] == 0 && v[2] == 0; }
+// ponto dado no espaço de vista, gravado como o pool do jogo: (X, Y) de tela = vista·K/D, z de vista; u = ponteiro, nó, chave
+static void vp(unsigned ptr, float x, float y, float z, int cls) {
+    double D = z >= 0 ? z + 1 : -z;
+    put(GR_VERTEX, ptr, 0x1000, x * KK / D, y * KK / D, z, 1, cls); L[LN - 1].u[2] = ptr;
+}
+static void begin_tris(void) { put(GR_BEGIN, 4, 0, 0, 0, 0, 0, 0); }
+static void end_tris(void) { put(GR_END, 0, 0, 0, 0, 0, 0, 0); }
+static const float LIT[3] = { -0.35f, 0.55f, 0.75f };   // luz antes de normalizar
+
+static void test_view(void) {
+    float o[3]; toon_view(10, 20, -100, 50, o);
+    CHECK(near3(o, 20, 40, -100, 1e-4f));
+    toon_view(10, 20, 3, 50, o);                         // z ≥ 0: D = z + 1
+    CHECK(near3(o, 0.8f, 1.6f, 3, 1e-4f));
+}
+static void test_shade(void) {
+    float l = len3(LIT), n[3] = { LIT[0] / l, LIT[1] / l, LIT[2] / l }, m[3] = { -n[0], -n[1], -n[2] };
+    const float c[3] = { 0.8f, 0.5f, 0.2f }; float o[3];
+    toon_shade(c, n, n, 0.4f, 0.3f, o);
+    CHECK(near3(o, 0.8f, 0.5f, 0.2f, 1e-4f));            // de frente para a luz e para a câmera: igual
+    toon_shade(c, m, n, 1, 0, o);
+    CHECK(near3(o, 0.24f, 0.15f, 0.06f, 1e-4f));         // de costas para a luz, volume 1: 30% da cor
+    const float side[3] = { 1, 0, 0 }, v[3] = { 0, 0, 1 };
+    toon_shade(c, side, v, 0, 0, o);
+    CHECK(near3(o, 0.8f, 0.5f, 0.2f, 1e-6f));            // tudo em 0: identidade
+    toon_shade(c, side, v, 0, 1, o);
+    CHECK(o[0] > 0.8f && o[1] > 0.5f && o[2] > 0.2f && o[0] <= 1 && o[1] <= 1 && o[2] <= 1);   // de lado: brilho na borda
+    const float w[3] = { 1, 1, 1 };
+    toon_shade(w, side, v, 0, 1, o);
+    CHECK(near3(o, 1, 1, 1, 1e-6f));                     // nunca passa de 1
+}
+static void test_normals_facing(void) {
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 3);
+    CHECK(near3(NR[1], 0, 0, 1, 1e-4f) && near3(NR[2], 0, 0, 1, 1e-4f) && near3(NR[3], 0, 0, 1, 1e-4f));
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 3);  // sentido trocado: peça aberta, orientada para a câmera
+    CHECK(near3(NR[1], 0, 0, 1, 1e-4f) && near3(NR[3], 0, 0, 1, 1e-4f));
+    CHECK(zero3(NR[0]) && zero3(NR[4]));                 // glBegin/glEnd: sem normal
+}
+static void test_normals_shared(void) {   // dois triângulos com a aresta B-C em comum: um de frente, outro inclinado
+    LN = 0; begin_tris();
+    vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2);
+    vp(0x20, 100, 0, -1000, TOON_CLS_MESH3); vp(0x40, 100, 100, -900, TOON_CLS_MESH3); vp(0x30, 0, 100, -1000, TOON_CLS_MESH3);
+    end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 6);
+    // face 2: (D - B) x (C - B) = (0,100,100) x (-100,100,0) = (-10000,-10000,10000), já para a câmera; peso = área
+    float f2[3] = { -10000, -10000, 10000 }, s[3] = { f2[0], f2[1], f2[2] + 10000 }, ls = len3(s), l2 = len3(f2);
+    CHECK(near3(NR[1], 0, 0, 1, 1e-4f));                 // ponto só do primeiro
+    CHECK(near3(NR[2], s[0] / ls, s[1] / ls, s[2] / ls, 1e-3f) && near3(NR[3], s[0] / ls, s[1] / ls, s[2] / ls, 1e-3f));
+    CHECK(near3(NR[6], s[0] / ls, s[1] / ls, s[2] / ls, 1e-3f));
+    CHECK(near3(NR[5], f2[0] / l2, f2[1] / l2, f2[2] / l2, 1e-3f));   // ponto só do segundo
+}
+// octaedro fechado de raio 100 em (0, 0, -1000); rev: máscara de faces com o sentido trocado
+static void octa(unsigned base, unsigned rev) {
+    static const float P[6][3] = { { 100, 0, 0 }, { -100, 0, 0 }, { 0, 100, 0 }, { 0, -100, 0 }, { 0, 0, 100 }, { 0, 0, -100 } };
+    begin_tris();
+    for (int f = 0; f < 8; f++) {
+        int ix[3] = { f & 1 ? 1 : 0, f & 2 ? 3 : 2, f & 4 ? 5 : 4 };
+        const float *a = P[ix[0]], *b = P[ix[1]], *c = P[ix[2]];
+        float u[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, w[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+        float nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0];
+        int out = nx * (a[0] + b[0] + c[0]) + ny * (a[1] + b[1] + c[1]) + nz * (a[2] + b[2] + c[2]) > 0;
+        if (out == !!(rev >> f & 1)) { int t = ix[1]; ix[1] = ix[2]; ix[2] = t; }   // para fora, ou trocado na máscara
+        for (int k = 0; k < 3; k++) vp(base + 16 * (unsigned)ix[k], P[ix[k]][0], P[ix[k]][1], P[ix[k]][2] - 1000, TOON_CLS_MESH2);
+    }
+    end_tris();
+}
+// a normal do ponto (100, 0, -1000) do primeiro octaedro (comando 1 + 3·face + vértice)
+static const float *octa_px(void) { for (int i = 0; i < LN; i++) if (L[i].op == GR_VERTEX && L[i].u[0] == 0x100) return NR[i]; return NULL; }
+static const float *octa_pz(unsigned ptr) { for (int i = 0; i < LN; i++) if (L[i].op == GR_VERTEX && L[i].u[0] == ptr) return NR[i]; return NULL; }
+static void test_normals_closed(void) {
+    // o ponto (100, 0, -1000) fica no contorno (ligeiramente de costas para a câmera): a normal tem que ser (1, 0, 0),
+    // para fora, e não puxada para a câmera pelas faces de trás viradas
+    LN = 0; octa(0x100, 0);
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 24);
+    CHECK(near3(octa_px(), 1, 0, 0, 1e-3f));
+    CHECK(near3(octa_pz(0x100 + 16 * 4), 0, 0, 1, 1e-3f) && near3(octa_pz(0x100 + 16 * 5), 0, 0, -1, 1e-3f));
+    LN = 0; octa(0x100, 0x5A);                           // 4 faces com o sentido trocado (como os ~20% do jogo)
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 24 && near3(octa_px(), 1, 0, 0, 1e-3f));
+    LN = 0; octa(0x100, 0xFF);                           // todas para dentro
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 24 && near3(octa_px(), 1, 0, 0, 1e-3f));
+    LN = 0; octa(0x100, 0); octa(0x800, 0xFF);           // duas peças no mesmo quadro: cada uma decide sozinha
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 48 && near3(octa_px(), 1, 0, 0, 1e-3f) && near3(octa_pz(0x800), 1, 0, 0, 1e-3f));
+}
+static void test_normals_lonely(void) {
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_BLOCK); vp(0x20, 100, 0, -1000, TOON_CLS_BLOCK); vp(0x30, 0, 100, -1000, TOON_CLS_BLOCK); end_tris();
+    vp(0x40, 0, 0, -1000, TOON_CLS_MESH2);              // ponto de objeto fora de triângulo
+    for (int i = 0; i < LN; i++) NR[i][0] = 7;            // lixo de antes: tem que ser zerado
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);
+    int z = 1; for (int i = 0; i < LN; i++) z &= zero3(NR[i]);
+    CHECK(z);
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH1); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);   // sombra redonda no meio: fora
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 200, 0, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);   // triângulo sem área: sem normal (nunca preto)
+}
+static void test_normals_behind(void) {
+    LN = 0; begin_tris(); vp(0x10, 0, 0, 0, TOON_CLS_MESH2); vp(0x20, 100, 0, 0, TOON_CLS_MESH2); vp(0x30, 0, 100, 0, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);
+}
+static void test_normals_hud(void) {
+    LN = 0; put(GR_CLEAR, 0x0100, 0, 0, 0, 0, 0, 0);
+    begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);   // ícones 3D do HUD (cenoura, moeda): sem volume
+}
+static void test_normals_translucent(void) {
+    LN = 0; put(GR_ENABLE, 0x0BE2, 0, 0, 0, 0, 0, 0); put(GR_BLENDFUNC, 0x0302, 1 /* GL_ONE */, 0, 0, 0, 0, 0);
+    begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 0);   // brilho aditivo: fica como o jogo manda
+}
+// posição do quadro intermediário vinda de fora: o triângulo de frente vira um plano de lado (x = -500)
+static void side_pos(void *u, int i, float p[3]) {
+    (void)u; static const float Y[] = { 0, 0, 100 }, Z[] = { -1000, -1100, -1000 };
+    int k = (int)L[i].u[0] / 16 - 1; double D = -Z[k];
+    p[0] = (float)(-500 * KK / D); p[1] = (float)(Y[k] * KK / D); p[2] = Z[k];
+}
+static void test_normals_src(void) {
+    LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_MESH2); vp(0x20, 100, 0, -1000, TOON_CLS_MESH2); vp(0x30, 0, 100, -1000, TOON_CLS_MESH2); end_tris();
+    TOON_SRC s = { side_pos, NULL, NULL };
+    CHECK(toon_normals(L, LN, &s, KK, NR, &NW) == 3);
+    CHECK(near3(NR[1], 1, 0, 0, 1e-3f) && near3(NR[2], 1, 0, 0, 1e-3f));   // para o lado da câmera (x > -500)
+}
+static void test_normals_cap(void) {   // espaço de trabalho pequeno: o que não couber fica sem normal, sem estourar
+    TOON_NWORK w; CHECK(toon_nwork_init(&w, 4, 2));
+    LN = 0; octa(0x100, 0);
+    int got = toon_normals(L, LN, NULL, KK, NR, &w);
+    CHECK(got >= 0 && got <= 6);
+    toon_nwork_free(&w);
+}
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
     test_edge(); test_radius(); test_gl_names();
+    if (!toon_nwork_init(&NW, 1024, 1024)) { printf("FALHOU: sem memoria\n"); return 1; }
+    test_view(); test_shade(); test_normals_facing(); test_normals_shared(); test_normals_closed(); test_normals_lonely();
+    test_normals_behind(); test_normals_hud(); test_normals_translucent(); test_normals_src(); test_normals_cap();
+    toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }
