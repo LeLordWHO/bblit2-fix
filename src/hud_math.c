@@ -185,3 +185,14 @@ void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst) {
 int hud_frame_from_medal(int style, int medal_file_ok, int is_silhouette, int medal_ok) {
     return style == 1 && medal_file_ok && (!is_silhouette || medal_ok);
 }
+
+void menu_color(float c[4]) {
+    if (c[2] > 0.5f && c[0] < 0.35f && c[1] < 0.45f) { c[0] = 0.494f; c[1] = 0.784f; c[2] = 0.949f; }
+    else if (c[0] > 0.8f && c[1] > 0.6f && c[2] < 0.35f) { c[0] = 1.0f; c[1] = 0.77f; c[2] = 0.23f; }
+}
+
+void kbd_merge(unsigned char k[256], int (*down)(int vk)) {
+    static const unsigned char map[][2] = { { 0x01, 0x1B }, { 0x1C, 0x0D }, { 0xC8, 0x26 }, { 0xD0, 0x28 }, { 0xCB, 0x25 }, { 0xCD, 0x27 } };
+    for (size_t i = 0; i < sizeof map / sizeof *map; i++)
+        if (down(map[i][1])) k[map[i][0]] |= 0x80;
+}

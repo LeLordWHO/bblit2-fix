@@ -2,7 +2,7 @@
 #ifndef HUD_MATH_H
 #define HUD_MATH_H
 
-enum { HUD_NONE = 0, HUD_SPRITE = 1, HUD_BAR_FILL = 2, HUD_3D = 3 };
+enum { HUD_NONE = 0, HUD_SPRITE = 1, HUD_BAR_FILL = 2, HUD_3D = 3, HUD_GLYPH = 4 };   // GLYPH: letra do pacote novo
 
 // tipo de uma textura do HUD pelo hash de desenho (tex_lhash)
 int hud_kind(unsigned long long h);
@@ -40,6 +40,10 @@ void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], fl
 // moldura nova (hd\hud\medalhao): usa o arquivo da pasta dos medalhões? Uma silhueta só com o medalhão carregado
 // (a moldura foi desenhada para o quad alargado); sem ele fica a de hd\hud
 int hud_frame_from_medal(int style, int medal_file_ok, int is_silhouette, int medal_ok);
+// menus da Opção 1: cor do vértice de uma letra (azul do menu -> azul-claro, amarelo -> amarelo-alaranjado; alfa igual)
+void menu_color(float c[4]);
+// debug: teclas que o Windows vê (Esc, Enter, setas) entram no estado do teclado do DirectInput (códigos DIK, 0x80)
+void kbd_merge(unsigned char k[256], int (*down)(int vk));
 // metade do tamanho (w/2 x h/2, mínimo 1): média 2x2 com a cor pesada pelo alfa (RGBA, byte 0 = R)
 void rgba_half(const uint32_t *src, int w, int h, uint32_t *dst);
 

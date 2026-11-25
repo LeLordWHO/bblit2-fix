@@ -196,6 +196,28 @@ static void test_frame_from_medal(void) {   // moldura de hd\hud\medalhao só co
     CHECK(hud_frame_from_medal(0, 1, 1, 1) == 0);   // style=0
 }
 
+static void test_menu_color(void) {         // cores das letras do menu (Opção 1)
+    float blue[4] = { 0, 0, 0.8f, 0.9f }, yel[4] = { 1, 0.85f, 0, 1 }, wht[4] = { 1, 1, 1, 0.5f }, red[4] = { 0.9f, 0.1f, 0.1f, 1 };
+    menu_color(blue); menu_color(yel); menu_color(wht); menu_color(red);
+    CHECK(near(blue[0], 0.494f, 1e-3f) && near(blue[1], 0.784f, 1e-3f) && near(blue[2], 0.949f, 1e-3f) && blue[3] == 0.9f);
+    CHECK(near(yel[0], 1.0f, 1e-3f) && near(yel[1], 0.77f, 1e-3f) && near(yel[2], 0.23f, 1e-3f) && yel[3] == 1);
+    CHECK(wht[0] == 1 && wht[1] == 1 && wht[2] == 1 && wht[3] == 0.5f);
+    CHECK(red[0] == 0.9f && red[1] == 0.1f && red[2] == 0.1f);
+}
+static int g_vk[256];
+static int fake_down(int vk) { return vk >= 0 && vk < 256 && g_vk[vk]; }
+static void test_kbd_merge(void) {          // teclas do Windows no teclado do DirectInput (debug=1)
+    unsigned char k[256] = { 0 };
+    memset(g_vk, 0, sizeof g_vk);
+    kbd_merge(k, fake_down);
+    int any = 0; for (int i = 0; i < 256; i++) any |= k[i];
+    CHECK(any == 0);
+    g_vk[0x1B] = 1; g_vk[0x26] = 1;
+    k[0x39] = 0x80;                          // espaço já apertado no teclado de verdade
+    kbd_merge(k, fake_down);
+    CHECK(k[0x01] == 0x80 && k[0xC8] == 0x80 && k[0x39] == 0x80 && k[0x1C] == 0 && k[0xD0] == 0);
+}
+
 int main(void) {
     test_hud_kind();
     test_bmp_roundtrip();
@@ -217,6 +239,8 @@ int main(void) {
     test_medal_quad();
     test_rgba_half();
     test_frame_from_medal();
+    test_menu_color();
+    test_kbd_merge();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail ? 1 : 0;
 }

@@ -455,6 +455,7 @@ static int pr_proj;                                  // diagnóstico do HUD: úl
 static float g_ortho_h = 1440, g_ortho_cx; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
 static void sh_reset(void);
 static void medal_reset(void);
+static void hud_mark_tex(GLuint name, int kind);
 static void pr_tick(void);
 static void sh_tick(void);
 static int g_scissor_on;
@@ -1810,7 +1811,7 @@ static int medal_load(unsigned long long hs, GLuint sil) {
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
 static int g_hud_dir;                           // bin\hd existe (visto ao ligar)
 enum { HP_EXPORTED = 1, HP_LOADED = 2, HP_BADLOG = 4 };
-static struct { unsigned long long h; unsigned char f; } g_hudp[96]; static int g_hudp_n, g_hudp_loaded;
+static struct { unsigned long long h; unsigned char f; } g_hudp[320]; static int g_hudp_n, g_hudp_loaded;
 static unsigned char *hudp_flags(unsigned long long h) {
     static unsigned char spare;
     for (int i = 0; i < g_hudp_n; i++) if (g_hudp[i].h == h) return &g_hudp[i].f;
@@ -1827,12 +1828,13 @@ static unsigned char *file_read(const char *path, size_t *n) {
     if (b) *n = (size_t)sz;
     return b;
 }
-static void hud_export(unsigned long long hs, int w, int h, const DWORD *rgba, unsigned char *fl) {
+// sub: "hud" (texturas do HUD) ou "letras" (letras e símbolos dos menus): a original vai para hd\<sub>\fonte
+static void hud_export(const char *sub, unsigned long long hs, int w, int h, const DWORD *rgba, unsigned char *fl) {
     if (*fl & HP_EXPORTED) return;
     *fl |= HP_EXPORTED;
     char d[MAX_PATH], p[MAX_PATH];
-    snprintf(d, sizeof d, "%s\\hd\\hud", g_dir); CreateDirectoryA(d, NULL);
-    snprintf(d, sizeof d, "%s\\hd\\hud\\fonte", g_dir); CreateDirectoryA(d, NULL);
+    snprintf(d, sizeof d, "%s\\hd\\%s", g_dir, sub); CreateDirectoryA(d, NULL);
+    snprintf(d, sizeof d, "%s\\hd\\%s\\fonte", g_dir, sub); CreateDirectoryA(d, NULL);
     snprintf(p, sizeof p, "%s\\%016llx.txt", d, hs);
     unsigned long long cur = rgba_hash((const uint32_t *)rgba, (size_t)w * h), had = 0;
     FILE *f = fopen(p, "r"); int txt_ok = 0;
@@ -1850,7 +1852,7 @@ static void hud_export(unsigned long long hs, int w, int h, const DWORD *rgba, u
     if ((f = fopen(p, "w"))) { fprintf(f, "%016llx\n", cur); fclose(f); }
     if (act == FONTE_REWRITE)
         logf_("HUD: textura %016llx com outras cores (Brilho mudou): fonte exportada de novo; rode o make_pack.py para o pacote acompanhar", hs);
-    else logf_("HUD: textura %016llx %dx%d exportada para hd\\hud\\fonte", hs, w, h);
+    else { static int nl; if (nl++ < 40) logf_("HUD: textura %016llx %dx%d exportada para hd\\%s\\fonte", hs, w, h, sub); }
 }
 // devolve a versão 4x do pacote (malloc) ou NULL (sem arquivo, inválido ou tamanho errado: fica o xBR)
 static int g_hudp_med;                          // a última textura do pacote veio de hd\hud\medalhao
@@ -1909,7 +1911,7 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
     }
     if (cfg.hud_hd && g_hud_dir && hud_kind(hs) != HUD_NONE) {
         unsigned char *fl = hudp_flags(hs);
-        hud_export(hs, w, h, rgba, fl);
+        hud_export("hud", hs, w, h, rgba, fl);
         DWORD *hd = hud_pack_load(hs, w, h, fl, 1);
         int sil = hud_kind(hs) == HUD_SPRITE && medal_slot(hs) >= 0;
         if (hd && g_hudp_med && sil && !hud_frame_from_medal(cfg.hud_style, 1, 1, medal_load(hs, name))) {
@@ -1925,6 +1927,23 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
         }
     }
     if (!hd_has(hs)) return 0;
+    if (cfg.hud_hd && g_hud_dir && hud_kind(hs) == HUD_NONE) {   // letras e símbolos dos menus (Opção 1)
+        unsigned char *fl = hudp_flags(hs);
+        hud_export("letras", hs, w, h, rgba, fl);
+        if (cfg.hud_style == 1) {
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\%016llx.bmp", g_dir, hs);
+            DWORD *nv = hud_pack_read(p, w, h, fl);
+            if (nv) {
+                tex_dilate(nv, W, H);
+                upload_rgba(t, ifmt, W, H, nv);
+                free(nv);
+                hd_mark(name, 1);
+                hud_mark_tex(name, HUD_GLYPH);    // a cor do vértice passa por menu_color
+                if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; static int nl; if (nl++ < 4) logf_("letras: %016llx do pacote novo", hs); }
+                return 1;
+            }
+        }
+    }
     DWORD *big = malloc((size_t)W * H * 4);
     if (!big) return 0;
     xbr4x(rgba, w, h, big);
@@ -2156,7 +2175,7 @@ typedef struct { float x, y, s, t; } hud_vert;
 typedef struct { float x, y, z, tc[4], c[4], n[3]; } SH_VERT;
 typedef struct { float tc[4], c[4], n[3]; } SH_CUR;
 static SH_VERT sh_v[48]; static int sh_n, sh_cap, sh_do; static GLenum sh_mode;
-enum { SH_DO_SHADOW = 1, SH_DO_FILL = 2, SH_DO_MEDAL = 4 };
+enum { SH_DO_SHADOW = 1, SH_DO_FILL = 2, SH_DO_MEDAL = 4, SH_DO_GLYPH = 8 };
 static GLuint sh_tex;
 static void sh_cur_get(SH_CUR *c) { glGetFloatv(GL_CURRENT_TEXTURE_COORDS, c->tc); glGetFloatv(GL_CURRENT_COLOR, c->c); glGetFloatv(GL_CURRENT_NORMAL, c->n); }
 static void sh_cur_set(const SH_CUR *c) { glTexCoord4fv(c->tc); glColor4fv(c->c); glNormal3fv(c->n); }
@@ -2329,6 +2348,20 @@ static void medal_widen(void) {
     for (int i = 0; i < sh_n; i++) x[i] = sh_v[i].x;
     hud_widen(x, sh_n, sh_mode == GL_QUADS ? 4 : 6, e->m[3]);
     for (int i = 0; i < sh_n; i++) sh_v[i].x = x[i];
+}
+// menus da Opção 1: letras do pacote novo com a cor do vértice trocada (menu_color)
+static int glyph_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_GLYPH && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
+static void glyph_recolor(void) {
+    static float seen[12][4]; static int ns;
+    for (int i = 0; i < sh_n; i++) {
+        float *c = sh_v[i].c;
+        if (cfg.debug && ns < 12) {
+            int k = 0; while (k < ns && (fabsf(seen[k][0] - c[0]) > 0.01f || fabsf(seen[k][1] - c[1]) > 0.01f || fabsf(seen[k][2] - c[2]) > 0.01f)) k++;
+            if (k == ns) { memcpy(seen[ns++], c, sizeof seen[0]); float d[4]; memcpy(d, c, sizeof d); menu_color(d);
+                logf_("letras: cor %.3f %.3f %.3f %.3f -> %.3f %.3f %.3f", c[0], c[1], c[2], c[3], d[0], d[1], d[2]); }
+        }
+        menu_color(c);
+    }
 }
 // medalhão de cada retângulo da silhueta guardada: sombra e imagem, por cima da moldura
 static int medal_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_SPRITE && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES) && medal_find(pr_tex); }
@@ -2510,9 +2543,10 @@ static void APIENTRY h_Begin(GLenum m) {
     rec(GR_BEGIN, m, 0, 0, NULL, 0);
     pr_count(PR_BEGIN); pr_in = 1; pr_mode = (int)m; pr_nv = 0;
     fp_add(FP_BEGIN, (int)m, 0, (DWORD)__builtin_return_address(0), NULL, 0);
-    int sw = sh_wants(m), fw = fill_wants(m), mw = medal_wants(m);
-    if (sw || fw || mw) {                           // guarda em vez de começar: a sombra vai antes, o corte e o medalhão no fim
-        sh_cap = 1; sh_mode = m; sh_n = 0; sh_tex = pr_tex; sh_do = (sw ? SH_DO_SHADOW : 0) | (fw ? SH_DO_FILL : 0) | (mw ? SH_DO_MEDAL : 0);
+    int sw = sh_wants(m), fw = fill_wants(m), mw = medal_wants(m), gw = glyph_wants(m);
+    if (sw || fw || mw || gw) {                     // guarda em vez de começar: a sombra vai antes, o corte e o medalhão no fim
+        sh_cap = 1; sh_mode = m; sh_n = 0; sh_tex = pr_tex;
+        sh_do = (sw ? SH_DO_SHADOW : 0) | (fw ? SH_DO_FILL : 0) | (mw ? SH_DO_MEDAL : 0) | (gw ? SH_DO_GLYPH : 0);
         return;
     }
     r_Begin(m);
@@ -2543,6 +2577,7 @@ static void APIENTRY h_End(void) {
         if (sh_do & SH_DO_MEDAL) medal_widen();
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
+        if (sh_do & SH_DO_GLYPH) glyph_recolor();
         sh_replay(&cur); glEnd();
         if (sh_do & SH_DO_MEDAL) medal_draw();
         pr_in = 0;
@@ -5309,8 +5344,11 @@ static void patch_vtbl(void **vtbl, int idx, void *hook, void **orig) {
     vtbl[idx] = hook;
     VirtualProtect(&vtbl[idx], 4, old, &old);
 }
+static int vk_down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 static HRESULT WINAPI h_DID_GetDeviceState(void *self, DWORD cb, void *data) {
     HRESULT r = r_DID_GetDeviceState(self, cb, data);
+    if (self == g_kbd && cb == 256 && data && cfg.debug && SUCCEEDED(r) && g_hwnd && GetForegroundWindow() == g_hwnd)
+        kbd_merge(data, vk_down);                   // debug: teclas que o Windows vê (Esc, Enter, setas), para testar de longe
     if (self == g_kbd && cb == 256 && data && cfg.xinput) {
         poll_pad();
         BYTE *k = data; int any = 0;
