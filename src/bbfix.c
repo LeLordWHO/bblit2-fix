@@ -2941,13 +2941,16 @@ static TOON_NWORK g_toon_nw;
 static float (*g_toon_nrm)[3];
 static int g_toon_vol_bad;             // sem memória: volume desligado
 static int g_toon_colok_n;             // quantas marcas podem estar ligadas (n de g_show da última preparação)
+static int g_toon_dbg;                 // debug Shift+F2: 0 normal, 1 volume desligado, 2 argila (só o sombreado, no máximo)
 static int toon_vol_on(void) {
-    return (cfg.toon_volume || cfg.toon_rim) && !g_toon_vol_bad && !g_fx_bypass && g_rec_on && !g_ip_tint && !g_cls_tint;
+    return (cfg.toon_volume || cfg.toon_rim || g_toon_dbg == 2) && g_toon_dbg != 1 && !g_toon_vol_bad && !g_fx_bypass && g_rec_on &&
+           !g_ip_tint && !g_cls_tint;
 }
 static int toon_shade_prepare(int interp) {
     static LONGLONG keep_t; static int keep_ok, keep_n;   // última preparação sem interpolação (mesmo tick: mesmas cores)
     g_tv_dirty = 0;
-    if (!interp && keep_ok && keep_t == g_show_t && toon_vol_on() && g_rec_ok) return g_toon_shaded = keep_n;
+    static int keep_dbg;
+    if (!interp && keep_ok && keep_t == g_show_t && keep_dbg == g_toon_dbg && toon_vol_on() && g_rec_ok) return g_toon_shaded = keep_n;
     keep_ok = 0; g_toon_shaded = 0;
     if (g_toon_colok && g_toon_colok_n) memset(g_toon_colok, 0, (size_t)g_toon_colok_n);
     g_toon_colok_n = 0;
@@ -2966,9 +2969,16 @@ static int toon_shade_prepare(int interp) {
     int nv = toon_normals(g_show.cmd, g_show.n, interp ? &src : NULL, K, g_toon_nrm, &g_toon_nw);
     if (nv <= 0) return 0;
     float vol = cfg.toon_volume / 100.f, rim = cfg.toon_rim / 100.f, col[3] = { 1, 1, 1 };
+    int clay = g_toon_dbg == 2;
+    if (clay) { vol = 1; rim = 0.6f; }
+    static double f_sum, f_min = 9; static long f_n;     // debug: quanto o volume muda a cor (luminância depois / antes)
     for (int i = 0; i < g_show.n; i++) {
         const GR_CMD *c = &g_show.cmd[i];
-        if (c->op == GR_COLOR) { col[0] = (float)c->d[0]; col[1] = (float)c->d[1]; col[2] = (float)c->d[2]; continue; }
+        if (c->op == GR_COLOR) {
+            if (clay) col[0] = col[1] = col[2] = 0.8f;
+            else { col[0] = (float)c->d[0]; col[1] = (float)c->d[1]; col[2] = (float)c->d[2]; }
+            continue;
+        }
         if (c->op != GR_VERTEX) continue;
         const float *n = g_toon_nrm[i];
         if (n[0] == 0 && n[1] == 0 && n[2] == 0) continue;
@@ -2980,13 +2990,21 @@ static int toon_shade_prepare(int interp) {
         float v[3] = { -q[0] / l, -q[1] / l, -q[2] / l };
         toon_shade(col, n, v, vol, rim, g_toon_col[i]);
         g_toon_colok[i] = 1; g_toon_shaded++;
+        if (cfg.debug) {
+            float y0 = 0.3f * col[0] + 0.59f * col[1] + 0.11f * col[2], y1 = 0.3f * g_toon_col[i][0] + 0.59f * g_toon_col[i][1] + 0.11f * g_toon_col[i][2];
+            if (y0 > 0.02f) { double f = y1 / y0; f_sum += f; f_n++; if (f < f_min) f_min = f; }
+        }
     }
     g_toon_colok_n = g_show.n;
-    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; }
+    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; keep_dbg = g_toon_dbg; }
     if (cfg.debug) {
         static int nf; static double acc; LARGE_INTEGER t1, f; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f);
         acc += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
-        if (++nf >= 300) { logf_("volume: %.2f ms por quadro (cpu), %d vertices sombreados", acc / nf, g_toon_shaded); nf = 0; acc = 0; }
+        if (++nf >= 300) {
+            logf_("volume: %.2f ms por quadro (cpu), %d vertices sombreados, cor media x%.2f (mais escura x%.2f)%s", acc / nf, g_toon_shaded,
+                  f_n ? f_sum / f_n : 1.0, f_n ? f_min : 1.0, clay ? " [argila]" : "");
+            nf = 0; acc = 0; f_sum = 0; f_n = 0; f_min = 9;
+        }
     }
     return g_toon_shaded;
 }
@@ -5590,7 +5608,10 @@ static void debug_keys(void) {
     prev7 = d7;
     static int prev2;
     int d2 = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
-    if (d2 && !prev2 && g_rec_on) {                 // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
+    if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {   // Shift+F2: diagnóstico do volume
+        g_toon_dbg = (g_toon_dbg + 1) % 3;
+        logf_("Shift+F2: volume %s", g_toon_dbg == 1 ? "DESLIGADO (para comparar)" : g_toon_dbg == 2 ? "em ARGILA (so o sombreado, no maximo)" : "normal");
+    } else if (d2 && !prev2 && g_rec_on) {          // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
         if (!g_ip_tint && !g_cls_tint) { g_ip_tint = 1; logf_("F2: pintura do que nao e interpolado LIGADA"); }
         else if (g_ip_tint) {
             g_ip_tint = 0; g_cls_tint = 1; g_cls_prev_extra = g_extra_off; g_extra_off = 1; cls_reset();
