@@ -4902,7 +4902,7 @@ static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
         HFONT vf = (HFONT)GetCurrentObject(v, OBJ_FONT);
         for (int i = 0; i < g_fcn; i++) if (g_fc[i].dst == vf) {       // Lilita: topo das letras onde o jogo esperava
-            int m = (f & DT_SINGLELINE) ? ((f & DT_BOTTOM) ? MN_DT_BOTTOM : (f & DT_VCENTER) ? MN_DT_VCENTER : MN_DT_TOP) : MN_DT_TOP;
+            int m = (f & DT_SINGLELINE) ? ((f & DT_VCENTER) ? MN_DT_VCENTER : (f & DT_BOTTOM) ? MN_DT_BOTTOM : MN_DT_TOP) : MN_DT_TOP;   // VCENTER vence
             r2.top += g_fc[i].dy[m]; r2.bottom += g_fc[i].dy[m]; break;
         }
         int cl = vclip_begin(d, v);

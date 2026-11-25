@@ -236,33 +236,34 @@ void menu_find(const MN_BOX *g0, int n, int up, MN_RECT *title, MN_RECT *cursor)
         L[k].x0 = fminf(L[k].x0, g[i].x0); L[k].x1 = fmaxf(L[k].x1, g[i].x1);
         L[k].y0 = fminf(L[k].y0, g[i].y0); L[k].y1 = fmaxf(L[k].y1, g[i].y1);
     }
-    float pitch = 0; int stacked = 0;                  // passo da lista: menor distância entre uma azul e outra azul
+    unsigned char row[48] = { 0 };                     // fileira: outra linha na mesma altura, ao lado (SIM NÃO CANCELAR,
+    for (int a = 0; a < nl; a++)                       // as colunas do inventário); não entra na lista de pé
+        for (int b = 0; b < nl && !row[a]; b++)
+            row[a] = b != a && fabsf(L[a].cy - L[b].cy) < 0.3f * L[a].h && mn_overlap(&L[a], &L[b]) <= 0;
+    float pitch = 0;                                   // passo da lista: menor distância entre uma azul e outra azul
     for (int a = 0; a < nl; a++)                       // ou amarela empilhadas (duas amarelas são as dicas de baixo)
         for (int b = a + 1; b < nl; b++) {
             int ok = (L[a].cls == MN_BLUE && (L[b].cls == MN_BLUE || L[b].cls == MN_YELLOW)) || (L[b].cls == MN_BLUE && L[a].cls == MN_YELLOW);
-            if (!ok || mn_overlap(&L[a], &L[b]) <= 0) continue;
+            if (!ok || row[a] || row[b] || mn_overlap(&L[a], &L[b]) <= 0) continue;
             float d = fabsf(L[a].cy - L[b].cy);
-            if (d > 0.3f * L[a].h && d <= 2.5f * L[a].h) {
-                if (pitch == 0 || d < pitch) pitch = d;
-                if (L[a].cls == MN_BLUE && L[b].cls == MN_BLUE) stacked = 1;   // lista de pé: duas azuis uma em cima da outra
-            }
+            if (d > 0.3f * L[a].h && d <= 2.5f * L[a].h && (pitch == 0 || d < pitch)) pitch = d;
         }
-    int cur = -1; float best = 1e30f;                  // item escolhido: amarelo junto de um azul, a até um passo, numa
-    for (int y = 0; y < nl && stacked; y++) {          // lista de pé (uma fileira SIM NÃO CANCELAR não ganha cenoura)
-        if (L[y].cls != MN_YELLOW) continue;
+    int cur = -1; float best = 1e30f;                  // item escolhido: amarelo junto de um azul, a até um passo
+    for (int y = 0; y < nl; y++) {
+        if (L[y].cls != MN_YELLOW || row[y]) continue;
         for (int b = 0; b < nl; b++) {
-            if (L[b].cls != MN_BLUE || mn_overlap(&L[y], &L[b]) <= 0) continue;
+            if (L[b].cls != MN_BLUE || row[b] || mn_overlap(&L[y], &L[b]) <= 0) continue;
             float d = fabsf(L[y].cy - L[b].cy);
             if (d <= 2.5f * L[y].h && (pitch == 0 || d <= 1.25f * pitch) && d < best) { best = d; cur = y; }
         }
     }
-    int list = cur >= 0 || stacked;                    // lista: o item escolhido, ou duas azuis empilhadas
+    int list = cur >= 0 || pitch > 0;                  // lista: o item escolhido, ou azuis empilhadas
     if (cur >= 0) { cursor->ok = 1; cursor->x0 = L[cur].x0; cursor->y0 = L[cur].y0; cursor->x1 = L[cur].x1; cursor->y1 = L[cur].y1; }
     if (!list) return;
     int top = -1;                                      // linha de cima da lista (na tela) e largura dela toda
     MN_LINE span = { 1e30f, 0, -1e30f, 0, 0, 0, 0 };
     for (int b = 0; b < nl; b++) {
-        if (L[b].cls != MN_BLUE && b != cur) continue;
+        if ((L[b].cls != MN_BLUE || row[b]) && b != cur) continue;
         if (top < 0 || (up ? L[b].cy > L[top].cy : L[b].cy < L[top].cy)) top = b;
         span.x0 = fminf(span.x0, L[b].x0); span.x1 = fmaxf(span.x1, L[b].x1);
     }
@@ -326,7 +327,8 @@ int menu_carrot_clear(const MN_BOX *g, int n, const MN_RECT *c, int up) {
     if (!c->ok) return 0;
     float q[4]; menu_carrot_quad(c, up, 0, q);
     float Q = q[1] - q[0], cy = (q[2] + q[3]) / 2;
-    float vx0 = q[0] + 0.04f * Q, vx1 = q[0] + 0.98f * Q, vy0 = cy - 0.2f * Q, vy1 = cy + 0.2f * Q;   // parte visível
+    float vx0 = q[0] + 0.04f * Q - 0.05f * (c->y1 - c->y0);       // parte visível (com o vaivém de 0,05 h para a esquerda)
+    float vx1 = q[0] + 0.98f * Q, vy0 = cy - 0.2f * Q, vy1 = cy + 0.2f * Q;
     for (int i = 0; i < n; i++) {
         float h = g[i].y1 - g[i].y0, gy = (g[i].y0 + g[i].y1) / 2;
         if (gy >= c->y0 && gy <= c->y1 && g[i].x0 >= c->x0 - 0.5f && g[i].x1 <= c->x1 + 0.5f) continue;   // a própria linha

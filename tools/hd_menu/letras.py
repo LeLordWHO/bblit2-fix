@@ -121,7 +121,7 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     left, cx = x0, (x0 + x1) / 2
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
         left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
-        right = x1 + 0.5                                   # o contorno pode usar meia coluna da sombra da original
+        right = min(x1 + 0.5, w - FIT_MARGIN)              # o contorno pode usar meia coluna da sombra da original (se houver)
         if right - left < 5:
             outline = min(outline, 0.35)                   # letra fina (I, !): contorno mais fino, o miolo claro não some
         outline = min(outline, 0.25 * (right - left))

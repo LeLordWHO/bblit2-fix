@@ -363,6 +363,35 @@ static void test_menu_find_dialog(void) {      // pergunta amarela em cima de um
     menu_find(g, n, 1, &t, &c);
     CHECK(!c.ok && !t.ok);
 }
+static void test_menu_find_two_items(void) {   // lista de dois itens: o não escolhido é a única azul (revisão)
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -480, 360, 15, MN_WHITE);
+    mn_line(g, &n, -350, 250, 11, MN_YELLOW);
+    mn_line(g, &n, -320, 160, 10, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(t.ok && c.ok && c.y0 == 200);
+}
+static void test_menu_find_wide_middle(void) {  // três itens bem espaçados (passo 1,4 h), o do meio escolhido
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -320, 400, 10, MN_BLUE);
+    mn_line(g, &n, -350, 260, 11, MN_YELLOW);
+    mn_line(g, &n, -320, 120, 10, MN_BLUE);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(c.ok && c.y0 == 210);
+}
+static void test_menu_find_message_row(void) {  // mensagem azul de duas linhas em cima de SIM NÃO com o NÃO amarelo
+    MN_BOX g[200]; int n = 0; MN_RECT t, c;
+    mn_line(g, &n, -900, 340, 25, MN_BLUE); mn_line(g, &n, -900, 250, 25, MN_BLUE);
+    mn_line(g, &n, -300, 160, 3, MN_BLUE); mn_line(g, &n, 150, 160, 3, MN_YELLOW);
+    menu_find(g, n, 1, &t, &c);
+    CHECK(!c.ok);
+}
+static void test_menu_carrot_clear_bob(void) {  // a cenoura balança 0,05 h para a esquerda: a folga conta com isso
+    MN_RECT c = { 1, -350, 200, 350, 300 }; float q[4]; menu_carrot_quad(&c, 1, 0, q);
+    float Q = q[1] - q[0], vx0 = q[0] + 0.04f * Q, h = 100;
+    MN_BOX g[2] = { { vx0 - 0.03f * h - 60, 210, vx0 - 0.03f * h, 310, MN_BLUE } };   // termina 3% de h antes da cenoura parada
+    CHECK(!menu_carrot_clear(g, 1, &c, 1));
+}
 static void test_menu_carrot_clear(void) {     // a cenoura não pode encostar em letra de outra linha
     MN_BOX g[200]; int n = 0; MN_RECT c = { 1, -350, 200, 350, 300 };
     mn_line(g, &n, -350, 250, 11, MN_YELLOW);         // a própria linha
@@ -435,6 +464,7 @@ int main(void) {
     test_menu_find_texture_order();
     test_menu_find_dialog();
     test_menu_carrot_clear();
+    test_menu_find_two_items(); test_menu_find_wide_middle(); test_menu_find_message_row(); test_menu_carrot_clear_bob();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

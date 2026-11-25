@@ -127,3 +127,11 @@ def test_thin_i_keeps_light_body():                    # I de 3 texels: miolo cl
     core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
     widths = [np.ptp(np.nonzero(r)[0]) + 1 for r in core if r.any()]
     assert np.median(widths) >= 2 * 4, np.median(widths)
+
+
+def test_box_at_right_edge_keeps_outline():            # tinta até a última coluna da textura: não há sombra à direita, o
+    out = letras.render_glyph('M', _src(box=(6, 7, 16, 14)), FONT, (7, 14))   # contorno da direita tem de caber nela (revisão)
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+    dark = (out[..., 3] > 128) & (out[..., :3].max(-1) < 90)
+    assert np.nonzero(dark.any(0))[0].max() > np.nonzero(core.any(0))[0].max()
+    assert np.nonzero((out[..., 3] > 200).any(0))[0].max() < round((16 - letras.FIT_MARGIN) * 4)  # o jogo corta em 0,982
