@@ -330,6 +330,16 @@ static int g_rec_on, g_replaying, g_rec_ok, g_rec_bad, g_rec_draws;   // gravand
 static int g_extra_on;   // quadros extras (fps > 30); sem eles a gravação pode servir só ao contorno
 static int toon_on(void) { return cfg.toon_outline || cfg.toon_volume || cfg.toon_rim || cfg.toon_contact; }   // Projeto A: algum efeito que precisa da gravação
 static int toon_pre_on(void) { return cfg.toon_outline || cfg.toon_contact; }   // contorno ou sombras de contato: pré-passe e FBO
+// distância focal nas unidades da tela: o motor projeta com K = [0x639eb4] (400, em pixels da base 512x240 do
+// PlayStation) e a matriz da câmera já vem na escala da tela, sx = [0x639ef0] (largura 4:3 / 512; a linha de y traz a
+// correção de aspecto). Com K sozinho, o lado sai sx vezes maior que a profundidade e as formas "achatam".
+static float toon_keff(void) {
+    float K = *(volatile float *)0x639eb4, sx = *(volatile float *)0x639ef0;
+    float k = K * (sx > 0.1f && sx < 100 ? sx : 1.0f);
+    static float last;
+    if (k != last && cfg.debug) { last = k; logf_("volume e sombras: K %.0f x escala %.3f = %.0f", K, sx, k); }
+    return k;
+}
 static void rec(unsigned op, unsigned u0, unsigned u1, unsigned u2, const double *d, int nd) {
     if (!g_rec_on || g_replaying) return;
     unsigned u[3] = { u0, u1, u2 };
@@ -2758,17 +2768,18 @@ static const char *toon_fs_edge =                  // mesma regra de toon_edge_r
 // sombras de contato (etapa A5): mesma regra de toon_ao_ref (toon.c), na grade da meia resolução (asz pixels)
 static const char *toon_fs_ao =
     "#version 110\n"
-    "uniform sampler2D dtex; uniform vec2 asz; uniform float K, zfar, R, nvr;\n"
+    "uniform sampler2D dtex; uniform vec2 asz, dsz; uniform float K, zfar, R, nvr;\n"
     "uniform vec4 vr[4]; uniform vec4 vo[4];\n"          // viewport (uv) e glOrtho (esquerda, direita, baixo, cima) de cada uma
     "varying vec2 uv;\n"
     "vec4 box, orr;\n"
+    "vec2 uvd(vec2 q) { return (floor(q / asz * dsz) + 0.5) / dsz; }\n"   // centro do texel da profundidade que cobre q
     "vec3 viewp(vec2 q, float d) {\n"
-    "  vec2 u = q / asz; float D = d * zfar;\n"
+    "  vec2 u = uvd(q); float D = d * zfar;\n"
     "  float sx = orr.x + (u.x - box.x) / (box.z - box.x) * (orr.y - orr.x), sy = orr.z + (u.y - box.y) / (box.w - box.y) * (orr.w - orr.z);\n"
     "  return vec3(sx * D / K, sy * D / K, -D);\n"
     "}\n"
     "bool inside(vec2 q) { vec2 u = q / asz; return q.x >= 0.0 && q.y >= 0.0 && q.x < asz.x && q.y < asz.y && u.x >= box.x && u.y >= box.y && u.x < box.z && u.y < box.w; }\n"
-    "float dep(vec2 q) { return texture2D(dtex, q / asz).r; }\n"
+    "float dep(vec2 q) { return texture2D(dtex, uvd(q)).r; }\n"
     "bool tang(vec2 p, vec2 dir, float dc, vec3 P, out vec3 t) {\n"   // vizinho mais parecido no eixo, sempre no sentido +eixo
     "  bool got = false; float best = 2.0; t = vec3(0.0);\n"
     "  for (int s = 0; s < 2; s++) {\n"
@@ -2812,16 +2823,16 @@ static const char *toon_fs_ao =
     "}\n";
 static const char *toon_fs_blur =                  // desfoque que respeita a profundidade: 9 amostras na direção dir
     "#version 110\n"
-    "uniform sampler2D atex; uniform sampler2D dtex; uniform vec2 apx, dir; uniform float zfar;\n"
+    "uniform sampler2D atex; uniform sampler2D dtex; uniform vec2 apx, dir, dsz; uniform float zfar;\n"
     "varying vec2 uv;\n"
     "void main() {\n"
-    "  float dp = texture2D(dtex, uv).r;\n"
+    "  float dp = texture2D(dtex, (floor(uv * dsz) + 0.5) / dsz).r;\n"
     "  gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
     "  if (dp >= 0.9999) return;\n"
     "  float Dp = dp * zfar, s = 0.0, ws = 0.0;\n"
     "  for (int i = -4; i <= 4; i++) {\n"
     "    vec2 q = uv + dir * apx * float(i);\n"
-    "    float dq = texture2D(dtex, q).r;\n"
+    "    float dq = texture2D(dtex, (floor(q * dsz) + 0.5) / dsz).r;\n"
     "    if (dq >= 0.9999) continue;\n"
     "    float w = exp(-float(i * i) / 12.5) * max(0.0, 1.0 - abs(dq * zfar - Dp) / (0.05 * Dp));\n"
     "    s += w * texture2D(atex, q).r; ws += w;\n"
@@ -2835,7 +2846,7 @@ static const char *toon_fs_aocomp =                // composição: só escurece
     "void main() {\n"
     "  float dz = texture2D(dtex, uv).r, occ = texture2D(atex, uv).r;\n"
     "  if (view > 2.5) { gl_FragColor = vec4(vec3(dz >= 0.9999 ? 1.0 : 1.0 - occ), 1.0); gl_FragDepth = 0.0; return; }\n"
-    "  if (dz >= 0.9999) discard;\n"
+    "  if (dz >= 0.9999 || dz * 65536.0 <= 30.0) discard;\n"   // colado na câmera: a profundidade do HUD (0) não o separaria
     "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"
     "  gl_FragColor = vec4(vec3(1.0 - strength * occ), 1.0);\n"
     "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"
@@ -2930,6 +2941,7 @@ static int toon_setup(HGLRC rc, int w, int h) {
     }
     if (!g_toon_pre) { logf_("contorno e sombras de contato: desligados (shaders recusados)"); cfg.toon_outline = cfg.toon_contact = 0; return 0; }
     if (cfg.toon_outline && !g_toon_edge) { logf_("contorno: desligado (shader recusado)"); cfg.toon_outline = 0; }
+    if (!toon_pre_on()) return 0;
     GLint oldtex = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
     while (glGetError() != GL_NO_ERROR) {}
     glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
@@ -2969,6 +2981,7 @@ static int toon_setup(HGLRC rc, int w, int h) {
     if (!g_toon_scn_ok) logf_("contorno: sem a profundidade da cena (%04x): efeitos na frente nao cobrem o traco", st);
     if (cfg.toon_outline) logf_("contorno: alvo %dx%d, espessura %d px (raio %d), forca %d%%", w, h, cfg.toon_width, toon_radius(cfg.toon_width, g_S), cfg.toon_strength);
     if (cfg.toon_contact) toon_ao_setup(w, h);
+    if (!toon_pre_on()) { toon_free(); return 0; }   // nenhum efeito sobrou: o pré-passe não serve
     return 1;
 }
 static void toon_pos(void *u, int vi, float p[3]) { (void)u; if (g_ip_a[vi] >= 0) ip_point(vi, p); }
@@ -2976,7 +2989,7 @@ static void toon_tc(void *u, int ti, float z, double t[4]) { (void)u; ip_texcoor
 // passes 2 a 5 das sombras de contato: oclusão em meia resolução (AO0), desfoque horizontal (AO1) e vertical (AO0),
 // composição no FBO do jogo multiplicando a cor (só escurece), por baixo do que o jogo desenhou mais perto
 static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, int scene) {
-    float K = *(volatile float *)0x639eb4;
+    float K = toon_keff();
     if (!(K > 0) || !nvr) return;
     glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND);
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_aofb[0]);
@@ -2985,6 +2998,7 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
     y_Uniform1i(y_GetUniformLocation(g_toon_aop, "dtex"), 0);
     y_Uniform2f(y_GetUniformLocation(g_toon_aop, "asz"), (GLfloat)g_toon_aw, (GLfloat)g_toon_ah);
+    y_Uniform2f(y_GetUniformLocation(g_toon_aop, "dsz"), (GLfloat)g_toon_w, (GLfloat)g_toon_h);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "K"), K);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "zfar"), zfar);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "R"), (GLfloat)cfg.toon_contact_r);
@@ -3001,6 +3015,7 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     y_Uniform1i(y_GetUniformLocation(g_toon_blur, "atex"), 0); y_Uniform1i(y_GetUniformLocation(g_toon_blur, "dtex"), 1);
     y_Uniform2f(y_GetUniformLocation(g_toon_blur, "apx"), 1.0f / g_toon_aw, 1.0f / g_toon_ah);
     y_Uniform1f(y_GetUniformLocation(g_toon_blur, "zfar"), zfar);
+    y_Uniform2f(y_GetUniformLocation(g_toon_blur, "dsz"), (GLfloat)g_toon_w, (GLfloat)g_toon_h);
     GLint u_dir = y_GetUniformLocation(g_toon_blur, "dir");
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
     for (int pass = 0; pass < 2; pass++) {           // AO0 -> AO1 (horizontal), AO1 -> AO0 (vertical)
@@ -3142,7 +3157,7 @@ static void toon_frame(int interp) {
             if (do_ao) {
                 double dsum = 0; int dn = 0;             // distância média dos objetos: calibra contact_radius
                 for (int i = 0; i < n; i++) if (g_toon_tri[i].obj) for (int k = 0; k < 3; k++) { dsum += -g_toon_tri[i].p[k][2]; dn++; }
-                float K = *(volatile float *)0x639eb4, D = dn ? (float)(dsum / dn) : 0;
+                float K = toon_keff(), D = dn ? (float)(dsum / dn) : 0;
                 TOON_CAM c = { 0, 0, (float)g_toon_aw, (float)g_toon_ah, vo[0][0], vo[0][1], vo[0][2], vo[0][3], K, zfar };
                 logf_("sombras de contato: %.2f ms por quadro (cpu), raio %d = %.1f px (meia resolucao) a %.0f, a distancia media dos objetos",
                       aacc / nf, cfg.toon_contact_r, nvr && vo[0][1] > vo[0][0] && D > 0 ? toon_ao_radius_px(&c, (float)cfg.toon_contact_r, D) : 0.0f, D);
@@ -3188,7 +3203,7 @@ static int toon_shade_prepare(int interp) {
         logf_("volume: forca %d%%, brilho na borda %d%%", cfg.toon_volume, cfg.toon_rim);
     }
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
-    float K = *(volatile float *)0x639eb4;
+    float K = toon_keff();
     TOON_SRC src = { toon_pos, NULL, NULL };
     int nv = toon_normals(g_show.cmd, g_show.n, interp ? &src : NULL, K, g_toon_nrm, &g_toon_nw);
     if (nv <= 0) return 0;

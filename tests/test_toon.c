@@ -418,6 +418,44 @@ static void test_ao_viewport(void) {
     TOON_CAM left = { 0, 0, 32, AG, -16, 16, -32, 32, 640, 65536 };
     CHECK(ao(30, 32, &left) < 0.02f);                      // tela dividida: a outra viewport não conta
 }
+
+// testes pedidos na revisão: prendem as regras da referência que o shader copia
+static void test_cam_view_y(void) {
+    TOON_CAM c = { 0, 10, 64, 32, -32, 32, -8, 24, 640, 65536 };   // viewport em y = 10, mais baixa que larga, glOrtho assimétrico
+    float o[3]; toon_cam_view(&c, 32, 26, 1000 / 65536.0f, o);
+    CHECK(near3(o, 0, 12.5f, -1000, 1e-2f));               // sy = -8 + (26 - 10)/32·32 = 8 → 8·1000/640
+}
+static void test_ao_radius_scale(void) {
+    TOON_CAM c = { 0, 0, 128, 64, -32, 32, -16, 16, 640, 65536 };   // 2 pixels por unidade do glOrtho
+    CHECK(fabsf(toon_ao_radius_px(&c, 60, 4000) - 19.2f) < 1e-3f);
+}
+static void test_ao_sky_samples(void) {   // amostra no céu não conta, mesmo com o "céu" logo atrás do chão
+    TOON_CAM c = CAMF; c.zfar = 1010;
+    for (int y = 0; y < AG; y++) for (int x = 0; x < AG; x++) AD[y * AG + x] = y >= 32 ? 1.0f : (1000 - 4.0f * (32 - y)) / 1010.0f;
+    CHECK(toon_ao_ref(AD, AG, AG, 32, 30, &c, 60, 0) < 0.02f);
+}
+static void test_ao_rot(void) {   // o ângulo inicial muda as amostras (o shader usa 16 valores)
+    ad_fill(d_concave);
+    float a0 = toon_ao_ref(AD, AG, AG, 32, 26, &CAMF, 60, 0), a5 = toon_ao_ref(AD, AG, AG, 32, 26, &CAMF, 60, 5);
+    CHECK(fabsf(a0 - a5) > 1e-3f && a0 > 0 && a5 > 0);
+}
+static void test_ao_golden(void) {   // valores medidos: prendem a fórmula inteira (espiral, queda até R, intensidade)
+    ad_fill(d_concave);
+    CHECK(fabsf(toon_ao_ref(AD, AG, AG, 32, 30, &CAMF, 60, 0) - 0.2759f) < 0.005f);
+    CHECK(fabsf(toon_ao_ref(AD, AG, AG, 32, 26, &CAMF, 60, 5) - 0.0804f) < 0.005f);
+}
+static float d_noisy(int x, int y) { unsigned h = (unsigned)x * 73856093u ^ (unsigned)y * 19349663u; return 1000 + (((h >> 8) % 1000) / 1000.0f - 0.5f) * 0.06f; }
+static void test_ao_noisy_plane(void) {   // ruído de ±0,03 unidade num chão de frente: a margem de 0,1 segura
+    ad_fill(d_noisy);
+    float mx = 0;
+    for (int y = 16; y < 48; y += 3) for (int x = 16; x < 48; x += 3) { float a = toon_ao_ref(AD, AG, AG, x, y, &CAMF, 60, (x & 3) + 4 * (y & 3)); if (a > mx) mx = a; }
+    CHECK(mx < 0.02f);
+}
+static void test_ao_flipped(void) {   // glOrtho com y invertido: a normal ainda vira para a câmera, e o canto côncavo escurece
+    TOON_CAM c = CAMF; c.b = 32; c.t = -32;
+    ad_fill(d_concave);
+    CHECK(toon_ao_ref(AD, AG, AG, 32, 30, &c, 60, 0) > 0.15f);
+}
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
     test_edge(); test_radius(); test_gl_names();
@@ -426,6 +464,7 @@ int main(void) {
     test_normals_behind(); test_normals_hud(); test_normals_translucent(); test_normals_src(); test_normals_cap();
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
+    test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
