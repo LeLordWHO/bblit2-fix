@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 0.15 (em preparação)
+- **Última versão pensada para rodar em qualquer PC.** Da 0.16 em diante, as novidades podem exigir mais da máquina e recursos modernos da placa de vídeo (referência: RTX 3080). Em PC mais fraco, use a 0.15.
+
 ## 0.14
 - **Movimento suave a 60, 120, 144 fps ou na taxa do monitor** (`[video] fps`, padrão 0 = taxa do monitor, de 60 a 240; 31 a 360 = valor fixo; 30 = original). A lógica do jogo continua a 30 por segundo; o mod grava o desenho de cada tick e mostra quadros intermediários com cenário, câmera, personagens, objetos, sombras e efeitos 2D em posições interpoladas. A imagem fica 1 tick (~33 ms) atrás do jogo, como no [BBLIT Remaster](https://github.com/InLineR495/BBLIT-Remaster), de onde vêm a ideia e a regra de salto (`fps_jump`). Cortes de câmera, teletransportes e a tela dividida não são interpolados.
 - **Correção**: com o "Brilho" do menu Vídeo acima do meio, cores claras das texturas "davam a volta" e viravam manchas escuras; agora ficam no máximo.

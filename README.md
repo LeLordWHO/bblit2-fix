@@ -95,6 +95,8 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 - O CD (ou a ISO montada): o jogo lê as fases e as falas do disco.
 - Placa de vídeo com OpenGL. Antisserrilhado e efeitos pedem OpenGL 3.0 ou superior (qualquer placa ou vídeo integrado dos últimos ~12 anos); sem isso, o mod desliga só esses recursos. Testado: NVIDIA RTX 3080, driver 616.92.
 
+**Até a versão 0.15, o mod foi pensado para rodar em qualquer PC.** A partir da 0.16, as novidades podem exigir mais da máquina e usar recursos modernos da placa de vídeo. A referência passa a ser o PC de testes (RTX 3080). Em PC mais fraco, use a 0.15.
+
 ## Instalação
 
 1. Instale o jogo normalmente (ou copie a pasta instalada para um lugar fora de `Arquivos de Programas`, como `C:\BBLIT2`).
