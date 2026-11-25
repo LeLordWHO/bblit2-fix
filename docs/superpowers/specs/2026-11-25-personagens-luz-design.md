@@ -83,11 +83,10 @@ O que o próprio mod desenha por cima precisa vir depois da composição, ou esc
 
 ### Volume
 
-- **Normais por ponto:** cada ponto de objeto ganha a média das normais dos triângulos que o usam, com cada triângulo orientado para a câmera, calculadas no espaço de vista (X·D, Y·D, z).
+- **Normais por ponto** (revisto na A4): as faces de cada peça são postas no mesmo sentido pelas arestas comuns (corrige os ~20% de arestas com o sentido trocado) e somadas por ponto com peso de área, no espaço de vista (X·D, Y·D, z). Cada canto de triângulo recebe essa média do lado da sua face que a câmera vê. Orientar cada triângulo para a câmera antes da soma, como estava aqui, apagava o brilho justamente no contorno: as faces de trás viradas anulam o lado da normal.
 - **Cor:** antes de ir para o OpenGL, a cor do vértice é multiplicada por um sombreado suave (luz fixa em relação à câmera, de cima e um pouco da esquerda) e ganha um brilho na borda, onde a normal fica de lado para a câmera.
 - **Quadros interpolados:** as normais vêm dos triângulos do instantâneo, ligadas às mesmas chaves da interpolação.
-- **Quadro do próprio jogo:** usa as normais do tick anterior, pelas chaves.
-- **Atraso:** se o atraso de 1 tick aparecer em giros rápidos, o quadro do jogo também passa a ser desenhado pela repetição do instantâneo no fim do quadro. A etapa A4 mede isso antes de decidir.
+- **Quadro do próprio jogo** (decidido na A4): quando é mostrado (fps=30, tela dividida), sai de novo pela repetição do instantâneo no fim do quadro, com as normais do próprio quadro; sem atraso.
 - **Pontos sem normal:** objeto que acabou de aparecer fica com a cor original até ter normal, e nunca fica preto.
 
 ### Sombras de contato

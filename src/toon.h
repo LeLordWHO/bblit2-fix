@@ -59,6 +59,7 @@ void toon_view(float X, float Y, float z, float K, float out[3]);
 typedef struct {
     int pcap, ecap, tcap;      // pcap e ecap: potências de 2
     unsigned gen;              // geração atual dos mapas (evita limpar a cada quadro)
+    int pused;                 // pontos no mapa nesta geração
     unsigned *pkey, *pgen;     // pcap·3 (u[0..2] do vértice: ponteiro do pool, nó, chave), pcap
     float *pacc;               // pcap·4: soma das normais das faces (peso: área) e soma dos pesos
     unsigned *ekey, *egen;     // ecap·2 (ponto menor, ponto maior), ecap
@@ -67,8 +68,6 @@ typedef struct {
     float *tn, *tc;            // tcap·3: normal da face (produto vetorial, 2·área) e centro
     int *tcomp, *queue;        // tcap: peça de cada face; fila da busca
     unsigned char *tflip;      // tcap: face invertida para concordar com as vizinhas
-    double *cst;               // tcap·8: por peça: soma N (3), soma N·c, soma a·c (3), soma a
-    int *ccnt;                 // tcap·2: por peça: faces e arestas sem vizinha
 } TOON_NWORK;
 // 1 = alocado (points e tris arredondados para cima); 0 = sem memória (nada alocado)
 int toon_nwork_init(TOON_NWORK *w, int points, int tris);
@@ -76,9 +75,10 @@ void toon_nwork_free(TOON_NWORK *w);
 
 // normal unitária de cada GR_VERTEX de objeto dentro de um triângulo (mesmas regras de toon_collect: GL_TRIANGLES,
 // para no glClear só da profundidade, fora z == 0, atrás da câmera (z > -2), aditivo ou transparente); o resto fica
-// zerado. As faces de cada peça são postas no mesmo sentido pelas arestas comuns; numa peça fechada, o lado de fora
-// é o do volume positivo; peça aberta ou chata: cada face virada para a câmera. Média com peso de área por ponto
-// (u[0..2]). Ponto cuja média se anula ou que não coube no espaço de trabalho: sem normal. Devolve quantos vértices
+// zerado. As faces de cada peça são postas no mesmo sentido pelas arestas comuns e somadas por ponto (u[0..2]) com
+// peso de área; cada canto recebe essa média do lado da sua face que a câmera vê. Assim o ponto do contorno fica de
+// lado (o brilho na borda aparece) e uma peça aberta vista por dentro é iluminada por dentro. Ponto cuja média se anula
+// ou que não coube no espaço de trabalho (mapa de pontos até 3/4 cheio): sem normal. Devolve quantos vértices
 // ganharam normal. src->pos (se houver) dá as posições do quadro.
 int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (*nrm)[3], TOON_NWORK *w);
 

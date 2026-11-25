@@ -96,7 +96,7 @@ static int pow2_at_least(int v) { int p = 1; while (p < v && p < (1 << 26)) p <<
 void toon_nwork_free(TOON_NWORK *w) {
     free(w->pkey); free(w->pgen); free(w->pacc); free(w->ekey); free(w->egen); free(w->eref);
     free(w->tpt); free(w->tcmd); free(w->tadj); free(w->tn); free(w->tc); free(w->tcomp); free(w->queue);
-    free(w->tflip); free(w->cst); free(w->ccnt);
+    free(w->tflip);
     memset(w, 0, sizeof *w);
 }
 
@@ -111,9 +111,8 @@ int toon_nwork_init(TOON_NWORK *w, int points, int tris) {
     w->tpt = calloc(T * 3, sizeof *w->tpt); w->tcmd = calloc(T * 3, sizeof *w->tcmd); w->tadj = calloc(T * 3, sizeof *w->tadj);
     w->tn = calloc(T * 3, sizeof *w->tn); w->tc = calloc(T * 3, sizeof *w->tc);
     w->tcomp = calloc(T, sizeof *w->tcomp); w->queue = calloc(T, sizeof *w->queue); w->tflip = calloc(T, sizeof *w->tflip);
-    w->cst = calloc(T * 8, sizeof *w->cst); w->ccnt = calloc(T * 2, sizeof *w->ccnt);
     if (!w->pkey || !w->pgen || !w->pacc || !w->ekey || !w->egen || !w->eref || !w->tpt || !w->tcmd || !w->tadj || !w->tn ||
-        !w->tc || !w->tcomp || !w->queue || !w->tflip || !w->cst || !w->ccnt) { toon_nwork_free(w); return 0; }
+        !w->tc || !w->tcomp || !w->queue || !w->tflip) { toon_nwork_free(w); return 0; }
     return 1;
 }
 
@@ -121,13 +120,14 @@ static unsigned mix3(unsigned a, unsigned b, unsigned c) {
     unsigned h = a * 0x9E3779B1u ^ b * 0x85EBCA77u ^ c * 0xC2B2AE3Du;
     return h ^ h >> 15;
 }
-// ponto do pool (u[0..2]) no mapa: índice, ou -1 se lotou
+// ponto do pool (u[0..2]) no mapa: índice, ou -1 se lotou (no máximo 3/4 do mapa, para a busca continuar curta)
 static int point_slot(TOON_NWORK *w, const unsigned u[3]) {
     unsigned m = (unsigned)w->pcap - 1, s = mix3(u[0], u[1], u[2]) & m;
     for (int k = 0; k < w->pcap; k++, s = (s + 1) & m) {
         unsigned *key = &w->pkey[s * 3];
         if (w->pgen[s] != w->gen) {
-            w->pgen[s] = w->gen; key[0] = u[0]; key[1] = u[1]; key[2] = u[2];
+            if (w->pused >= w->pcap / 4 * 3) return -1;
+            w->pused++; w->pgen[s] = w->gen; key[0] = u[0]; key[1] = u[1]; key[2] = u[2];
             w->pacc[s * 4] = w->pacc[s * 4 + 1] = w->pacc[s * 4 + 2] = w->pacc[s * 4 + 3] = 0;
             return (int)s;
         }
@@ -153,6 +153,7 @@ int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (
     if (++w->gen == 0) {   // a geração deu a volta: limpa as marcas
         memset(w->pgen, 0, sizeof *w->pgen * (size_t)w->pcap); memset(w->egen, 0, sizeof *w->egen * (size_t)w->ecap); w->gen = 1;
     }
+    w->pused = 0;
     // 1. triângulos de objeto, no espaço de vista
     int nt = 0, blend = 0, mode = 0, nv = 0, ok = 1, low = 0, ci[3] = { 0, 0, 0 };
     unsigned bdst = 0; float alpha = 1, v[3][3];
@@ -226,51 +227,33 @@ int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (
         }
         nc++;
     }
-    // 4. por peça: volume (fluxo da posição pelas faces) e quantas arestas sem vizinha
-    memset(w->cst, 0, sizeof *w->cst * 8 * (size_t)nc); memset(w->ccnt, 0, sizeof *w->ccnt * 2 * (size_t)nc);
+    // 4. soma por ponto das normais das faces, todas no sentido da peça, com peso de área: a média não depende da
+    // câmera, e o ponto do contorno fica com a normal de lado
     for (int f = 0; f < nt; f++) {
-        double *s = &w->cst[w->tcomp[f] * 8];
-        const float *N = &w->tn[f * 3], *C = &w->tc[f * 3];
-        double sg = w->tflip[f] ? -1 : 1, ar = sqrt((double)dot3(N, N)) / 2;
-        for (int k = 0; k < 3; k++) { s[k] += sg * N[k]; s[4 + k] += ar * C[k]; }
-        s[3] += sg * ((double)N[0] * C[0] + (double)N[1] * C[1] + (double)N[2] * C[2]); s[7] += ar;
-        int *cc = &w->ccnt[w->tcomp[f] * 2];
-        cc[0]++;
-        for (int e = 0; e < 3; e++) cc[1] += w->tadj[f * 3 + e] < 0;
-    }
-    // decisão por peça (na fila, que já foi usada): +1 / -1 = fechada, com o lado de fora; 0 = aberta ou chata
-    for (int c = 0; c < nc; c++) {
-        const double *s = &w->cst[c * 8];
-        int dec = 0;
-        if (s[7] > 0 && w->ccnt[c * 2 + 1] <= 0.1 * 3 * w->ccnt[c * 2]) {
-            double A = s[7], F = s[3] - (s[4] * s[0] + s[5] * s[1] + s[6] * s[2]) / A;   // sum N·(c - centro)
-            double ratio = F / (2 * A * sqrt(A / (4 * 3.14159265358979)));                // esfera: 1
-            if (fabs(ratio) >= 0.05) dec = F > 0 ? 1 : -1;
-        }
-        w->queue[c] = dec;
-    }
-    // 5. soma por ponto, com peso de área
-    for (int f = 0; f < nt; f++) {
-        const float *N = &w->tn[f * 3], *C = &w->tc[f * 3];
-        int dec = w->queue[w->tcomp[f]];
-        float sg = dec ? (float)dec * (w->tflip[f] ? -1.0f : 1.0f) : (-dot3(N, C) < 0 ? -1.0f : 1.0f);
-        float wt = sqrtf(dot3(N, N));
+        const float *N = &w->tn[f * 3];
+        float sg = w->tflip[f] ? -1.0f : 1.0f, wt = sqrtf(dot3(N, N));
         for (int k = 0; k < 3; k++) {
             float *acc = &w->pacc[w->tpt[f * 3 + k] * 4];
             acc[0] += sg * N[0]; acc[1] += sg * N[1]; acc[2] += sg * N[2]; acc[3] += wt;
         }
     }
-    // 6. normal de cada vértice
+    // 5. normal de cada canto: a média do ponto, do lado da face que a câmera vê (peça fechada: o lado de fora nas
+    // faces da frente; peça aberta vista por dentro: o lado de dentro). Não há escolha por peça que possa trocar de
+    // um quadro para o outro.
     int got = 0;
-    for (int f = 0; f < nt; f++)
+    for (int f = 0; f < nt; f++) {
+        const float *N = &w->tn[f * 3], *C = &w->tc[f * 3];
+        float sg = w->tflip[f] ? -1.0f : 1.0f, facing = -sg * dot3(N, C);   // face no sentido da peça · direção da câmera
+        float side = facing < 0 ? -1.0f : 1.0f;
         for (int k = 0; k < 3; k++) {
             const float *acc = &w->pacc[w->tpt[f * 3 + k] * 4];
             float l = sqrtf(dot3(acc, acc));
             if (!(acc[3] > 0) || !(l > 1e-4f * acc[3])) continue;   // média anulada ou sem área: cor original
             float *o = nrm[w->tcmd[f * 3 + k]];
-            o[0] = acc[0] / l; o[1] = acc[1] / l; o[2] = acc[2] / l;
+            o[0] = side * acc[0] / l; o[1] = side * acc[1] / l; o[2] = side * acc[2] / l;
             got++;
         }
+    }
     return got;
 }
 

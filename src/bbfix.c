@@ -2935,7 +2935,7 @@ static void toon_frame(int interp) {
 // não; toon_normals) e cada vértice de objeto ganha a cor do jogo sombreada (luz fixa em relação à câmera) com brilho
 // na borda; a repetição troca a cor só nesses vértices (toon_vertex_color). O quadro do próprio jogo, quando é mostrado
 // (fps=30, tela dividida), também sai pela repetição, no fim do quadro, se houver algum vértice sombreado.
-#define TOON_NW_PTS 16384
+#define TOON_NW_PTS 32768     // mapa de pontos: até 3/4 (24 576 pontos distintos por quadro)
 #define TOON_NW_TRIS 16384
 static TOON_NWORK g_toon_nw;
 static float (*g_toon_nrm)[3];

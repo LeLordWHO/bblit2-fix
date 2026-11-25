@@ -10,7 +10,7 @@ static int g_fail, g_run;
 #define CHECK(c) do { g_run++; if (!(c)) { g_fail++; printf("FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 // lista de comandos montada à mão, como a gravação do mod
-static GR_CMD L[256]; static int LN;
+static GR_CMD L[2048]; static int LN;
 static void put(unsigned op, unsigned u0, unsigned u1, double a, double b, double c, double d, double e) {
     GR_CMD *k = &L[LN++]; memset(k, 0, sizeof *k);
     k->op = op; k->u[0] = u0; k->u[1] = u1;
@@ -130,7 +130,7 @@ static void test_gl_names(void) {   // nomes fixos do mod: faixas sem sobreposi�
 
 // ---------------------------------------------------------------- volume (etapa A4)
 #define KK 1000.0f
-static float NR[256][3];
+static float NR[2048][3];
 static TOON_NWORK NW;
 static float len3(const float *v) { return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 static int near3(const float *v, float x, float y, float z, float tol) { return fabsf(v[0] - x) < tol && fabsf(v[1] - y) < tol && fabsf(v[2] - z) < tol; }
@@ -189,7 +189,9 @@ static void test_normals_shared(void) {   // dois triângulos com a aresta B-C e
     CHECK(near3(NR[5], f2[0] / l2, f2[1] / l2, f2[2] / l2, 1e-3f));   // ponto só do segundo
 }
 // octaedro fechado de raio 100 em (0, 0, -1000); rev: máscara de faces com o sentido trocado
-static void octa(unsigned base, unsigned rev) {
+static void octa_skip(unsigned base, unsigned rev, unsigned skip);
+static void octa(unsigned base, unsigned rev) { octa_skip(base, rev, 0); }
+static void octa_skip(unsigned base, unsigned rev, unsigned skip) {
     static const float P[6][3] = { { 100, 0, 0 }, { -100, 0, 0 }, { 0, 100, 0 }, { 0, -100, 0 }, { 0, 0, 100 }, { 0, 0, -100 } };
     begin_tris();
     for (int f = 0; f < 8; f++) {
@@ -199,6 +201,7 @@ static void octa(unsigned base, unsigned rev) {
         float nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0];
         int out = nx * (a[0] + b[0] + c[0]) + ny * (a[1] + b[1] + c[1]) + nz * (a[2] + b[2] + c[2]) > 0;
         if (out == !!(rev >> f & 1)) { int t = ix[1]; ix[1] = ix[2]; ix[2] = t; }   // para fora, ou trocado na máscara
+        if (skip >> f & 1) continue;                                                 // face que o jogo não mandou
         for (int k = 0; k < 3; k++) vp(base + 16 * (unsigned)ix[k], P[ix[k]][0], P[ix[k]][1], P[ix[k]][2] - 1000, TOON_CLS_MESH2);
     }
     end_tris();
@@ -212,13 +215,105 @@ static void test_normals_closed(void) {
     LN = 0; octa(0x100, 0);
     CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 24);
     CHECK(near3(octa_px(), 1, 0, 0, 1e-3f));
-    CHECK(near3(octa_pz(0x100 + 16 * 4), 0, 0, 1, 1e-3f) && near3(octa_pz(0x100 + 16 * 5), 0, 0, -1, 1e-3f));
+    CHECK(near3(octa_pz(0x100 + 16 * 4), 0, 0, 1, 1e-3f));
+    // o ponto de trás (0, 0, -1100) só aparece em faces de costas: cada canto recebe a normal do lado que a câmera
+    // veria (dentro da peça), não a de fora
+    CHECK(near3(octa_pz(0x100 + 16 * 5), 0, 0, 1, 1e-3f));
     LN = 0; octa(0x100, 0x5A);                           // 4 faces com o sentido trocado (como os ~20% do jogo)
     CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 24 && near3(octa_px(), 1, 0, 0, 1e-3f));
     LN = 0; octa(0x100, 0xFF);                           // todas para dentro
     CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 24 && near3(octa_px(), 1, 0, 0, 1e-3f));
     LN = 0; octa(0x100, 0); octa(0x800, 0xFF);           // duas peças no mesmo quadro: cada uma decide sozinha
     CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 48 && near3(octa_px(), 1, 0, 0, 1e-3f) && near3(octa_pz(0x800), 1, 0, 0, 1e-3f));
+}
+
+// todo canto com normal fica do lado da face que a câmera vê (a face, virada para a câmera, e a normal concordam)
+static int corners_face_camera(void) {
+    int bad = 0, tri = 0, c[3];
+    for (int i = 0; i < LN; i++) {
+        if (L[i].op != GR_VERTEX) continue;
+        c[tri++] = i;
+        if (tri < 3) continue;
+        tri = 0;
+        float p[3][3];
+        for (int k = 0; k < 3; k++) toon_view((float)L[c[k]].d[0], (float)L[c[k]].d[1], (float)L[c[k]].d[2], KK, p[k]);
+        float a[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] }, b[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
+        float N[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+        float cc[3] = { (p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3, (p[0][2] + p[1][2] + p[2][2]) / 3 };
+        if (-(N[0] * cc[0] + N[1] * cc[1] + N[2] * cc[2]) < 0) { N[0] = -N[0]; N[1] = -N[1]; N[2] = -N[2]; }
+        for (int k = 0; k < 3; k++) if (!zero3(NR[c[k]]) && N[0] * NR[c[k]][0] + N[1] * NR[c[k]][1] + N[2] * NR[c[k]][2] <= 0) bad++;
+    }
+    return bad;
+}
+// tigela de raio 100 em (0, 0, -1000), aberta para a câmera: rings anéis de 12 pontos, fundo em (0, 0, -1100);
+// flip: máscara (por número da face, módulo 32) de faces com o sentido trocado
+static int bowl(int rings, unsigned flip) {
+    LN = 0; begin_tris();
+    int nf = 0;
+    for (int r = 0; r < rings; r++)
+        for (int k = 0; k < 12; k++) {
+            float t0 = 1.5707963f * r / rings, t1 = 1.5707963f * (r + 1) / rings, f0 = 0.5235988f * k, f1 = 0.5235988f * (k + 1);
+            float P[4][3] = { { 100 * sinf(t0) * cosf(f0), 100 * sinf(t0) * sinf(f0), -1000 - 100 * cosf(t0) },
+                              { 100 * sinf(t1) * cosf(f0), 100 * sinf(t1) * sinf(f0), -1000 - 100 * cosf(t1) },
+                              { 100 * sinf(t1) * cosf(f1), 100 * sinf(t1) * sinf(f1), -1000 - 100 * cosf(t1) },
+                              { 100 * sinf(t0) * cosf(f1), 100 * sinf(t0) * sinf(f1), -1000 - 100 * cosf(t0) } };
+            unsigned id[4] = { r ? (unsigned)(r * 12 + k) : 999u, (unsigned)((r + 1) * 12 + k), (unsigned)((r + 1) * 12 + (k + 1) % 12), r ? (unsigned)(r * 12 + (k + 1) % 12) : 999u };
+            static const int Q[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
+            for (int q = r ? 0 : 0; q < (r ? 2 : 1); q++, nf++) {
+                int o[3] = { Q[q][0], Q[q][1], Q[q][2] };
+                if (flip >> (nf & 31) & 1) { int t = o[1]; o[1] = o[2]; o[2] = t; }
+                for (int j = 0; j < 3; j++) vp(0x10000 + 16 * id[o[j]], P[o[j]][0], P[o[j]][1], P[o[j]][2], TOON_CLS_MESH2);
+            }
+        }
+    end_tris();
+    return nf;
+}
+static void test_normals_bowl(void) {   // peça aberta vista por dentro (balde, barril, cano): luz do lado de dentro
+    int nf = bowl(4, 0);
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == nf * 3);
+    CHECK(corners_face_camera() == 0);
+    CHECK(near3(octa_pz(0x10000 + 16 * 999), 0, 0, 1, 1e-2f));      // fundo: para a câmera
+    nf = bowl(4, 0x00A5C3u);                                          // com faces trocadas: igual
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == nf * 3 && corners_face_camera() == 0);
+    CHECK(near3(octa_pz(0x10000 + 16 * 999), 0, 0, 1, 1e-2f));
+}
+// cano de 8 lados ao longo de x, raio 50, centro (0, 0, -1000), segs segmentos de 20; o teste olha o ponto do
+// primeiro anel em 45° (de frente para a câmera)
+static void tube(int segs) {
+    LN = 0; begin_tris();
+    for (int sgi = 0; sgi < segs; sgi++)
+        for (int k = 0; k < 8; k++) {
+            float x0 = -60 + 20.0f * sgi, x1 = x0 + 20, f0 = 0.7853982f * k, f1 = 0.7853982f * (k + 1);
+            float P[4][3] = { { x0, 50 * sinf(f0), -1000 + 50 * cosf(f0) }, { x1, 50 * sinf(f0), -1000 + 50 * cosf(f0) },
+                              { x1, 50 * sinf(f1), -1000 + 50 * cosf(f1) }, { x0, 50 * sinf(f1), -1000 + 50 * cosf(f1) } };
+            unsigned id[4] = { (unsigned)(sgi * 8 + k), (unsigned)((sgi + 1) * 8 + k), (unsigned)((sgi + 1) * 8 + (k + 1) % 8), (unsigned)(sgi * 8 + (k + 1) % 8) };
+            static const int Q[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
+            for (int q = 0; q < 2; q++) for (int j = 0; j < 3; j++) vp(0x20000 + 16 * id[Q[q][j]], P[Q[q][j]][0], P[Q[q][j]][1], P[Q[q][j]][2], TOON_CLS_MESH2);
+        }
+    end_tris();
+}
+static void test_normals_tube(void) {   // a regra não depende de quantos segmentos a peça tem
+    float a[3], b[3];
+    tube(1); CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) > 0); memcpy(a, octa_pz(0x20000 + 16 * 1), sizeof a);
+    tube(7); CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) > 0); memcpy(b, octa_pz(0x20000 + 16 * 1), sizeof b);
+    // igual com 1 e com 7 segmentos; radial (x = 0) e entre as faces vizinhas (45° a 67,5°, pelo peso de área)
+    CHECK(near3(a, b[0], b[1], b[2], 1e-4f) && fabsf(a[0]) < 1e-4f && a[1] > 0.7071f && a[1] < 0.9239f && a[2] > 0.3827f);
+    CHECK(corners_face_camera() == 0);
+}
+static void test_normals_missing(void) {   // peça fechada com faces que não vieram: o contorno continua de lado
+    LN = 0; octa_skip(0x100, 0, 0x80);                                // 1 de 8 faces faltando (14% das arestas soltas)
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 21 && near3(octa_px(), 1, 0, 0, 1e-3f));
+    LN = 0; octa_skip(0x100, 0x5A, 0x88);                             // 2 faltando, 4 trocadas
+    CHECK(toon_normals(L, LN, NULL, KK, NR, &NW) == 18 && near3(octa_px(), 1, 0, 0, 1e-3f) && corners_face_camera() == 0);
+}
+static void test_normals_load(void) {   // mapa de pontos nunca passa de 3/4: sem varredura do mapa inteiro a cada ponto novo
+    TOON_NWORK w; CHECK(toon_nwork_init(&w, 16, 64));
+    LN = 0; begin_tris();
+    for (int t = 0; t < 40; t++) for (int k = 0; k < 3; k++) vp(0x40000 + 16 * (unsigned)(t * 3 + k), (float)(k == 1) * 50 + t, (float)(k == 2) * 50, -1000, TOON_CLS_MESH2);
+    end_tris();
+    int got = toon_normals(L, LN, NULL, KK, NR, &w);
+    CHECK(got == 12 && w.pused <= 12);                                // 16 · 3/4 = 12 pontos: 4 triângulos
+    toon_nwork_free(&w);
 }
 static void test_normals_lonely(void) {
     LN = 0; begin_tris(); vp(0x10, 0, 0, -1000, TOON_CLS_BLOCK); vp(0x20, 100, 0, -1000, TOON_CLS_BLOCK); vp(0x30, 0, 100, -1000, TOON_CLS_BLOCK); end_tris();
@@ -273,6 +368,7 @@ int main(void) {
     if (!toon_nwork_init(&NW, 1024, 1024)) { printf("FALHOU: sem memoria\n"); return 1; }
     test_view(); test_shade(); test_normals_facing(); test_normals_shared(); test_normals_closed(); test_normals_lonely();
     test_normals_behind(); test_normals_hud(); test_normals_translucent(); test_normals_src(); test_normals_cap();
+    test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
