@@ -64,4 +64,10 @@ void menu_find(const MN_BOX *g, int n, int up, MN_RECT *title, MN_RECT *cursor);
 void menu_ribbon_quad(const MN_RECT *t, int up, float q[6]);
 // cenoura à esquerda do item: q = x0, x1, ylo, yhi (quadrado); phase 0..1 faz ela ir e voltar um pouco
 void menu_carrot_quad(const MN_RECT *c, int up, float phase, float q[4]);
+// fonte do Windows que o jogo usa nos menus (menu principal, Configuração) e que vira Lilita One com style=1: as de
+// texto do jogo (Brady Bunch, Adelaide); a das teclas (Keystrokes) e as do sistema ficam
+int menu_font_swap(const char *face);
+// largura média (lfWidth) para a fonte nova ocupar o mesmo espaço que a do jogo num texto de amostra: orig_cx e new_cx =
+// largura da amostra em cada fonte, new_ave = largura média natural da nova; 0 = não precisa estreitar
+int menu_font_width(int orig_cx, int new_cx, int new_ave);
 #endif

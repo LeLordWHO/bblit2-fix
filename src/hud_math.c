@@ -280,3 +280,20 @@ void menu_carrot_quad(const MN_RECT *c, int up, float phase, float q[4]) {
     q[0] = c->x0 - 0.2f * h - Q * 124 / 128 - bob; q[1] = q[0] + Q;   // a ponta (x 124 da textura) fica antes da letra
     q[2] = cy - Q / 2; q[3] = cy + Q / 2;
 }
+static int mn_has(const char *s, const char *w) {     // w (minúsculas) aparece em s, sem diferença de maiúsculas
+    for (; *s; s++) {
+        int i = 0;
+        while (w[i] && s[i] && (s[i] | 0x20) == w[i]) i++;
+        if (!w[i]) return 1;
+    }
+    return 0;
+}
+int menu_font_swap(const char *face) {
+    if (!face || !*face || mn_has(face, "key")) return 0;
+    return mn_has(face, "brady") || mn_has(face, "adelaid");
+}
+int menu_font_width(int orig_cx, int new_cx, int new_ave) {
+    if (orig_cx <= 0 || new_cx <= 0 || new_ave <= 0 || new_cx <= orig_cx) return 0;
+    int w = (int)floor((double)new_ave * orig_cx / new_cx);
+    return w < 1 ? 1 : w;
+}

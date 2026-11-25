@@ -3994,11 +3994,46 @@ static double want_k(void) {
     double k = (double)g_vh / g_gh;
     return k < 1.0 ? 1.0 : k > 4.0 ? 4.0 : k;
 }
+// menus da Opção 1: a fonte de texto do jogo (menu principal, Configuração) vira a Lilita One das letras novas,
+// que o make_pack.py copia para hd\letras (fonte só deste processo; a das teclas fica)
+static int g_lilita;
+static HDC vdc(void);
+static void menu_font_init(void) {
+    if (cfg.hud_style != 1) return;
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\LilitaOne-Regular.ttf", g_dir);
+    if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) return;
+    g_lilita = AddFontResourceExA(p, FR_PRIVATE, 0) > 0;
+    logf_("menus: fonte %s %s", p, g_lilita ? "carregada (texto do menu principal e da Configuracao)" : "nao carregou");
+}
 static struct { HFONT src, dst; double k; } g_fc[32]; static int g_fcn;
 static HFONT scaled_font(HFONT f) {
     if (g_k == 1.0 || !f) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
     LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return f;
+    int sw = g_lilita && cfg.hud_style == 1 && menu_font_swap(lf.lfFaceName);
+    {
+        static char seen[8][LF_FACESIZE]; static int ns; int k = 0;
+        while (k < ns && strcmp(seen[k], lf.lfFaceName)) k++;
+        if (k == ns && ns < 8) { lstrcpynA(seen[ns++], lf.lfFaceName, LF_FACESIZE);
+            logf_("menu: fonte do jogo '%s' altura %ld peso %ld%s", lf.lfFaceName, (long)lf.lfHeight, (long)lf.lfWeight, sw ? " -> Lilita One" : ""); }
+    }
+    if (sw) {                                       // Lilita One no tamanho da do jogo, estreitada se ocupar mais espaço
+        LOGFONTA o = lf;
+        lstrcpynA(lf.lfFaceName, "Lilita One", LF_FACESIZE); lf.lfWeight = FW_NORMAL; lf.lfItalic = 0; lf.lfWidth = 0;
+        lf.lfHeight = (LONG)floor(lf.lfHeight * 0.88 + (lf.lfHeight < 0 ? -0.5 : 0.5));   // as pernas (g, j) cabem no retângulo do jogo
+        static const char smp[] = "Ponta dos pes / Camera para a esquerda Jogador configurado ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        HDC v = vdc(); HFONT fa = CreateFontIndirectA(&o), fb = CreateFontIndirectA(&lf);
+        if (fa && fb) {
+            SIZE sa = { 0, 0 }, sb = { 0, 0 }; TEXTMETRICA tb;
+            HGDIOBJ old = r_SelectObject(v, fa); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sa);
+            r_SelectObject(v, fb); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sb); GetTextMetricsA(v, &tb);
+            r_SelectObject(v, old);
+            lf.lfWidth = menu_font_width(sa.cx, sb.cx, tb.tmAveCharWidth);
+            static int nl; if (nl++ < 6) logf_("menu: '%s' %ld px, Lilita One %ld px: largura media %ld", o.lfFaceName, (long)sa.cx, (long)sb.cx, (long)lf.lfWidth);
+        }
+        if (fa) DeleteObject(fa);
+        if (fb) DeleteObject(fb);
+    }
     lf.lfHeight = (LONG)floor(lf.lfHeight * g_k + (lf.lfHeight < 0 ? -0.5 : 0.5));
     lf.lfWidth = (LONG)floor(lf.lfWidth * g_k + 0.5);
     lf.lfQuality = ANTIALIASED_QUALITY;
@@ -6321,6 +6356,7 @@ static void init(HMODULE self) {
     install_pal_hook();
     install_pad_prompts();
     install_text_hook();
+    menu_font_init();
     if (cfg.hud_probe) install_op14_probe();
     load_keymap();
     logf_("config: aspect=%d msaa=%d vsync=%d xinput=%d unlock_dinput_joystick=%d analog_joystick=%d right_stick_partner=%d fps=%d", cfg.aspect, cfg.msaa, cfg.vsync, cfg.xinput, cfg.unlock_joy, aj.on, aj.partner, cfg.fps);

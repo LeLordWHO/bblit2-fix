@@ -98,3 +98,11 @@ def test_letter_i_is_plain_bar():                     # o I da fonte nova tem se
     out = letras.solid_stem(m, 30)
     assert (out[10:40] == 255).all()                                       # corpo inteiro na largura das serifas
     assert (out[0:10] == m[0:10]).all()
+
+
+def test_install_font(tmp_path):                       # a fonte (e a licença) vão para hd\letras: o mod usa no menu principal
+    cache = tmp_path / 'cache'; cache.mkdir()
+    (cache / letras.FONT_FILE).write_bytes(b'ttf'); (cache / letras.FONT_LICENSE).write_bytes(b'ofl')
+    assert letras.install_font(str(tmp_path / 'bin'), str(cache)) == 2
+    out = tmp_path / 'bin' / 'hd' / 'letras'
+    assert (out / letras.FONT_FILE).read_bytes() == b'ttf' and (out / letras.FONT_LICENSE).read_bytes() == b'ofl'

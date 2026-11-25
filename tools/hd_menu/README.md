@@ -86,6 +86,9 @@ Também com `[hud] style=1`:
 - **Botões do controle** (`pad_prompts=2`): A, B, X e Y ficam redondos, cheios na cor do botão, com brilho e letra
   branca. Com `style=0` fica o desenho de antes.
 - **Ícones 3D do HUD:** a claquete, as folhas da cenoura e a moeda ganham textura nova, no mesmo lugar da original.
+- **Menu principal e Configuração:** o texto que o jogo desenha pelo Windows (fonte Brady Bunch) passa para a Lilita
+  One, estreitada para caber no mesmo espaço. O `make_pack.py` copia a fonte (e a licença) para `bin\hd\letras`. A
+  fonte das teclas fica.
 
 O `make_pack.py` grava a fita e a cenoura em `bin\hd\menu` e os ícones 3D em `bin\hd\hud\medalhao`. As folhas e a moeda
 partem das texturas que o mod salva em `bin\hd\hud\fonte`: jogue uma fase antes de gerar o pacote. Sem esses arquivos,

@@ -295,6 +295,15 @@ static void test_menu_find_white_item(void) {    // item branco (piscando) no al
     menu_find(g, n, 1, &t, &c);                   // com o eixo para cima o branco fica embaixo da lista: não é título
     CHECK(!t.ok);
 }
+static void test_menu_font_swap(void) {       // fontes do jogo trocadas pela Lilita One (a das teclas fica)
+    CHECK(menu_font_swap("Brady Bunch Remastered") && menu_font_swap("BRADYBUN") && menu_font_swap("Adelaide"));
+    CHECK(!menu_font_swap("Keystrokes MT") && !menu_font_swap("Arial") && !menu_font_swap("") && !menu_font_swap(NULL));
+}
+static void test_menu_font_width(void) {      // Lilita One mais larga que a fonte do jogo: estreita até caber no mesmo espaço
+    CHECK(menu_font_width(1000, 1200, 30) == 25);
+    CHECK(menu_font_width(1000, 900, 30) == 0);    // mais estreita: fica a largura natural
+    CHECK(menu_font_width(0, 900, 30) == 0 && menu_font_width(1000, 0, 30) == 0);
+}
 static void test_menu_ribbon_quad(void) {
     MN_RECT t = { 1, 400, 310, 1000, 410 }; float q[6];
     menu_ribbon_quad(&t, 1, q);              // q = x0, x1, ylo, yhi, x de s = 1/4 e de s = 3/4
@@ -347,6 +356,8 @@ int main(void) {
     test_menu_find_white_block();
     test_menu_find_hint_near_list();
     test_menu_find_white_item();
+    test_menu_font_swap();
+    test_menu_font_width();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

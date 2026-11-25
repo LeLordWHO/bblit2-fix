@@ -144,9 +144,10 @@ def main():
         build_menu_art(a.bin)
         build_icons3d(a.bin)
         # letras novas dos menus (Lilita One, OFL): precisa das originais em bin\hd\letras\fonte (o mod exporta)
-        from letras import build_letras_pack, get_font
+        from letras import build_letras_pack, get_font, install_font
         try:
             build_letras_pack(a.bin, get_font(a.cache))
+            install_font(a.bin, a.cache)
         except OSError as e:
             print('letras novas: sem a fonte (%s); fica a letra de antes' % e)
 

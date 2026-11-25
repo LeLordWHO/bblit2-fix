@@ -7,6 +7,7 @@ bin\\hd\\letras\\<hash>.bmp (4x) e os números em bin\\hd\\hud\\medalhao. A font
 cache, com o OFL.txt ao lado; ela não vai para o repositório.
 """
 import os
+import shutil
 import urllib.request
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -210,3 +211,13 @@ def build_letras_pack(bin_dir, font, log=print):
     if n:
         log('letras novas: %d imagens' % n)
     return n
+
+
+def install_font(bin_dir, cache):
+    """copia a Lilita One (e a licença) para hd\\letras: com [hud] style=1 o mod a usa no texto do menu principal e da
+    Configuração, que o jogo desenha pelo Windows e não por texturas"""
+    out = os.path.join(bin_dir, 'hd', 'letras')
+    os.makedirs(out, exist_ok=True)
+    for name in (FONT_FILE, FONT_LICENSE):
+        shutil.copyfile(os.path.join(cache, name), os.path.join(out, name))
+    return 2
