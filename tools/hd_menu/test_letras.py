@@ -89,3 +89,12 @@ def test_tall_cedilla_layout():                        # Ç de 16x32: corpo até
     out = letras.render_glyph('Ç', src, FONT, letras.SPECIAL['dcd166d99a4b576d']['metrics'], letras.SPECIAL['dcd166d99a4b576d']['aspect'])
     ys = np.nonzero(out[..., 3] > 200)[0]
     assert ys.min() >= 10 * 4 and ys.max() <= 31 * 4                      # fica na parte de baixo da textura alta
+
+
+def test_letter_i_is_plain_bar():                     # o I da fonte nova tem serifa; no jogo ele vira "ı": barra lisa, como a original
+    m = np.zeros((40, 20), np.uint8)
+    m[0:6, :] = 255; m[34:40, :] = 255; m[6:34, 7:13] = 255             # I com serifa em cima e embaixo
+    m[0:2, 2] = 0                                                          # e o resto da letra (acento) fica como está
+    out = letras.solid_stem(m, 30)
+    assert (out[10:40] == 255).all()                                       # corpo inteiro na largura das serifas
+    assert (out[0:10] == m[0:10]).all()

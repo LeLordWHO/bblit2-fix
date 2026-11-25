@@ -80,6 +80,17 @@ def ink_box(src):
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
+def solid_stem(m, body_h):
+    """I sem serifa: as últimas body_h linhas (o corpo) ficam cheias de ponta a ponta da tinta; o acento, se houver,
+    fica como está. Com serifa, o I fino vira "ı" no jogo (o miolo some entre as duas serifas)."""
+    out = np.array(m, np.uint8)
+    body = out[max(0, out.shape[0] - int(body_h)):]
+    cols = np.nonzero((body > 0).any(axis=0))[0]
+    if len(cols):
+        body[:, cols[0]:cols[-1] + 1] = 255
+    return out
+
+
 def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, metrics=None):
     """desenho em 4x: miolo com degradê (top -> bottom), contorno e sombra; a letra fica na linha de base e na altura
     das maiúsculas do conjunto (metrics = (altura, base) em texels; sem ele, a caixa da própria letra), centrada na
@@ -111,6 +122,8 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
         gw = max(gw, inkw * 0.7)                           # a fina (I) não deixa buraco no espaçamento do jogo
     if abs(gw - m.width) >= 1:
         m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
+    if ch in 'IÍÌÎ':
+        m = Image.fromarray(solid_stem(np.asarray(m), min(m.height, tcap)))
     by0 = (base - inset) * aspect * S + (t + bb[1] - 4)    # topo da tinta, com a linha de base no lugar
     gh = m.height
     fill = Image.new('L', (CW, CH))
