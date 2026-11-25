@@ -31,8 +31,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, hud_style;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 1 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -118,6 +118,8 @@ static void load_config(void) {
     cfg.hud_shadow = ini_int("hud", "shadow", 45);
     if (cfg.hud_shadow < 0) cfg.hud_shadow = 0;
     if (cfg.hud_shadow > 100) cfg.hud_shadow = 100;
+    cfg.hud_style = ini_int("hud", "style", 1);    // 1 = medalhões e barra em 6 partes (pacote em hd\hud\medalhao)
+    if (cfg.hud_style < 0 || cfg.hud_style > 1) cfg.hud_style = 1;
     cfg.hires_menu = ini_int("video", "hires_menu", 1);
     cfg.pad_prompts = ini_int("pad", "button_prompts", 2);
     fx.on         = ini_int("postfx", "enabled", 1);
@@ -450,8 +452,9 @@ static void rec_close(void) {
     g_rec_bad = 0;
 }
 static int pr_proj;                                  // diagnóstico do HUD: última projeção (1 glOrtho, 2 glFrustum, 3 glLoadMatrix)
-static float g_ortho_h = 1440; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
+static float g_ortho_h = 1440, g_ortho_cx; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
 static void sh_reset(void);
+static void medal_reset(void);
 static void pr_tick(void);
 static void sh_tick(void);
 static int g_scissor_on;
@@ -476,6 +479,7 @@ static void APIENTRY h_Ortho(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLd
     pr_proj = 1;
     { double d[6] = { l, r, b, t, n, f }; rec(GR_ORTHO, 0, 0, 0, d, 6); }
     if (t != b) { g_ortho_h = (float)fabs(t - b); g_ortho_up = t > b; }
+    g_ortho_cx = (float)((l + r) / 2);
     LOGN(n_or, 30, "glOrtho(%g,%g,%g,%g,%g,%g) modo %04x", l, r, b, t, n, f, g_mode);
     { float fv[6] = { (float)l, (float)r, (float)b, (float)t, (float)n, (float)f }; fp_add(FP_ORTHO_, 0, 0, (DWORD)__builtin_return_address(0), fv, 6); }
     r_Ortho(l, r, b, t, n, f);
@@ -1155,7 +1159,7 @@ typedef BOOL (WINAPI *PFN_wglDel)(HGLRC);
 static PFN_wglDel r_wglDeleteContext;
 static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     rec_invalidate();
-    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
     if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
     if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
     if (rc && rc == g_fbo_rc) toon_forget();
@@ -1737,6 +1741,68 @@ static void sh_store(GLuint name, const DWORD *hd, int W, int H) {
     SHADOW *e = &g_sh[g_sh_n++];
     memset(e, 0, sizeof *e); e->name = name; e->w = w; e->h = h; e->alpha = a;
 }
+// HUD novo (A6): medalhão de cada personagem (hd\hud\medalhao\m_<hash da silhueta>.bmp + .txt "cx cy d"), uma
+// textura do mod desenhada logo depois da silhueta, presa ao quad dela (anda, some e escurece junto)
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_LINEAR_MIPMAP_LINEAR
+#define GL_LINEAR_MIPMAP_LINEAR 0x2703
+#endif
+typedef struct { GLuint sil, tex; float m[3]; int logged; } MEDAL;
+static MEDAL g_medal[GLN_MEDAL_N];
+static MEDAL *medal_find(GLuint sil) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (sil && g_medal[i].sil == sil) return &g_medal[i]; return NULL; }
+static void medal_forget(GLuint name) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (g_medal[i].sil == name) g_medal[i].sil = 0; }
+static void medal_reset(void) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) g_medal[i].sil = 0; }   // contexto apagado
+static unsigned char *file_read(const char *path, size_t *n);
+static void medal_load(unsigned long long hs, GLuint sil) {
+    int slot = hs == 0x6153c0570df99ae9ULL ? 0 : hs == 0x3ff28889dc2f9625ULL ? 1 : -1;
+    if (slot < 0) return;
+    static unsigned char bad[GLN_MEDAL_N];
+    MEDAL *e = &g_medal[slot]; e->sil = 0;
+    char p[MAX_PATH], txt[96] = ""; size_t n = 0; float m[3];
+    snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.txt", g_dir, hs);
+    unsigned char *b = file_read(p, &n);
+    if (b) { memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1); free(b); }
+    if (!hud_medal_parse(txt, m)) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (sem medalhao)", p); return; }
+    snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.bmp", g_dir, hs);
+    b = file_read(p, &n);
+    int W = 0, H = 0; uint32_t *px = NULL;
+    if (b && bmp32_parse(b, n, &W, &H, NULL) && W == H && W >= 16 && !(W & (W - 1)) && (px = malloc((size_t)W * H * 4)))
+        bmp32_parse(b, n, &W, &H, px);
+    free(b);
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (quadrado, potencia de 2, 32 bits): sem medalhao", p); return; }
+    GLuint tex = GLN_MEDAL_BASE + (GLuint)slot;
+    GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT_, &al); glGetIntegerv(GL_UNPACK_ROW_LENGTH_, &rl);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS_, &sr); glGetIntegerv(GL_UNPACK_SKIP_PIXELS_, &sp);
+    glPixelStorei(GL_UNPACK_ALIGNMENT_, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH_, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, 0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    uint32_t *lv = px; int lw = W, lh = H;
+    for (int level = 0; ; level++) {                // mipmaps: o medalhão aparece menor que a imagem
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, lv);
+        if (lw == 1 && lh == 1) break;
+        int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
+        uint32_t *t = malloc((size_t)nw * nh * 4);
+        if (!t) break;
+        rgba_half(lv, lw, lh, t);
+        if (lv != px) free(lv);
+        lv = t; lw = nw; lh = nh;
+    }
+    if (lv != px) free(lv);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, lw == 1 && lh == 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+    glPixelStorei(GL_UNPACK_ALIGNMENT_, al); glPixelStorei(GL_UNPACK_ROW_LENGTH_, rl);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_, sr); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, sp);
+    sh_store(tex, (const DWORD *)px, W, H);         // sombra do medalhão pelo mesmo caminho das silhuetas
+    free(px);
+    e->sil = sil; e->tex = tex; e->logged = 0; memcpy(e->m, m, sizeof m);
+    static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f", hs, W, H, m[0], m[1], m[2]);
+}
 // pacote HD do HUD (tools\hd_menu\make_pack.py): o mod exporta as texturas do HUD para bin\hd\hud\fonte e
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
 static int g_hud_dir;                           // bin\hd existe (visto ao ligar)
@@ -1784,9 +1850,15 @@ static void hud_export(unsigned long long hs, int w, int h, const DWORD *rgba, u
     else logf_("HUD: textura %016llx %dx%d exportada para hd\\hud\\fonte", hs, w, h);
 }
 // devolve a versão 4x do pacote (malloc) ou NULL (sem arquivo, inválido ou tamanho errado: fica o xBR)
+static int g_hudp_med;                          // a última textura do pacote veio de hd\hud\medalhao
 static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *fl) {
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\hud\\%016llx.bmp", g_dir, hs);
-    size_t n = 0; unsigned char *b = file_read(p, &n);
+    char p[MAX_PATH]; size_t n = 0; unsigned char *b = NULL;
+    g_hudp_med = 0;
+    if (cfg.hud_style == 1) {                       // HUD novo: a moldura e a barra em 6 partes ficam numa pasta própria
+        snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\%016llx.bmp", g_dir, hs);
+        b = file_read(p, &n); g_hudp_med = b != NULL;
+    }
+    if (!b) { snprintf(p, sizeof p, "%s\\hd\\hud\\%016llx.bmp", g_dir, hs); b = file_read(p, &n); }
     if (!b) return NULL;
     int W = 0, H = 0; DWORD *px = NULL;
     if (bmp32_parse(b, n, &W, &H, NULL) && W == w * 4 && H == h * 4 && (px = malloc((size_t)W * H * 4)))
@@ -1797,7 +1869,7 @@ static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *
     }
     free(b);
     if (!px) return NULL;
-    if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; logf_("HUD HD: %016llx do pacote (%d texturas)", hs, ++g_hudp_loaded); }
+    if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; logf_("HUD HD: %016llx do pacote%s (%d texturas)", hs, g_hudp_med ? " dos medalhoes" : "", ++g_hudp_loaded); }
     return px;
 }
 // envia a versão HD (xBR) ou o ícone do controle no lugar da textura, se ela estiver na lista; 1 = enviou
@@ -1834,7 +1906,7 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
         if (hd) {                                   // mesmo caminho do xBR: borda espalhada, envio 4x, marca HD
             tex_dilate(hd, W, H);
             upload_rgba(t, ifmt, W, H, hd);
-            if (hud_kind(hs) == HUD_SPRITE) sh_store(name, hd, W, H);
+            if (hud_kind(hs) == HUD_SPRITE) { sh_store(name, hd, W, H); if (g_hudp_med) medal_load(hs, name); }
             free(hd);
             hd_mark(name, 1);
             return 1;
@@ -1867,7 +1939,7 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
     if (g_hd_names_n || g_swap_n || tex_hooks_on()) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
         g_dbg_name = name;
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name);
     }
     if (!px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
     if (!tex_hooks_on()) return 0;
@@ -1929,7 +2001,7 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
             if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, 0, rgba);
             GLint ifmt = 0; glGetTexLevelParameteriv(t, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
             if (ifmt < 5) ifmt = GL_RGBA;           // 1-4 = componentes; usa o formato genérico
-            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name);
+            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name);
             ok = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
             if (!ok && is_hd) {                     // conteúdo comum numa textura que estava em HD: volta ao 1x
                 r_TexImage2D(t, 0, ifmt, w, h, 0, f, ty, px);
@@ -1952,7 +2024,7 @@ static void APIENTRY h_DeleteTextures(GLsizei n, const GLuint *t) {
     rec_invalidate();
     if (t && (g_hd_names_n || g_swap_n || g_sh_n)) {
         int was = 0;
-        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); sh_forget(t[i]); }
+        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); sh_forget(t[i]); medal_forget(t[i]); }
         static int nl; if (cfg.debug && was && nl++ < 20) logf_("glDeleteTextures: %d texturas (%d estavam em HD)", (int)n, was);
     }
     r_DeleteTextures(n, t);
@@ -2071,7 +2143,8 @@ static void pr_fetch(int idx, float *v, float *tc) {
 typedef struct { float x, y, s, t; } hud_vert;
 typedef struct { float x, y, z, tc[4], c[4], n[3]; } SH_VERT;
 typedef struct { float tc[4], c[4], n[3]; } SH_CUR;
-static SH_VERT sh_v[48]; static int sh_n, sh_cap; static GLenum sh_mode;
+static SH_VERT sh_v[48]; static int sh_n, sh_cap, sh_do; static GLenum sh_mode;
+enum { SH_DO_SHADOW = 1, SH_DO_FILL = 2, SH_DO_MEDAL = 4 };
 static GLuint sh_tex;
 static void sh_cur_get(SH_CUR *c) { glGetFloatv(GL_CURRENT_TEXTURE_COORDS, c->tc); glGetFloatv(GL_CURRENT_COLOR, c->c); glGetFloatv(GL_CURRENT_NORMAL, c->n); }
 static void sh_cur_set(const SH_CUR *c) { glTexCoord4fv(c->tc); glColor4fv(c->c); glNormal3fv(c->n); }
@@ -2173,37 +2246,99 @@ static void hud_on_quad(GLuint tex, const hud_vert v[4], float z, float alpha) {
     glEnd();
     glPopAttrib();
 }
+// quadrilátero g do desenho guardado (k = 4 em quads, 6 em triângulos) como retângulo alinhado: posição em s = 0 / t = 0,
+// unidades por s / t, faixa de s e t, z e alfa. 0 = não é retângulo alinhado (conta no diagnóstico).
+typedef struct { float x0, ax, y0, ay, s0, s1, t0, t1, z, a; const float *c; } SH_RECT;
+static int sh_rect(int g, int k, SH_RECT *r) {
+    struct { float x, y, z, s, t, a; } q[6];
+    for (int i = 0; i < k; i++) {
+        const SH_VERT *o = &sh_v[g + i]; float w = o->tc[3] != 0 ? o->tc[3] : 1;
+        q[i].x = o->x; q[i].y = o->y; q[i].z = o->z; q[i].s = o->tc[0] / w; q[i].t = o->tc[1] / w; q[i].a = o->c[3];
+    }
+    int i0 = 0, i1 = 0, j0 = 0, j1 = 0;
+    for (int i = 1; i < k; i++) {
+        if (q[i].s < q[i0].s) i0 = i; if (q[i].s > q[i1].s) i1 = i;
+        if (q[i].t < q[j0].t) j0 = i; if (q[i].t > q[j1].t) j1 = i;
+    }
+    float s0 = q[i0].s, s1 = q[i1].s, t0 = q[j0].t, t1 = q[j1].t;
+    if (s1 - s0 < 1e-4f || t1 - t0 < 1e-4f) return 0;
+    float ax = (q[i1].x - q[i0].x) / (s1 - s0), ay = (q[j1].y - q[j0].y) / (t1 - t0);
+    int ok = 1;
+    for (int i = 0; i < k && ok; i++)
+        ok = fabsf(q[i].x - (q[i0].x + ax * (q[i].s - s0))) < 1 && fabsf(q[i].y - (q[j0].y + ay * (q[i].t - t0))) < 1;
+    if (!ok) {
+        sh_dbg[7]++;
+        static int nl; if (cfg.debug && nl++ < 4) logf_("sombra do HUD: textura %u nao e retangulo alinhado (%d vertices): %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f",
+            sh_tex, k, q[0].x, q[0].y, q[0].s, q[0].t, q[1].x, q[1].y, q[1].s, q[1].t, q[2].x, q[2].y, q[2].s, q[2].t);
+        return 0;
+    }
+    r->x0 = q[i0].x - ax * s0; r->y0 = q[j0].y - ay * t0; r->ax = ax; r->ay = ay;
+    r->s0 = s0; r->s1 = s1; r->t0 = t0; r->t1 = t1; r->z = q[0].z; r->a = q[0].a; r->c = sh_v[g].c;
+    return 1;
+}
 // cada quadrilátero do desenho guardado (6 vértices em triângulos ou 4 em quads): só os retângulos alinhados
 static void sh_batch(void) {
     int k = sh_mode == GL_QUADS ? 4 : 6;
     for (int g = 0; g + k <= sh_n; g += k) {
-        struct { float x, y, z, s, t, a; } q[6];
-        for (int i = 0; i < k; i++) {
-            const SH_VERT *o = &sh_v[g + i]; float w = o->tc[3] != 0 ? o->tc[3] : 1;
-            q[i].x = o->x; q[i].y = o->y; q[i].z = o->z; q[i].s = o->tc[0] / w; q[i].t = o->tc[1] / w; q[i].a = o->c[3];
-        }
-        int i0 = 0, i1 = 0, j0 = 0, j1 = 0;
-        for (int i = 1; i < k; i++) {
-            if (q[i].s < q[i0].s) i0 = i; if (q[i].s > q[i1].s) i1 = i;
-            if (q[i].t < q[j0].t) j0 = i; if (q[i].t > q[j1].t) j1 = i;
-        }
-        float s0 = q[i0].s, s1 = q[i1].s, t0 = q[j0].t, t1 = q[j1].t;
-        if (s1 - s0 < 1e-4f || t1 - t0 < 1e-4f) continue;
-        float ax = (q[i1].x - q[i0].x) / (s1 - s0), ay = (q[j1].y - q[j0].y) / (t1 - t0);
-        int ok = 1;
-        for (int i = 0; i < k && ok; i++)
-            ok = fabsf(q[i].x - (q[i0].x + ax * (q[i].s - s0))) < 1 && fabsf(q[i].y - (q[j0].y + ay * (q[i].t - t0))) < 1;
-        if (!ok) {
-            sh_dbg[7]++;
-            static int nl; if (cfg.debug && nl++ < 4) logf_("sombra do HUD: textura %u nao e retangulo alinhado (%d vertices): %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f",
-                sh_tex, k, q[0].x, q[0].y, q[0].s, q[0].t, q[1].x, q[1].y, q[1].s, q[1].t, q[2].x, q[2].y, q[2].s, q[2].t);
-            continue;
-        }
+        SH_RECT r;
+        if (!sh_rect(g, k, &r)) continue;
         sh_dbg[6]++;
-        float x0 = q[i0].x - ax * s0, y0 = q[j0].y - ay * t0;   // posição em s = 0 / t = 0
-        hud_vert v[4] = { { x0 + ax * s0, y0 + ay * t0, s0, t0 }, { x0 + ax * s1, y0 + ay * t0, s1, t0 },
-                          { x0 + ax * s1, y0 + ay * t1, s1, t1 }, { x0 + ax * s0, y0 + ay * t1, s0, t1 } };
-        hud_on_quad(sh_tex, v, q[0].z, q[0].a);
+        hud_vert v[4] = { { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t0, r.s0, r.t0 }, { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t0, r.s1, r.t0 },
+                          { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t1, r.s1, r.t1 }, { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t1, r.s0, r.t1 } };
+        hud_on_quad(sh_tex, v, r.z, r.a);
+    }
+}
+// HUD novo (A6): o preenchimento da barra chega com o degradê inteiro esticado na largura mostrada (o PC ignora o u do
+// nó); aqui o s de cada vértice passa a cortar o degradê como no PlayStation. Barra cheia = 79 unidades base (o jogo
+// desenha largura - 1) x sx; a ponta ancorada é a de fora do meio da tela (Taz à direita).
+static int fill_wants(GLenum m) { return pr_kind == HUD_BAR_FILL && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
+static void fill_crop(void) {
+    if (sh_n < 3) return;
+    int a = 0, b = 0;
+    for (int i = 1; i < sh_n; i++) { if (sh_v[i].x < sh_v[a].x) a = i; if (sh_v[i].x > sh_v[b].x) b = i; }
+    float wa = sh_v[a].tc[3] != 0 ? sh_v[a].tc[3] : 1, wb = sh_v[b].tc[3] != 0 ? sh_v[b].tc[3] : 1;
+    float x0 = sh_v[a].x, x1 = sh_v[b].x, s0 = sh_v[a].tc[0] / wa, s1 = sh_v[b].tc[0] / wb;
+    float sx = *(volatile float *)0x639ef0, full = sx > 0.1f && sx < 100 ? 79 * sx : 0;
+    int right = (x0 + x1) / 2 > g_ortho_cx;
+    for (int i = 0; i < sh_n; i++) {
+        float w = sh_v[i].tc[3] != 0 ? sh_v[i].tc[3] : 1;
+        sh_v[i].tc[0] = hud_fill_s(sh_v[i].x, x0, x1, s0, s1, full, right) * w;
+    }
+    static int nl, wide;
+    if (cfg.debug && nl < 6) { nl++; logf_("barra: textura %u largura %.1f de %.1f (sx %.3f) ancorada a %s, s %.3f..%.3f -> %.3f..%.3f",
+        sh_tex, x1 - x0, full, sx, right ? "direita" : "esquerda", s0, s1, sh_v[a].tc[0] / wa, sh_v[b].tc[0] / wb); }
+    if (full > 0 && x1 - x0 > full * 1.02f && !wide++) logf_("barra: largura %.1f maior que a cheia (%.1f): sem corte", x1 - x0, full);
+}
+// medalhão de cada retângulo da silhueta guardada: sombra e imagem, por cima da moldura
+static int medal_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_SPRITE && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES) && medal_find(pr_tex); }
+static void medal_draw(void) {
+    MEDAL *e = medal_find(sh_tex);
+    if (!e) return;
+    int k = sh_mode == GL_QUADS ? 4 : 6;
+    for (int g = 0; g + k <= sh_n; g += k) {
+        SH_RECT r;
+        if (!sh_rect(g, k, &r)) continue;
+        float qx[2], qy[2];
+        hud_medal_quad(r.x0, r.ax, r.y0, r.ay, e->m, qx, qy);
+        hud_vert v[4] = { { qx[0], qy[0], 0, 0 }, { qx[1], qy[0], 1, 0 }, { qx[1], qy[1], 1, 1 }, { qx[0], qy[1], 0, 1 } };
+        if (cfg.hud_shadow) hud_on_quad(e->tex, v, r.z, r.a);
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+        glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+        glDepthMask(GL_FALSE);
+        if (toon_pre_on()) {   // como a sombra do HUD: grava profundidade onde aparece, e o contorno não passa por cima
+            glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+            glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+        }
+        glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBindTexture(GL_TEXTURE_2D, e->tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        glColor4fv(r.c);
+        glBegin(GL_QUADS);
+        for (int i = 0; i < 4; i++) { glTexCoord2f(v[i].s, v[i].t); glVertex3f(v[i].x, v[i].y, r.z); }
+        glEnd();
+        glPopAttrib();
+        if (cfg.debug && e->logged < 2) { e->logged++; logf_("medalhao: textura %u em %.0f,%.0f lado %.0f (silhueta x %.0f + %.0f/s, y %.0f + %.0f/t) cor %.2f %.2f %.2f %.2f",
+            e->tex, (qx[0] + qx[1]) / 2, (qy[0] + qy[1]) / 2, fabsf(qx[1] - qx[0]), r.x0, r.ax, r.y0, r.ay, r.c[0], r.c[1], r.c[2], r.c[3]); }
     }
 }
 // ---------------------------------------------------------------- medição para os 60 fps ([fix] debug=1, F5)
@@ -2354,8 +2489,9 @@ static void APIENTRY h_Begin(GLenum m) {
     rec(GR_BEGIN, m, 0, 0, NULL, 0);
     pr_count(PR_BEGIN); pr_in = 1; pr_mode = (int)m; pr_nv = 0;
     fp_add(FP_BEGIN, (int)m, 0, (DWORD)__builtin_return_address(0), NULL, 0);
-    if (sh_wants(m)) {                              // guarda em vez de começar: a sombra vai antes
-        sh_cap = 1; sh_mode = m; sh_n = 0; sh_tex = pr_tex;
+    int sw = sh_wants(m), fw = fill_wants(m), mw = medal_wants(m);
+    if (sw || fw || mw) {                           // guarda em vez de começar: a sombra vai antes, o corte e o medalhão no fim
+        sh_cap = 1; sh_mode = m; sh_n = 0; sh_tex = pr_tex; sh_do = (sw ? SH_DO_SHADOW : 0) | (fw ? SH_DO_FILL : 0) | (mw ? SH_DO_MEDAL : 0);
         return;
     }
     r_Begin(m);
@@ -2380,11 +2516,13 @@ static void APIENTRY h_End(void) {
     rec(GR_END, 0, 0, 0, NULL, 0);
     fp_add(FP_END, 0, 0, (DWORD)__builtin_return_address(0), NULL, 0);
     if (pr_in && pr_frame_dump == 2) pr_dump_batch();
-    if (sh_cap) {                                   // sombra, depois o desenho do jogo como veio
+    if (sh_cap) {                                   // sombra, depois o desenho do jogo (barra cortada), depois o medalhão
         sh_cap = 0;
         SH_CUR cur; sh_cur_get(&cur);               // valor corrente que o jogo deixou no fim do desenho
-        sh_batch();
+        if (sh_do & SH_DO_SHADOW) sh_batch();
+        if (sh_do & SH_DO_FILL) fill_crop();
         sh_replay(&cur); glEnd();
+        if (sh_do & SH_DO_MEDAL) medal_draw();
         pr_in = 0;
         return;
     }
