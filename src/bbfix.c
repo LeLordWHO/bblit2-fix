@@ -328,10 +328,14 @@ static void rec_col(double r, double g, double b, double a) { double d[4] = { r,
 static unsigned g_tag_k0[TAG_CAP], g_tag_k1[TAG_CAP], g_tag_fr[TAG_CAP], g_tag_frame = 1;
 static int g_tag_on;
 static DWORD g_tag_list[TAG_CAP]; static int g_tag_n;   // posições marcadas neste quadro
+// medição A1 (debug F2, 3º estado): de onde veio cada posição do pool (cenário, peça de malha por local de chamada, sprite)
+enum { CLS_NONE, CLS_BLOCK, CLS_MESH1, CLS_MESH2, CLS_MESH3, CLS_MESH4, CLS_SPRITE, CLS_N };
+static unsigned char g_tag_cls[TAG_CAP], g_tag_cur_cls;
+static long g_cls_pieces[CLS_N];   // peças de malha marcadas por local de chamada
 static void tag_slot(DWORD slot, unsigned k0, unsigned k1) {
     if (slot >= TAG_CAP) return;
     if (g_tag_fr[slot] != g_tag_frame) { g_tag_fr[slot] = g_tag_frame; g_tag_list[g_tag_n++] = slot; }
-    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1;
+    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1; g_tag_cls[slot] = g_tag_cur_cls;
 }
 // tabela do pool de cada instantâneo: todos os pontos com chave do quadro, desenhados ou não (o casamento de A usa
 // esta tabela: um triângulo que só aparece em B ainda acha os pontos dele em A)
@@ -2375,7 +2379,42 @@ static void APIENTRY h_Vertex2fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], 0, 1
 static void APIENTRY h_Vertex2i(GLint x, GLint y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2I); pr_vert((float)x, (float)y, 0, 1); if (!sh_vtx((float)x, (float)y, 0)) r_Vertex2i(x, y); }
 static void APIENTRY h_Vertex2s(GLshort x, GLshort y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2S); pr_vert(x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2s(x, y); }
 static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); fp_vtx(NULL, x, y, z, __builtin_return_address(0)); pr_count(PR_V3F); pr_vert(x, y, z, 1); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
-static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); fp_vtx(p, p[0], p[1], p[2], __builtin_return_address(0)); pr_count(PR_V3FV); pr_vert(p[0], p[1], p[2], 1); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
+// medição A1 (personagens e luz; debug=1, F2 até "medicao A1"): no desenho ao vivo (quadros extras desligados), cada
+// vértice ganha a cor de quem o escreveu no pool: cenário com a cor do jogo, peças de malha por local de chamada
+// (vermelho 0x464721, verde 0x469b16, azul 0x463f62, amarelo 0x469ad5), sprites em ciano, sem marca em magenta.
+// O log soma, a cada 150 quadros, vértices desenhados e peças marcadas por classe.
+static int g_cls_tint, g_cls_prev_extra;
+static long g_cls_v[CLS_N], g_cls_frames, g_cls_zmin[CLS_N], g_cls_zmax[CLS_N];
+static void cls_reset(void) {
+    memset(g_cls_v, 0, sizeof g_cls_v); memset(g_cls_pieces, 0, sizeof g_cls_pieces); g_cls_frames = 0;
+    for (int i = 0; i < CLS_N; i++) { g_cls_zmin[i] = 1L << 30; g_cls_zmax[i] = -(1L << 30); }
+}
+static void cls_vertex(const GLfloat *p) {
+    int c = CLS_NONE;
+    DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
+    if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
+        DWORD sl = (a - start) >> 4;
+        if (g_tag_fr[sl] == g_tag_frame) c = g_tag_cls[sl];
+    }
+    if (c >= CLS_N) c = CLS_NONE;
+    g_cls_v[c]++;
+    long z = (long)p[2];
+    if (z < g_cls_zmin[c]) g_cls_zmin[c] = z;
+    if (z > g_cls_zmax[c]) g_cls_zmax[c] = z;
+    static const GLfloat tint[CLS_N][3] = { { 1, .2f, 1 }, { 1, 1, 1 }, { 1, .15f, .15f }, { .15f, 1, .15f }, { .3f, .45f, 1 }, { 1, 1, .15f }, { .2f, 1, 1 } };
+    if (c == CLS_BLOCK) r_Color4f(pr_col[0], pr_col[1], pr_col[2], pr_col[3]);
+    else r_Color4f(tint[c][0], tint[c][1], tint[c][2], pr_col[3]);
+}
+static void cls_frame_end(void) {
+    if (!g_cls_tint || ++g_cls_frames < 150) return;
+    static const char *nm[CLS_N] = { "sem marca", "cenario", "malha 464721", "malha 469b16", "malha 463f62", "malha 469ad5", "sprites" };
+    for (int i = 0; i < CLS_N; i++)
+        if (g_cls_v[i] || g_cls_pieces[i])
+            logf_("A1: %-13s %7.0f vertices/quadro, %6.1f pecas/quadro, z %ld..%ld", nm[i], (double)g_cls_v[i] / g_cls_frames,
+                  (double)g_cls_pieces[i] / g_cls_frames, g_cls_v[i] ? g_cls_zmin[i] : 0, g_cls_v[i] ? g_cls_zmax[i] : 0);
+    cls_reset();
+}
+static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); fp_vtx(p, p[0], p[1], p[2], __builtin_return_address(0)); pr_count(PR_V3FV); pr_vert(p[0], p[1], p[2], 1); if (g_cls_tint && !g_replaying) cls_vertex(p); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
 static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); pr_count(PR_V3I); pr_vert((float)x, (float)y, (float)z, 1); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
 static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); pr_count(PR_V4F); pr_vert(x, y, z, w); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
 static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); pr_count(PR_V4FV); pr_vert(p[0], p[1], p[2], p[3]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
@@ -2654,7 +2693,7 @@ static void __cdecl bbfix_pacer(void) {
 }
 // ---------------------------------------------------------------- 60 fps (etapa 2): marcação das chaves no pool
 static struct { DWORD p, fr; unsigned n; } g_occ[1024];   // ocorrências de cada bloco/malha no quadro
-static void tag_new_frame(void) { g_tag_frame++; }
+static void tag_new_frame(void) { g_tag_frame++; cls_frame_end(); }
 static unsigned tag_occ(DWORD p) {
     unsigned h = (p * 2654435761u) >> 22;
     for (int k = 0; k < 64; k++, h = (h + 1) & 1023) {
@@ -2666,6 +2705,7 @@ static unsigned tag_occ(DWORD p) {
 static int __cdecl bbfix_room(void *blk) {             // 0x405470(bloco*): o ponto i do bloco vai para a posição usada + i
     if (blk && G_POOL) {
         DWORD first = G_POOL_USED, n = *(volatile DWORD *)((BYTE *)blk + 0x10), oc = tag_occ((DWORD)(ULONG_PTR)blk);
+        g_tag_cur_cls = CLS_BLOCK;
         for (DWORD i = 0; i < n && i < 0x4000; i++) tag_slot(first + i, (unsigned)(ULONG_PTR)blk, ip_key1(oc, n, i));
     }
     return ((int (__cdecl *)(void *))0x405470)(blk);
@@ -2688,8 +2728,12 @@ static void tag_mesh(void *mesh) {
 }
 int __cdecl bbfix_mesh_a(void *mesh, int a, int b);
 int __cdecl bbfix_mesh_b(void *mesh);
-int __cdecl bbfix_mesh_a(void *mesh, int a, int b) { tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *, int, int))0x406d90)(mesh, a, b); }
-int __cdecl bbfix_mesh_b(void *mesh) { tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *))0x406df0)(mesh); }
+static void mesh_site(DWORD ret) {  // volta para o jogo logo depois da chamada trocada (call rel32, 5 bytes)
+    g_tag_cur_cls = ret == 0x464726 ? CLS_MESH1 : ret == 0x469b1b ? CLS_MESH2 : ret == 0x463f67 ? CLS_MESH3 : ret == 0x469ada ? CLS_MESH4 : CLS_NONE;
+    g_cls_pieces[g_tag_cur_cls]++;
+}
+int __cdecl bbfix_mesh_a(void *mesh, int a, int b) { mesh_site((DWORD)(ULONG_PTR)__builtin_return_address(0)); tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *, int, int))0x406d90)(mesh, a, b); }
+int __cdecl bbfix_mesh_b(void *mesh) { mesh_site((DWORD)(ULONG_PTR)__builtin_return_address(0)); tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *))0x406df0)(mesh); }
 void bbfix_stub_a_edi(void); void bbfix_stub_a_esi(void); void bbfix_stub_b_esi(void);
 __asm__(".text\n"
         ".globl _bbfix_stub_a_edi\n_bbfix_stub_a_edi:\n\tmovl %edi, _bbfix_mesh_node\n\tmovl %esi, _bbfix_mesh_aux\n\tjmp _bbfix_mesh_a\n"
@@ -2731,6 +2775,7 @@ static const struct { DWORD slot, fn; } g_prims[] = {
 static void tag_sprite(DWORD site, DWORD before, DWORD after) {
     if (!g_tag_on || after <= before || after - before > 0x3FFF) return;
     DWORD n = after - before, oc = tag_occ(site);
+    g_tag_cur_cls = CLS_SPRITE;
     for (DWORD i = 0; i < n; i++) { unsigned k0, k1; ip_sprite_key(site, oc, n, i, &k0, &k1); tag_slot(before + i, k0, k1); }
 }
 void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before) { tag_sprite(site, before, G_POOL_USED); }
@@ -5177,7 +5222,13 @@ static void debug_keys(void) {
     prev7 = d7;
     static int prev2;
     int d2 = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
-    if (d2 && !prev2 && g_rec_on) { g_ip_tint = !g_ip_tint; logf_("F2: pintura do que nao e interpolado %s", g_ip_tint ? "LIGADA" : "desligada"); }
+    if (d2 && !prev2 && g_rec_on) {                 // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
+        if (!g_ip_tint && !g_cls_tint) { g_ip_tint = 1; logf_("F2: pintura do que nao e interpolado LIGADA"); }
+        else if (g_ip_tint) {
+            g_ip_tint = 0; g_cls_tint = 1; g_cls_prev_extra = g_extra_off; g_extra_off = 1; cls_reset();
+            logf_("F2: medicao A1 LIGADA (quadros extras desligados): cenario com a cor do jogo, malha 464721 vermelho, 469b16 verde, 463f62 azul, 469ad5 amarelo, sprites ciano, sem marca magenta");
+        } else { g_cls_tint = 0; g_extra_off = g_cls_prev_extra; logf_("F2: pinturas desligadas"); }
+    }
     prev2 = d2;
     static int prev3;
     int d3 = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
