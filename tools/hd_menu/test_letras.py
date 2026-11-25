@@ -74,3 +74,18 @@ def test_build_pack():
         assert os.path.exists(os.path.join(d, 'hd', 'letras', h_a + '.bmp'))
         assert not os.path.exists(os.path.join(d, 'hd', 'letras', 'ffffffffffffffff.bmp'))
         assert hud.read_bmp32(os.path.join(d, 'hd', 'hud', 'medalhao', h5 + '.bmp')).shape == (128, 128, 4)
+
+
+def test_narrow_letter_keeps_width():                 # I fino da fonte nova não deixa buraco: pelo menos 70% da original
+    src = _src(box=(4, 4, 12, 12))
+    out = letras.render_glyph('I', src, FONT)
+    xs = np.nonzero(out[..., 3] > 200)[1]
+    assert xs.max() - xs.min() >= 0.7 * 8 * 4
+
+
+def test_tall_cedilla_layout():                        # Ç de 16x32: corpo até a linha 26, cedilha embaixo
+    src = np.zeros((32, 16, 4), np.uint8)
+    src[14:26, 0:8] = (255, 255, 255, 255); src[26:30, 3:5] = (255, 255, 255, 255)
+    out = letras.render_glyph('Ç', src, FONT, letras.SPECIAL['dcd166d99a4b576d']['metrics'], letras.SPECIAL['dcd166d99a4b576d']['aspect'])
+    ys = np.nonzero(out[..., 3] > 200)[0]
+    assert ys.min() >= 10 * 4 and ys.max() <= 31 * 4                      # fica na parte de baixo da textura alta

@@ -39,7 +39,8 @@ COL = dict(outline='#2A1E12', gold_hi='#FFE89A', gold='#F2B630', gold_lo='#B0701
            red='#E5392B', orange='#F7931E', yellow='#FFD43A', shine='#FFF6C8', fill_div='#7A2E10',
            blue_c='#8CC4EA', blue_e='#2F6DA6', face='#FFF8E6', hand='#2A1E12', cross='#E8231E')
 MEDAL_D = 0.75          # diâmetro do medalhão / altura da silhueta
-MEDAL_IN = 0.10         # quanto do raio do medalhão passa por cima da ponta do preenchimento
+MEDAL_IN = -0.02        # borda do medalhão em relação à ponta do preenchimento (negativo: um pouco antes, o preenchimento
+                        # é desenhado depois do medalhão e não pode passar por cima dele)
 DIV_SLANT = 0.20        # inclinação das divisórias ("/": topo para a direita)
 BW, BW_OUT = 6.0, 3.0   # borda dourada e contorno escuro da barra (px da tela)
 SS = 4                  # amostras por eixo em cada texel
@@ -214,8 +215,8 @@ def watch_texture(crossed=False, px=MIRROR_PX):
     w = h = 128
     X, Y = _grid(w, h, px[0] / 4, px[1] / 4)
     W, H = 32 * px[0], 32 * px[1]
-    rc = min(W, H) * 0.44                                  # raio da caixa
-    cx, cy = W / 2, H - rc - 3
+    rc = min(W, H) * 0.40                                  # raio da caixa
+    cx, cy = W / 2, H - rc - 24                            # folga embaixo: o relógio fica longe da barra de vida
     dx, dy = X - cx, Y - cy
     r = np.hypot(dx, dy)
     rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))

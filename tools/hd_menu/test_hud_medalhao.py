@@ -95,7 +95,7 @@ def test_medal_texture_shape():
 
 
 def test_medal_place():
-    for h, want in (('6153c0570df99ae9', (0.240, 0.543)), ('3ff28889dc2f9625', (0.918, 0.586))):   # raio 105 px = 49,8 e 30,1 texels
+    for h, want in (('6153c0570df99ae9', (0.216, 0.543)), ('3ff28889dc2f9625', (0.946, 0.586))):   # raio 105 px = 49,8 e 30,1 texels; borda 2% antes da barra
         cx, cy, d, e = hm.medal_place(hm.SIL[h])
         assert e == hm.WIDEN and d == 0.75
         assert abs(cx * e - (e - 1) / 2 - want[0]) <= 0.005 and abs(cy - want[1]) <= 0.005   # no quad sem alargar
@@ -151,6 +151,7 @@ def test_watch_texture():
             assert img[y, x, 3] == 0
         c = img[72, 64]                                                    # mostrador (abaixo do meio por causa da argola)
         assert c[3] == 255
+        assert (img[-12:, :, 3] == 0).all()                                # folga embaixo: o relógio não encosta na barra
         red = (img[..., 0] > 200) & (img[..., 1] < 80) & (img[..., 2] < 80) & (img[..., 3] > 200)
         assert red.sum() > 300 if crossed else red.sum() == 0
     gold = hm.watch_texture(False)

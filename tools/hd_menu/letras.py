@@ -19,7 +19,8 @@ GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,
 DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
 WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
-OWN_BOX = {'455b345b63177fb0', 'c50ebc7bed24c0f8', 'dcd166d99a4b576d'}   # Õ grandes e Ç alto: cabem na própria caixa
+# Ç de 16x32: o jogo desenha a textura com metade da altura (corpo nas linhas 12-26, cedilha embaixo)
+SPECIAL = {'dcd166d99a4b576d': dict(aspect=GLYPH_ASPECT / 2, metrics=(14, 26))}
 
 # hash de desenho da textura -> caractere (montado do despejo da versão PT-BR; as letras que não estão aqui ficam no xBR)
 CHARS = {
@@ -104,7 +105,10 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     if not bb:
         return None
     m = m.crop(bb)
-    gw = min(m.width * WIDEN_X, (x1 - x0 - 2 * inset) * S * 1.05)   # mais larga, como a original; a larga (M, W) estreita
+    inkw = (x1 - x0 - 2 * inset) * S
+    gw = min(m.width * WIDEN_X, inkw * 1.05)               # mais larga, como a original; a larga (M, W) estreita
+    if ch.isalnum():
+        gw = max(gw, inkw * 0.7)                           # a fina (I) não deixa buraco no espaçamento do jogo
     if abs(gw - m.width) >= 1:
         m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
     by0 = (base - inset) * aspect * S + (t + bb[1] - 4)    # topo da tinta, com a linha de base no lugar
@@ -139,13 +143,13 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     return rgba
 
 
-def render_glyph(ch, src, font, metrics=None):
+def render_glyph(ch, src, font, metrics=None, aspect=GLYPH_ASPECT):
     """letra nova (4x) para a textura original src (RGBA, de pé): branca com degradê, contorno escuro e sombra"""
     box = ink_box(src)
     if box is None:
         return None
     h, w = src.shape[:2]
-    return _render(ch, box, w, h, GLYPH_ASPECT, font, (255, 255, 255), (206, 206, 214), 0.75, 0.55, 0.3, metrics)
+    return _render(ch, box, w, h, aspect, font, (255, 255, 255), (206, 206, 214), 0.75, 0.55, 0.3, metrics)
 
 
 def digit_texture(ch, src, font):
@@ -177,8 +181,10 @@ def build_letras_pack(bin_dir, font, log=print):
             if not f.lower().endswith('.bmp') or h not in CHARS:
                 continue
             src = read_bmp32(os.path.join(src_dir, f))
-            met = None if h in OWN_BOX or src.shape[0] != 16 else metrics.get(h)
-            out = render_glyph(CHARS[h], src, font, met)
+            if h in SPECIAL:
+                out = render_glyph(CHARS[h], src, font, SPECIAL[h]['metrics'], SPECIAL[h]['aspect'])
+            else:
+                out = render_glyph(CHARS[h], src, font, metrics.get(h) if src.shape[0] == 16 else None)
             if out is not None:
                 write_bmp32(os.path.join(out_dir, h + '.bmp'), out); n += 1
     hsrc, hout = os.path.join(bin_dir, 'hd', 'hud', 'fonte'), os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
