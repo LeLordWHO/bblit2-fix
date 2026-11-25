@@ -76,3 +76,17 @@ escolhido fica amarelo-alaranjado e os outros azul-claro. Os números do HUD tam
 2. Rode o `make_pack.py`: ele baixa a fonte para `cache` (com o `OFL.txt`) e grava `bin\hd\letras\<hash>.bmp`.
 
 Letra sem imagem no pacote fica como antes (xBR).
+
+## Fita, cenoura, botões e ícones 3D (0.15)
+
+Também com `[hud] style=1`:
+
+- **Fita do título:** o título branco de uma lista (como "PAUSA JOGADOR 1") ganha uma fita creme atrás.
+- **Cenoura:** o item escolhido (a linha amarela) ganha uma cenoura à esquerda, que vai e volta um pouco.
+- **Botões do controle** (`pad_prompts=2`): A, B, X e Y ficam redondos, cheios na cor do botão, com brilho e letra
+  branca. Com `style=0` fica o desenho de antes.
+- **Ícones 3D do HUD:** a claquete, as folhas da cenoura e a moeda ganham textura nova, no mesmo lugar da original.
+
+O `make_pack.py` grava a fita e a cenoura em `bin\hd\menu` e os ícones 3D em `bin\hd\hud\medalhao`. As folhas e a moeda
+partem das texturas que o mod salva em `bin\hd\hud\fonte`: jogue uma fase antes de gerar o pacote. Sem esses arquivos,
+fica o de antes.
