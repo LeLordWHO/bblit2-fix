@@ -58,7 +58,8 @@ retrato de cada personagem. Os retratos saem das imagens do próprio jogo (o Per
 | Arquivo | O que é |
 |---|---|
 | `medalhao\<hash da silhueta>.bmp` | a moldura da barra, no lugar da silhueta |
-| `medalhao\<hash do preenchimento>.bmp` | o preenchimento amarelo e laranja, com as divisórias |
+| `medalhao\<hash do preenchimento>.bmp` | o preenchimento em degradê (vermelho do lado do medalhão até amarelo), com as divisórias |
+| `medalhao\<hash do espelho>.bmp` | o relógio de bolso no lugar do espelho (normal e riscado) |
 | `medalhao\m_<hash>.bmp` e `.txt` | o medalhão e onde o mod o desenha, preso à silhueta |
 | `medalhao\medalhao_previa.png` | prévia das duas pontas do HUD, para conferir |
 
