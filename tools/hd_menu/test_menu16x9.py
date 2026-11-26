@@ -38,6 +38,122 @@ def test_polar_fill_restores_rings_under_a_label():
     assert (out[~target] == dirty[~target]).all()            # fora da área nada muda
 
 
+def _streaks(img):
+    """faixas claras na diagonal, como as da ilustração (o modelo dos anéis não as tem)"""
+    h, w = img.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    s = (np.sin((x + 0.6 * y) / 23.0) * 0.5 + 0.5) ** 4 * 45
+    return np.clip(img.astype(np.float32) + s[..., None] * np.array([0.6, 0.8, 1.0]), 0, 255).astype(np.uint8)
+
+
+def _old_label(img, text='SAIR', org=(70, 228)):
+    """rótulo como os da ilustração: sombra escura borrada para baixo, contorno vermelho escuro e miolo laranja"""
+    out = img.astype(np.float32)
+    sh = np.zeros(img.shape[:2], np.uint8)
+    cv2.putText(sh, text, (org[0] + 2, org[1] + 9), cv2.FONT_HERSHEY_DUPLEX, 1.4, 255, 12, cv2.LINE_AA)
+    sh = cv2.GaussianBlur(sh.astype(np.float32) / 255, (0, 0), 3)[..., None]
+    out = out * (1 - 0.55 * sh) + np.array([10, 20, 50]) * 0.55 * sh
+    out = out.astype(np.uint8)
+    cv2.putText(out, text, org, cv2.FONT_HERSHEY_DUPLEX, 1.4, (110, 25, 20), 11, cv2.LINE_AA)
+    cv2.putText(out, text, org, cv2.FONT_HERSHEY_DUPLEX, 1.4, (250, 160, 60), 4, cv2.LINE_AA)
+    return out
+
+
+LABEL_BOX = (60, 190, 200, 240)
+
+
+def test_label_mask_follows_the_letters_not_the_box():
+    clean = _streaks(_rings())
+    dirty = _old_label(clean)
+    keep = np.zeros(clean.shape[:2], bool)
+    mask = m.label_mask(dirty, LABEL_BOX, keep)
+    changed = np.abs(dirty.astype(int) - clean.astype(int)).max(2) > 12
+    assert (changed & ~mask).sum() <= 0.01 * changed.sum()           # letras, contorno e sombra
+    x0, y0, x1, y1 = LABEL_BOX
+    assert mask.sum() < 0.75 * (x1 - x0 + 48) * (y1 - y0 + 48)        # não é a caixa inteira
+    assert not mask[y0 - 20, x0 - 20] and not mask[y0 - 20, x1 + 20]  # cantos de cima da caixa ficam como estão
+
+
+def test_label_mask_skips_kept_pixels_and_art_outside_the_box():
+    clean = _streaks(_rings())
+    dirty = _old_label(clean)
+    cv2.circle(dirty, (230, 200), 12, (200, 120, 60), -1)            # desenho marrom encostado, fora da caixa
+    keep = np.zeros(clean.shape[:2], bool); keep[200:215, 100:130] = True
+    mask = m.label_mask(dirty, LABEL_BOX, keep)
+    assert not mask[keep].any()
+    assert not mask[200, 230]
+
+
+def test_erase_changes_only_the_label_and_fills_it():
+    clean = _streaks(_rings())
+    dirty = _old_label(clean)
+    keep = np.zeros(clean.shape[:2], bool)
+    target = m.label_mask(dirty, LABEL_BOX, keep)
+    out = m.erase(dirty, target, ~target, (250.0, 140.0), keep, keep)
+    assert (out[~target] == dirty[~target]).all()                    # nenhuma emenda reta fora das letras
+    err = np.abs(out[target].astype(int) - clean[target].astype(int)).mean()
+    assert err < 8, err
+
+
+def test_erase_carries_the_local_shade_into_the_hole():
+    """o rótulo está numa faixa mais escura que os anéis de longe: o buraco fica como em volta (sem a diferença
+    local, o miolo ficava com a cor dos anéis de longe e a forma das letras antigas aparecia)"""
+    clean = _rings().astype(np.int16)
+    lit = np.zeros(clean.shape[:2], np.uint8); cv2.circle(lit, (130, 215), 110, 1, -1)
+    clean = np.clip(clean - 25 * lit[..., None], 0, 255).astype(np.uint8)
+    dirty = _old_label(clean)
+    keep = np.zeros(clean.shape[:2], bool)
+    target = m.label_mask(dirty, LABEL_BOX, keep)
+    out = m.erase(dirty, target, lit == 0, (250.0, 140.0), keep, keep)
+    err = np.abs(out[target].astype(int) - clean[target].astype(int)).mean()
+    assert err < 5, err
+
+
+def test_glow_mask_takes_the_halo_not_the_icon():
+    clean = _streaks(_rings())
+    img = clean.copy()
+    halo = np.zeros(img.shape[:2], np.float32); cv2.circle(halo, (120, 120), 30, 1.0, -1)
+    halo = cv2.GaussianBlur(halo, (0, 0), 5)[..., None]
+    img = (img * (1 - 0.8 * halo) + np.array([255, 214, 92]) * 0.8 * halo).astype(np.uint8)
+    cv2.circle(img, (120, 120), 20, (200, 200, 200), -1)
+    cv2.circle(img, (120, 120), 20, (10, 10, 10), 2)
+    icon = np.zeros(img.shape[:2], bool); cv2.circle(icon.view(np.uint8), (120, 120), 21, 1, -1)
+    mask = m.glow_mask(img, (90, 90, 150, 150), icon)
+    changed = (np.abs(img.astype(int) - clean.astype(int)).max(2) > 12) & ~icon
+    assert (changed & ~mask).sum() <= 0.01 * changed.sum()
+    assert not mask[icon].any()
+    assert not mask[40, 40] and not mask[200, 200]                   # longe do brilho, nada
+
+
+def test_polar_fill_is_repeatable_with_center_off_the_middle():
+    """os anéis passam da borda da imagem (centro perto de um canto): fora dela não há amostra, e o resultado é
+    sempre o mesmo (o warpPolar do OpenCV deixava lixo fora da imagem e cada chamada dava outro fundo)"""
+    img = _old_label(_streaks(_rings()))
+    target = np.zeros(img.shape[:2], bool); target[180:260, 40:220] = True
+    src = np.ones(img.shape[:2], bool); src[100:270, 0:240] = False
+    outs = [m.polar_fill(img, target, src, (430.0, 40.0)) for _ in range(4)]
+    for o in outs[1:]:
+        assert (o == outs[0]).all()
+
+
+def test_polar_fill_ignores_samples_cut_by_the_image_edge():
+    """anéis lisos: um buraco encostado na borda volta com a cor certa (amostras meio fora da imagem não contam)"""
+    img = np.full((270, 480, 3), 200, np.uint8)
+    target = np.zeros(img.shape[:2], bool); target[100:140, 440:480] = True
+    out = m.polar_fill(img, target, ~target, (250.0, 140.0))
+    assert np.abs(out[target].astype(int) - 200).max() <= 3
+
+
+def test_label_mask_box_past_the_left_edge():
+    clean = _streaks(_rings())
+    dirty = _old_label(clean, org=(4, 228))
+    keep = np.zeros(clean.shape[:2], bool)
+    mask = m.label_mask(dirty, (-20, 190, 140, 240), keep)
+    changed = np.abs(dirty.astype(int) - clean.astype(int)).max(2) > 12
+    changed[:, 160:] = False
+    assert (changed & ~mask).sum() <= 0.02 * changed.sum()
+
+
 def test_outline_sprite_keeps_the_icon_drops_the_glow():
     img = _rings()
     cv2.circle(img, (120, 120), 30, (250, 230, 120), -1)      # brilho amarelo em volta

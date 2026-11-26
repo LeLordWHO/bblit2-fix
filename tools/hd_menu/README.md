@@ -106,8 +106,11 @@ python tools/hd_menu/menu16x9.py minha_tela.png C:\BBLIT2\bin
 
 - A imagem precisa ser 16:9. As caixas de cada ícone e rótulo (`ITEMS` no script) são as da imagem de referência
   (2730x1536) e são ajustadas ao tamanho dela.
-- O script tira os rótulos escritos e o brilho do item marcado e completa os anéis por baixo. Depois recorta os ícones
-  pelo contorno escuro e desenha os rótulos de novo (Lilita One, normal e realçado).
+- O script tira os rótulos escritos e o brilho do item marcado e completa os anéis por baixo. Só troca os pixels das
+  letras antigas (com o contorno e a sombra) e do brilho, nunca a caixa inteira, e leva para dentro a diferença entre a
+  imagem e os anéis medida logo em volta (as faixas de luz da ilustração): não fica emenda reta em volta dos rótulos.
+  Depois recorta os ícones pelo contorno escuro e desenha os rótulos de novo (Lilita One, normal e realçado).
+- Depois de atualizar o script, rode de novo com a mesma imagem: só o `fundo.bmp` muda.
 - Tudo vai para `bin\hd\menu16x9`. Com essa pasta, o mod mostra o menu principal em tela cheia. Ao passar o mouse ou o
   controle sobre um item, o rótulo fica realçado e o ícone ganha brilho. Os cliques continuam indo para os itens do jogo.
 - Para voltar à tela original, apague ou renomeie a pasta.

@@ -60,6 +60,28 @@ def ring_center(img, exclude, step=40, fine=5, samples=200000, seed=0):
     return float(best[1]), float(best[2])
 
 
+def _to_polar(img, center, nr, rmax, angles, interp):
+    """linhas = ângulos, colunas = raios (como o warpPolar); fora da imagem vale 0. O warpPolar do OpenCV deixava
+    lixo nesses pontos e cada chamada dava outro resultado."""
+    cx, cy = center
+    t = (np.arange(angles, dtype=np.float32) * (2 * np.pi / angles))[:, None]
+    r = (np.arange(nr, dtype=np.float32) * (rmax / nr))[None, :]
+    mx = (cx + r * np.cos(t)).astype(np.float32)
+    my = (cy + r * np.sin(t)).astype(np.float32)
+    return cv2.remap(img, mx, my, interp, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+
+def _from_polar(pol, center, nr, rmax, w, h):
+    cx, cy = center
+    angles = pol.shape[0]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    rad = np.hypot(x - cx, y - cy) * (nr / rmax)
+    ang = (np.arctan2(y - cy, x - cx) % (2 * np.pi)) * (angles / (2 * np.pi))
+    wrap = np.concatenate([pol, pol[:1]], 0)              # o ângulo 360 é o 0
+    return cv2.remap(wrap, rad.astype(np.float32), ang.astype(np.float32), cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_REPLICATE)
+
+
 def polar_fill(img, target, source, center, angles=4096):
     """img com os pixels de target trocados pelo fundo de anéis: em coordenadas polares, cada raio é completado ao
     longo do ângulo a partir dos pixels de source (interpolação circular)"""
@@ -67,9 +89,10 @@ def polar_fill(img, target, source, center, angles=4096):
     cx, cy = center
     rmax = float(np.hypot(max(cx, w - cx), max(cy, h - cy))) + 2
     nr = int(np.ceil(rmax))
-    flags = cv2.WARP_POLAR_LINEAR | cv2.INTER_LINEAR
-    pol = cv2.warpPolar(img.astype(np.float32), (nr, angles), (cx, cy), rmax, flags)
-    ok = cv2.warpPolar((source & ~target).astype(np.float32), (nr, angles), (cx, cy), rmax, cv2.WARP_POLAR_LINEAR | cv2.INTER_NEAREST) > 0.5
+    pol = _to_polar(img.astype(np.float32), center, nr, rmax, angles, cv2.INTER_LINEAR)
+    # amostra boa só se toda a vizinhança da interpolação é fonte dentro da imagem (perto da borda o linear mistura o 0
+    # de fora e escurece)
+    ok = _to_polar((source & ~target).astype(np.float32), center, nr, rmax, angles, cv2.INTER_LINEAR) > 0.999
     out = pol.copy()
     t = np.arange(angles, dtype=np.float64)
     for r in range(nr):
@@ -80,7 +103,7 @@ def polar_fill(img, target, source, center, angles=4096):
         tg = t[good]
         for c in range(pol.shape[2]):
             out[:, r, c] = np.interp(t, tg, pol[good, r, c], period=angles)
-    back = cv2.warpPolar(out, (w, h), (cx, cy), rmax, flags | cv2.WARP_INVERSE_MAP)
+    back = _from_polar(out, center, nr, rmax, w, h)
     res = img.astype(np.float32).copy()
     res[target] = back[target]
     return np.clip(res + 0.5, 0, 255).astype(np.uint8)
@@ -92,6 +115,61 @@ def feather(mask, px):
         return mask.astype(np.float32)
     d = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5)
     return np.clip(d / px, 0, 1).astype(np.float32)
+
+
+def label_mask(img, box, keep, sx=1.0):
+    """pixels do rótulo escrito na imagem, dentro de box: letras e contorno (o vermelho passa do azul do fundo), a
+    borda suave em volta e a sombra para baixo. Segue as letras, não a caixa: uma troca em retângulo deixava a
+    emenda reta à vista em volta dos rótulos novos. Nunca em keep (ícones)."""
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])   # caixa cortada à imagem
+    rgb = img.astype(np.int16)
+    core = np.zeros((h, w), np.uint8)
+    core[y0:y1, x0:x1] = rgb[y0:y1, x0:x1, 0] > rgb[y0:y1, x0:x1, 2]
+    core[keep] = 0
+    r1, dy, r2 = max(2, int(round(10 * sx))), max(1, int(round(10 * sx))), max(2, int(round(14 * sx)))
+    near = cv2.dilate(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r1 + 1, 2 * r1 + 1)))
+    down = np.zeros_like(core); down[dy:] = core[:-dy]
+    shadow = cv2.dilate(down, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r2 + 1, 2 * r2 + 1)))
+    mask = (near > 0) | (shadow > 0)
+    lim = np.zeros((h, w), bool)
+    lim[max(0, y0 - r1):min(h, y1 + dy + r2), max(0, x0 - r2):min(w, x1 + r2)] = True
+    return mask & lim & ~keep
+
+
+def glow_mask(img, box, keep, sx=1.0):
+    """brilho amarelo em volta do ícone marcado na imagem, dentro de box: o que puxa para o amarelo (vermelho acima
+    do azul) mais a borda que se apaga no fundo; nunca em keep (o próprio ícone)"""
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])   # caixa cortada à imagem
+    rgb = img.astype(np.int16)
+    core = np.zeros((h, w), np.uint8)
+    core[y0:y1, x0:x1] = rgb[y0:y1, x0:x1, 0] > rgb[y0:y1, x0:x1, 2]
+    core[keep] = 0
+    g = max(2, int(round(28 * sx)))                     # o brilho some uns 25 px depois do amarelo forte
+    mask = cv2.dilate(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1))) > 0
+    lim = np.zeros((h, w), bool)
+    lim[max(0, y0 - g):min(h, y1 + g), max(0, x0 - g):min(w, x1 + g)] = True
+    return mask & lim & ~keep
+
+
+def erase(img, target, source, center, keep, art, sx=1.0):
+    """img com target trocado pelo fundo: os anéis (polar_fill a partir de source) mais a diferença entre a imagem e
+    os anéis (as faixas claras da ilustração), completada para dentro a partir da borda de target (inpaint). Na borda
+    a diferença é a da imagem, então não fica degrau. Ícones e traços de desenho perto da borda não servem de fonte.
+    Fora de target nada muda; a borda de target se mistura em poucos pixels."""
+    k = 2 * max(8, int(round(15 * sx))) + 1
+    near = cv2.dilate(target.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+    model = polar_fill(img, near, source, center).astype(np.float32)   # anéis também na faixa em volta
+    resid = img.astype(np.float32) - model
+    unknown = target | (near & (keep | (art & (np.abs(resid).max(2) > 60))))
+    fill = np.dstack([cv2.inpaint(np.ascontiguousarray(resid[..., c]), unknown.astype(np.uint8),
+                                  max(3, int(round(6 * sx))), cv2.INPAINT_TELEA) for c in range(3)])
+    filled = model + fill
+    inside = (target | keep).astype(np.uint8)             # sem degradê junto do ícone: o brilho sai inteiro
+    fe = max(1.0, 4.0 * sx)
+    wgt = (np.clip(cv2.distanceTransform(inside, cv2.DIST_L2, 5) / fe, 0, 1) * target)[..., None]
+    return np.clip(img.astype(np.float32) * (1 - wgt) + filled * wgt + 0.5, 0, 255).astype(np.uint8)
 
 
 # ---------------------------------------------------------------- ícones
@@ -235,26 +313,18 @@ def build_menu16x9(ref_path, bin_dir, font_path, log=print):
         icon = np.zeros((h, w), bool); icon[ib[1]:ib[3], ib[0]:ib[2]] = a > (0.5 if i == GLOW_ITEM else 0.05)
         d = 1 if i == GLOW_ITEM else 5                   # no item com brilho, a borda colorida em volta também sai
         icons |= cv2.dilate(icon.astype(np.uint8), np.ones((d, d), np.uint8)) > 0
-        rect_t[max(0, lb[1] - m):lb[3] + m, max(0, lb[0] - m):lb[2] + m] = True
-        if i == GLOW_ITEM:                               # brilho do item marcado na imagem: tudo fora do ícone na caixa
+        rect_t[max(0, lb[1] - m):lb[3] + m, max(0, lb[0] - m):lb[2] + m] = True   # caixas: não servem de fonte
+        if i == GLOW_ITEM:                               # brilho do item marcado na imagem
             g = max(4, int(30 * sx))
             glow_t[max(0, ib[1] - g):ib[3] + g, max(0, ib[0] - g):ib[2] + g] = True
-    rect_t &= ~icons; glow_t &= ~icons
+    target = np.zeros((h, w), bool)
+    for i, (n, t, ib, lb) in enumerate(items):
+        target |= label_mask(img, lb, icons, sx)
+        if i == GLOW_ITEM:
+            g = max(4, int(30 * sx))
+            target |= glow_mask(img, (ib[0] - g, ib[1] - g, ib[2] + g, ib[3] + g), icons, sx)
     source = ~content & ~rect_t & ~glow_t
-    model = polar_fill(img, rect_t | glow_t, source, center).astype(np.float32)    # anéis sem nada por cima
-    diff = np.abs(img.astype(np.float32) - model).max(2)
-    lab = cv2.dilate(((diff > 14) & rect_t).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))) > 0
-    target = (lab & ~icons) | glow_t
-    # emenda: a diferença entre a imagem e o modelo numa faixa em volta da área trocada é levada para dentro dela
-    band = (cv2.dilate(target.astype(np.uint8), np.ones((61, 61), np.uint8)) > 0) & ~target & ~icons & ~art
-    dimg = (img.astype(np.float32) - model) * band[..., None]
-    num = cv2.GaussianBlur(dimg, (0, 0), 18)
-    den = cv2.GaussianBlur(band.astype(np.float32), (0, 0), 18)[..., None]
-    corr = np.where(den > 1e-3, num / np.maximum(den, 1e-3), 0)
-    filled = model + corr
-    inside = (target | icons).astype(np.uint8)            # sem degradê junto do ícone: o brilho sai inteiro
-    wgt = (np.clip(cv2.distanceTransform(inside, cv2.DIST_L2, 5) / 10.0, 0, 1) * target)[..., None]
-    plate = np.clip(img.astype(np.float32) * (1 - wgt) + filled * wgt + 0.5, 0, 255).astype(np.uint8)
+    plate = erase(img, target, source, center, icons, art, sx)
     out = os.path.join(bin_dir, 'hd', 'menu16x9')
     os.makedirs(out, exist_ok=True)
     write_bmp32(os.path.join(out, 'fundo.bmp'), np.concatenate([plate, np.full((h, w, 1), 255, np.uint8)], 2))
