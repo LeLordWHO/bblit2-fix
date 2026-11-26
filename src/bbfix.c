@@ -3420,7 +3420,12 @@ static const char *toon_fs_ao =
     "    }\n"
     "  }\n"
     "  float s3 = acc.r + acc.g + acc.b, amt = min(1.0, wc); vec3 ch = vec3(0.333333);\n"
-    "  if (wc > 0.0 && s3 > 1e-4) ch += (acc / s3 - ch) * amt;\n"
+    // quem recebe já tem essa cor (grama na dobra da grama): menos tinta, na proporção da diferença (toon.c)
+    "  if (wc > 0.0 && s3 > 1e-4) {\n"
+    "    vec3 e = acc / s3 - ch, me = texture2D(ctex, p / asz).rgb; float sm = me.r + me.g + me.b;\n"
+    "    vec3 f = sm > 1e-4 ? acc / s3 - me / sm : e; float dn = dot(e, e);\n"
+    "    ch += e * amt * (dn > 1e-12 ? min(1.0, sqrt(dot(f, f) / dn)) : 0.0);\n"
+    "  }\n"
     "  gl_FragColor = vec4(min(1.0, 1.5 * 2.0 * sum / 12.0), meio, ch.r, ch.g);\n"
     "}\n";
 static const char *toon_fs_blur =                  // desfoque que respeita a profundidade: 9 amostras na direção dir

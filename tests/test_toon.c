@@ -478,17 +478,29 @@ static void test_sun_factor(void) {      // f = 1 + sun·0,7·(meio − 0,75), m
     CHECK(fabsf(toon_sun_factor(up, Ls, 0.35f) - 1) < 0.04f);
 }
 static void test_bounce_chroma(void) {   // cor rebatida: proporção r:g:b, puxada para o neutro onde há pouco em volta
-    float o[3], g[3] = { 0.2f, 0.6f, 0.2f }, z[3] = { 0, 0, 0 };
-    toon_bounce_chroma(g, 0, 12, o);                                // nada em volta: neutro
+    float o[3], g[3] = { 0.2f, 0.6f, 0.2f }, z[3] = { 0, 0, 0 }, gray[3] = { 0.4f, 0.4f, 0.4f };
+    toon_bounce_chroma(g, 0, 12, gray, o);                          // nada em volta: neutro
     CHECK(near1(o[0], 1 / 3.f, 1e-5f) && near1(o[1], 1 / 3.f, 1e-5f) && near1(o[2], 1 / 3.f, 1e-5f));
-    toon_bounce_chroma(z, 4, 12, o);                                // em volta só preto: neutro (sem cor para tingir)
+    toon_bounce_chroma(z, 4, 12, gray, o);                          // em volta só preto: neutro (sem cor para tingir)
     CHECK(near1(o[0], 1 / 3.f, 1e-5f) && near1(o[1], 1 / 3.f, 1e-5f));
     float acc[3] = { 0.2f * 1, 0.6f * 1, 0.2f * 1 };                // peso 1 em 12 amostras: quantidade = min(1, 12·1/12) = 1
-    toon_bounce_chroma(acc, 1, 12, o);
+    toon_bounce_chroma(acc, 1, 12, gray, o);                        // grama nos pés cinza: a cor toda
     CHECK(near1(o[0], 0.2f, 1e-4f) && near1(o[1], 0.6f, 1e-4f) && near1(o[2], 0.2f, 1e-4f));
+    toon_bounce_chroma(acc, 1, 12, NULL, o);                        // sem a cor de quem recebe: como no cinza
+    CHECK(near1(o[1], 0.6f, 1e-4f));
     float half[3] = { 0.2f * 0.5f, 0.6f * 0.5f, 0.2f * 0.5f };      // peso 0,5: metade do caminho até a cor
-    toon_bounce_chroma(half, 0.5f, 12, o);
+    toon_bounce_chroma(half, 0.5f, 12, gray, o);
     CHECK(near1(o[1], (1 / 3.f + 0.6f) / 2, 1e-4f) && near1(o[0] + o[1] + o[2], 1, 1e-5f));
+}
+static void test_bounce_same_color(void) {   // grama em grama (dobra do terreno): nada a tingir (os "raios verdes")
+    float o[3], acc[3] = { 0.2f, 0.6f, 0.2f }, grass[3] = { 0.1f, 0.3f, 0.1f }, wood[3] = { 0.5f, 0.33f, 0.17f };
+    toon_bounce_chroma(acc, 1, 12, grass, o);                       // mesma proporção, mais escura: neutro
+    CHECK(near1(o[0], 1 / 3.f, 1e-4f) && near1(o[1], 1 / 3.f, 1e-4f) && near1(o[2], 1 / 3.f, 1e-4f));
+    toon_bounce_chroma(acc, 1, 12, wood, o);                        // grama na madeira: cor bem diferente, a cor toda
+    CHECK(near1(o[0], 0.2f, 1e-4f) && near1(o[1], 0.6f, 1e-4f));
+    float mid[3] = { 0.25f, 0.45f, 0.25f };                         // meio do caminho entre o cinza e a grama: parte
+    toon_bounce_chroma(acc, 1, 12, mid, o);
+    CHECK(o[1] > 1 / 3.f + 0.02f && o[1] < 0.6f - 0.02f && near1(o[0] + o[1] + o[2], 1, 1e-5f));
 }
 static void test_light_factor(void) {    // fator final sobre a cor do jogo, de 0 a 2
     const float *Ls = toon_light_side; float o[3], neu[3] = { 1 / 3.f, 1 / 3.f, 1 / 3.f }, gr[3] = { 0.2f, 0.6f, 0.2f };
@@ -517,7 +529,7 @@ int main(void) {
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
-    test_sun_factor(); test_bounce_chroma(); test_light_factor();
+    test_sun_factor(); test_bounce_chroma(); test_bounce_same_color(); test_light_factor();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;

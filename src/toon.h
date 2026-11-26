@@ -109,9 +109,10 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
 // sol: meio = 0,5 + 0,5·(n·L); f = 1 + sun·0,7·(meio − 0,75) (sun de 0 a 1; meio 0,75 = neutro)
 float toon_sun_factor(const float n[3], const float L[3], float sun);
 // cor rebatida: acc = soma de peso·cor das amostras que a superfície enxerga, ws = soma dos pesos, n = amostras.
-// Proporção r:g:b de acc (soma 1), puxada para o neutro (1/3 cada) conforme a quantidade min(1, 12·ws/n);
+// Proporção r:g:b de acc (soma 1), puxada para o neutro (1/3 cada) conforme a quantidade min(1, 12·ws/n) e o quanto
+// a cor de quem recebe (self, rgb; NULL = cinza) difere dela: mesma proporção (grama na grama) = neutro.
 // sem peso ou sem cor: neutro
-void toon_bounce_chroma(const float acc[3], float ws, int n, float out[3]);
+void toon_bounce_chroma(const float acc[3], float ws, int n, const float self[3], float out[3]);
 // fator final sobre a cor do jogo: (sol só no cenário, obj = 0) × (1 − contact·occ) × mix(1, 3·chroma, bounce),
 // cada canal entre 0 e 2
 void toon_light_factor(float occ, float meio, const float chroma[3], int obj, float contact, float sun, float bounce, float out[3]);
