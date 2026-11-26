@@ -3386,8 +3386,8 @@ static const char *toon_fs_ao =
     "  }\n"
     "  return got;\n"
     "}\n"
-    // normal do sol (toon_sun_normal, toon.c): pontos a ±s texels pesados pela superfície deles (normal a até 25° da
-    // local conta, some até 30°) e pela corda até eles (até 30° do plano local, some até 45°): a luz passa de um
+    // normal do sol (toon_sun_normal, toon.c): pontos a ±s e ±s/2 texels pesados pela superfície deles (normal a até
+    // 45° da local conta, some até 50°) e pela corda até eles (até 45° do plano local, some até 60°): a luz passa de um
     // triângulo do terreno ao outro sem degrau, e não entorta perto de paredes e cantos
     "bool lnorm(vec2 q, out vec3 Q, out vec3 nq) {\n"
     "  float dq = dep(q); vec3 a, b; Q = vec3(0.0); nq = vec3(0.0);\n"
@@ -3400,13 +3400,13 @@ static const char *toon_fs_ao =
     "}\n"
     "vec3 sunt(vec2 p, vec2 dir, float s, vec3 P, vec3 nl, vec3 tl) {\n"
     "  vec3 acc = vec3(0.0), Q, nq; float W = 0.0;\n"
-    "  for (int k = 0; k < 2; k++) {\n"
-    "    float sg = k == 0 ? 1.0 : -1.0; vec2 q = p + dir * s * sg;\n"
+    "  for (int k = 0; k < 4; k++) {\n"
+    "    float sg = (k == 0 || k == 2) ? 1.0 : -1.0, r = k < 2 ? s : floor((s + 1.0) * 0.5); vec2 q = p + dir * r * sg;\n"
     "    if (!inside(q) || !lnorm(q, Q, nq)) continue;\n"
     "    vec3 v = (Q - P) * sg; float lv = length(v);\n"
     "    if (!(lv > 0.0)) continue;\n"
-    "    float wk = clamp((dot(nq, nl) - 0.8660) / 0.0403, 0.0, 1.0) * clamp((0.7071 - abs(dot(v, nl)) / lv) / 0.2071, 0.0, 1.0);\n"
-    "    acc += wk * v; W += wk;\n"
+    "    float wk = clamp((dot(nq, nl) - 0.6428) / 0.0643, 0.0, 1.0) * clamp((0.8660 - abs(dot(v, nl)) / lv) / 0.1589, 0.0, 1.0);\n"
+    "    acc += wk * v / lv; W += wk;\n"
     "  }\n"
     "  float la = length(acc), m = min(W, 1.0), lt = length(tl);\n"
     "  return (la > 0.0 ? acc / la * m : vec3(0.0)) + (lt > 0.0 ? tl / lt : vec3(0.0)) * (1.0 - m);\n"
@@ -3429,7 +3429,7 @@ static const char *toon_fs_ao =
     "  if (!(ln > 0.0)) return;\n"
     "  n = (dot(n, P) > 0.0 ? -n : n) / ln;\n"
     "  float pxu = K / (-P.z) * ((box.z - box.x) * asz.x / (orr.y - orr.x));\n"   // texels por unidade a essa distância
-    "  float sr = clamp(floor(2.0 * R * pxu + 0.5), 1.0, 24.0);\n"                       // raio do plano do sol: 2R
+    "  float sr = clamp(floor(4.0 * R * pxu + 0.5), 1.0, 48.0);\n"                       // raio do plano do sol: 4R
     "  vec3 ns = cross(sunt(p, vec2(1.0, 0.0), sr, P, n, tx), sunt(p, vec2(0.0, 1.0), sr, P, n, ty)); float lns = length(ns);\n"
     "  ns = lns > 0.0 ? (dot(ns, P) > 0.0 ? -ns : ns) / lns : n;\n"
     "  float meio = 0.5 + 0.5 * dot(ns, Lsun);\n"
@@ -3443,7 +3443,7 @@ static const char *toon_fs_ao =
     "    if (dq >= 0.9999) continue;\n"
     "    vec3 v = viewp(q, dq) - P; float L = length(v);\n"
     "    if (L > R || L < 1e-6) continue;\n"
-    "    float cs = (dot(v, n) / L - 0.42) / 0.58 * 1.3;\n"   // dobras de até 25° do terreno não escurecem
+    "    float cs = (dot(v, n) / L - 0.766) / 0.234 * 2.2;\n"   // dobras de até ~45° do terreno não escurecem (toon.c)
     "    if (cs > 0.0) {\n"
     "      float w = cs * (1.0 - (L / R) * (L / R)); sum += w;\n"
     "      if (usecol > 0.5 && (usescene < 0.5 || texture2D(stex, uvd(q)).r >= dq - 30.0 / 65536.0)) { acc += w * texture2D(ctex, q / asz).rgb; wc += w; }\n"

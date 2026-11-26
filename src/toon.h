@@ -101,14 +101,15 @@ float toon_ao_radius_px(const TOON_CAM *c, float R, float D);
 // referência do shader das sombras de contato: oclusão (0 a 1) no pixel (x, y) de uma grade de profundidades (1 = céu).
 // Normal pela profundidade dos vizinhos (em cada eixo, o lado mais parecido), 12 amostras numa espiral de 3 voltas
 // (ângulo inicial rot·π/8); amostra fora da viewport, no céu ou mais longe que R não conta; termo =
-// max(0, dot(v/|v|, n) - 0,42)/0,58·1,3·(1 - (|v|/R)²) (dobras de até 25° não escurecem); oclusão = min(1, 1,5·2·soma/12)
+// max(0, dot(v/|v|, n) - sen 50°)/(1 - sen 50°)·2,2·(1 - (|v|/R)²) (dobras de até ~45° do terreno não escurecem; o
+// canto de parede como antes); oclusão = min(1, 1,5·2·soma/12)
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot);
 // normal para a luz do sol no pixel (x, y): o plano em volta, num raio Rs (unidades do mundo, em pixels como o raio das
-// sombras, cortado entre 1 e 24). Em cada eixo, os pontos a ±s pixels pesam pela superfície deles (normal a até 25° da
-// local: peso 1; some até 30°: dobra rasa do terreno conta, parede e canto nunca) e pela corda até eles (até 30° do
-// plano local; some até 45°: degrau de objeto baixo). Os dois inteiros: a corda entre eles (a normal passa de uma face
-// à outra sem degrau); o peso que faltar vem do vizinho, como nas sombras. Virada para a câmera; 0 = céu, fora da
-// viewport ou sem vizinhos
+// sombras, cortado entre 1 e 48). Em cada eixo, os pontos a ±s e ±s/2 pixels pesam pela superfície deles (normal a até
+// 45° da local: peso 1; some até 50°: dobra do terreno conta, parede e canto de 90° nunca) e pela corda até eles (até
+// 45° do plano local; some até 60°: degrau de objeto baixo). A tangente é a soma das direções das cordas (a normal passa
+// de uma face à outra sem degrau); o peso que faltar vem do vizinho, como nas sombras. Virada para a câmera; 0 = céu,
+// fora da viewport ou sem vizinhos
 int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]);
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)

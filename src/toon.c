@@ -302,6 +302,8 @@ static int ao_tangent(const float *d, int w, int h, int x, int y, int dx, int dy
     return got;
 }
 
+#define AO_BIAS 0.766f   // sen 50°: dobras de até ~45° do terreno não escurecem
+#define AO_GAIN 2.2f   // o canto de parede e o contato sob os personagens com a mesma força de antes
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot) {
     if (!ao_inside(c, w, h, x, y)) return 0;
     float dc = depth01[y * w + x];
@@ -326,7 +328,7 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
         for (int k = 0; k < 3; k++) v[k] = Q[k] - P[k];
         float L = sqrtf(dot3(v, v));
         if (L > R || L < 1e-6f) continue;
-        float cs = (dot3(v, n) / L - 0.42f) / 0.58f * 1.3f;   // dobras de até 25° (terreno) não escurecem; canto de parede como antes
+        float cs = (dot3(v, n) / L - AO_BIAS) / (1 - AO_BIAS) * AO_GAIN;   // dobras do terreno não escurecem
         if (cs > 0) sum += cs * (1 - (L / R) * (L / R));
     }
     float occ = 1.5f * 2 * sum / 12;
@@ -348,25 +350,24 @@ static int local_normal(const float *d, int w, int h, int x, int y, const TOON_C
     return ao_tangent(d, w, h, x, y, 1, 0, c, P, tx) && ao_tangent(d, w, h, x, y, 0, 1, c, P, ty) && cross_cam(tx, ty, P, n);
 }
 static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-// tangente larga no eixo (dx, dy): pontos a ±s pixels pesados pela superfície deles: normal a até 25° da local (nl)
-// conta inteira, some até 30° (dobra rasa do terreno sim; parede, canto, outro objeto não, a qualquer distância, então
-// a normal não entorta ao chegar perto de um canto); e a corda até eles a até 30° do plano local, some até 45° (degrau
-// de um objeto baixo no chão). Os dois inteiros: a corda entre eles; um: a corda até ele; o peso que faltar vem da
-// tangente local tl (direções unitárias, misturadas)
+// tangente larga no eixo (dx, dy): pontos a ±s e ±s/2 pixels pesados pela superfície deles (normal a até 45° da local
+// conta inteira, some até 50°: dobra do terreno conta, parede e canto de 90° nunca, a qualquer distância, então a normal
+// não entorta perto deles) e pela corda até eles (até 45° do plano local, some até 60°: degrau de objeto baixo). Soma
+// das direções unitárias das cordas (sentido +eixo); o peso que faltar vem da tangente local tl
 static void sun_tangent(const float *d, int w, int h, int x, int y, int dx, int dy, int s, const TOON_CAM *c,
                         const float P[3], const float nl[3], const float tl[3], float t[3]) {
     float acc[3] = { 0, 0, 0 }, W = 0;
-    for (int k = 0; k < 2; k++) {
-        int sg = k ? -1 : 1, qx = x + sg * s * dx, qy = y + sg * s * dy;
+    for (int k = 0; k < 4; k++) {
+        int sg = k & 1 ? -1 : 1, r = k < 2 ? s : (s + 1) / 2, qx = x + sg * r * dx, qy = y + sg * r * dy;
         if (!ao_inside(c, w, h, qx, qy)) continue;
         float Q[3], nq[3], a[3], b[3];
         if (!local_normal(d, w, h, qx, qy, c, Q, nq, a, b)) continue;
         float v[3] = { (Q[0] - P[0]) * sg, (Q[1] - P[1]) * sg, (Q[2] - P[2]) * sg }, lv = sqrtf(dot3(v, v));
         if (!(lv > 0)) continue;
-        float wn = clamp01((dot3(nq, nl) - 0.8660f) / 0.0403f);          // cos 30° .. cos 25°
-        float wc = clamp01((0.7071f - fabsf(dot3(v, nl)) / lv) / 0.2071f);   // sen 45° .. sen 30°
+        float wn = clamp01((dot3(nq, nl) - 0.6428f) / 0.0643f);           // cos 50° .. cos 45°
+        float wc = clamp01((0.8660f - fabsf(dot3(v, nl)) / lv) / 0.1589f);   // sen 60° .. sen 45°
         float wk = wn * wc;
-        for (int j = 0; j < 3; j++) acc[j] += wk * v[j];
+        for (int j = 0; j < 3; j++) acc[j] += wk * v[j] / lv;
         W += wk;
     }
     float lt = sqrtf(dot3(tl, tl)), la = sqrtf(dot3(acc, acc)), m = W < 1 ? W : 1;
@@ -376,8 +377,8 @@ int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON
     if (!ao_inside(c, w, h, x, y)) return 0;
     float P[3], tx[3], ty[3], nl[3], wx[3], wy[3];
     if (!local_normal(depth01, w, h, x, y, c, P, nl, tx, ty)) return 0;
-    float D = -P[2], r = D > 0 ? Rs * c->K / D * (c->vw / (c->r - c->l)) : 24;
-    int s = r < 1 ? 1 : r > 24 ? 24 : (int)(r + 0.5f);
+    float D = -P[2], r = D > 0 ? Rs * c->K / D * (c->vw / (c->r - c->l)) : 48;
+    int s = r < 1 ? 1 : r > 48 ? 48 : (int)(r + 0.5f);
     sun_tangent(depth01, w, h, x, y, 1, 0, s, c, P, nl, tx, wx);
     sun_tangent(depth01, w, h, x, y, 0, 1, s, c, P, nl, ty, wy);
     if (!cross_cam(wx, wy, P, out)) memcpy(out, nl, sizeof nl);
