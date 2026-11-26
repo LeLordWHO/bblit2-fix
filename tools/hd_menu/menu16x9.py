@@ -117,15 +117,16 @@ def feather(mask, px):
     return np.clip(d / px, 0, 1).astype(np.float32)
 
 
-def label_mask(img, box, keep, sx=1.0):
+def label_mask(img, box, keep, sx=1.0, core=None):
     """pixels do rótulo escrito na imagem, dentro de box: letras e contorno (o vermelho passa do azul do fundo), a
     borda suave em volta e a sombra para baixo. Segue as letras, não a caixa: uma troca em retângulo deixava a
     emenda reta à vista em volta dos rótulos novos. Nunca em keep (ícones)."""
     h, w = img.shape[:2]
     x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])   # caixa cortada à imagem
     rgb = img.astype(np.int16)
+    sel = rgb[..., 0] > rgb[..., 2] if core is None else core       # core: letras de outra cor (máscara pronta)
     core = np.zeros((h, w), np.uint8)
-    core[y0:y1, x0:x1] = rgb[y0:y1, x0:x1, 0] > rgb[y0:y1, x0:x1, 2]
+    core[y0:y1, x0:x1] = sel[y0:y1, x0:x1]
     core[keep] = 0
     r1, dy, r2 = max(2, int(round(10 * sx))), max(1, int(round(10 * sx))), max(2, int(round(14 * sx)))
     near = cv2.dilate(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r1 + 1, 2 * r1 + 1)))
@@ -231,9 +232,9 @@ def _words(text, font, space):
     return xs, x - space
 
 
-def render_label(text, cap_px, font_path, hl=False, max_w=None):
+def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
     """rótulo cartunizado: degradê de cima para baixo, contorno escuro grosso, sombra suave. Devolve RGBA
-    pré-multiplicado e a distância do topo da imagem ao topo das maiúsculas"""
+    pré-multiplicado e a distância do topo da imagem ao topo das maiúsculas. colors = (topo, base) troca o degradê"""
     probe = ImageFont.truetype(font_path, 200)
     l, t, r, b = probe.getbbox('H')
     size = max(8, int(round(200 * cap_px / max(1, b - t))))
@@ -267,6 +268,8 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None):
         top, bot, edge = np.array([255, 251, 200]), np.array([255, 196, 40]), np.array([92, 36, 6])
     else:
         top, bot, edge = np.array([255, 214, 92]), np.array([238, 112, 22]), np.array([74, 22, 6])
+    if colors is not None:
+        top, bot = np.array(colors[0]), np.array(colors[1])
     grad = top[None, None, :] * (1 - t[..., None]) + bot[None, None, :] * t[..., None]
     shine = np.clip(1 - np.abs(t - 0.18) / 0.12, 0, 1)[..., None] * 0.35          # faixa clara perto do topo
     grad = grad + (255 - grad) * shine
