@@ -206,9 +206,9 @@ def build_som16x9(ref_path, bin_dir, font_path, log=print, cache=None):
              '[fundo]', 'w=%d' % w, 'h=%d' % h, 'centro=%.0f,%.0f' % center]
     for k, b in enumerate(bars):
         r, q = b['barra'], b['puxador']
-        rad = (r[3] - r[1]) // 2
-        area = (r[0], min(r[1], q[1]), r[2], max(r[3], q[3]))
-        lines += ['[barra%d]' % k, 'nome=%s' % b['nome'], 'inicio=%d' % (r[0] + rad), 'fim=%d' % (r[2] - rad),
+        half = kw // 2                              # volume 0 e 1: o puxador encosta nas pontas e cobre o resto
+        area = (r[0], min(r[1], q[1]), r[2], max(r[3], q[3]))   # da faixa (antes sobrava um fio de ouro no volume 0)
+        lines += ['[barra%d]' % k, 'nome=%s' % b['nome'], 'inicio=%d' % (r[0] + half), 'fim=%d' % (r[2] - half),
                   'faixa=%d,%d' % (r[0], r[1]), 'puxador_y=%d' % (r[1] + (r[3] - r[1]) // 2 - kh // 2),
                   'area=%d,%d,%d,%d' % area, 'menos=%d,%d,%d,%d' % b['menos'], 'mais=%d,%d,%d,%d' % b['mais']]
     area = (min(vi[0], vl[0]), vi[1], max(vi[2], vl[2]), vl[3])

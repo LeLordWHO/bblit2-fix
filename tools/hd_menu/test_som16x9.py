@@ -81,3 +81,25 @@ def test_build_on_synthetic_art(tmp_path):
     row = fundo[(y0 + y1) // 2, x0 + 40:x1 - 40]
     gold = (row[:, 0] > 200) & (row[:, 1] > 140) & (row[:, 2] < 120)
     assert gold.sum() == 0                                                  # a barra vazia no lugar da cheia
+
+
+@needs_font
+def test_knob_hides_the_strip_ends(tmp_path):
+    """volume 0 e 1: o puxador cobre o que sobra da faixa cheia (ou vazia) na ponta; nada de ouro com o volume em 0"""
+    _, p = _art(tmp_path)
+    out = s.build_som16x9(p, str(tmp_path), FONT, log=lambda *a: None)
+    sec, lay = None, {}
+    for ln in open(os.path.join(out, 'layout.ini'), encoding='latin-1'):
+        ln = ln.strip()
+        if ln.startswith('['):
+            sec = ln[1:-1]; lay[sec] = {}
+        elif '=' in ln and sec:
+            k, v = ln.split('=', 1); lay[sec][k] = v
+    from hud import read_bmp32
+    kw = read_bmp32(os.path.join(out, 'puxador.bmp')).shape[1]
+    cw = read_bmp32(os.path.join(out, 'cheia.bmp')).shape[1]
+    for k in (0, 1):
+        b = lay['barra%d' % k]
+        x0, x1, sx = int(b['inicio']), int(b['fim']), int(b['faixa'].split(',')[0])
+        assert x0 - sx <= kw // 2                     # volume 0: a faixa cheia vai até o centro do puxador
+        assert sx + cw - x1 <= kw // 2                # volume 1: a ponta vazia, do centro do puxador ao fim
