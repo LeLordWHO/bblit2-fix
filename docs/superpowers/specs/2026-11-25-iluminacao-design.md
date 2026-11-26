@@ -39,7 +39,7 @@ tingir de leve o que está perto dela, como a luz rebatida.
 | Efeito | Escolhida | Descartadas |
 |---|---|---|
 | Luz do sol | Por pixel, com a normal tirada da profundidade do pré-passe (o mesmo cálculo das sombras de contato), suavizada pelo desfoque que respeita a profundidade | Por vértice, como o volume: o cenário vem em blocos grandes e as normais dos pontos não são confiáveis; mais trabalho e risco no caminho da repetição |
-| Luz rebatida | Em tela, meia resolução: as mesmas amostras das sombras de contato leem a cor da imagem do quadro anterior (já resolvida para o pós-processamento) | Cópia nova da cor do quadro atual: exige resolver o MSAA duas vezes por quadro; o atraso de um quadro (7 ms a 144 Hz) não aparece numa luz suave |
+| Luz rebatida | Em tela, meia resolução: as mesmas amostras das sombras de contato leem a cor da cena do próprio quadro, copiada antes do HUD (ver "Decidido na construção") | Cópia nova da cor do quadro atual: exige resolver o MSAA duas vezes por quadro; o atraso de um quadro (7 ms a 144 Hz) não aparece numa luz suave |
 | Composição | Um passe só, "modulação 2×": fator de 0 a 2 sobre a cor do jogo (abaixo de 1 escurece, acima clareia), com o mesmo teste de profundidade das sombras de contato | Passes separados: mais leituras de tela e risco de ordem entre eles |
 
 ## Como funciona
@@ -48,7 +48,7 @@ tingir de leve o que está perto dela, como a luz rebatida.
    rebatida (cor). As texturas de meia resolução ganham cor (RGBA).
 2. A luz do sol é `meio = 0.5 + 0.5 · (n · L)`, levada ao fator `1 + sun · 0,7 · (meio − 0,75)`: a face média (virada para a
    câmera) não muda, então o brilho geral da cena fica igual (medido: média da imagem 72,7/97,0/57,4 com, 72,5/96,6/57,9 sem).
-3. A luz rebatida soma, para cada amostra que a superfície "enxerga" (mesma regra da oclusão), a cor do quadro anterior
+3. A luz rebatida soma, para cada amostra que a superfície "enxerga" (mesma regra da oclusão), a cor da cena (deste quadro, antes do HUD)
    naquele ponto, pesada pelo cosseno e pela distância; o resultado multiplica a cor do jogo:
    `cor × (1 + bounce · rebatida)`. Amostras onde há HUD, menus ou sprites na frente (profundidade da lista principal)
    não contam.
@@ -69,8 +69,9 @@ ini, desligado e o dobro, para comparar.
 
 ## Decidido na construção
 
-- A rebatida lê uma cópia própria da imagem do quadro anterior, reduzida para a meia resolução do passe (um blit por
-  quadro). Lendo a textura do pós-processamento direto, as vistas de diagnóstico se realimentavam e apagavam a cor.
+- A rebatida lê uma cópia própria da cor da cena do quadro atual, feita no mesmo momento da cópia da profundidade
+  (antes do HUD: FBO resolvido -> FX_FULL -> meia resolução). A primeira versão lia o quadro anterior; a revisão da
+  etapa 2 trocou para o atual, sem atraso nem HUD na cor. Lendo a textura do pós-processamento direto, as vistas de diagnóstico se realimentavam e apagavam a cor.
 - Quantidade da rebatida: `min(1, peso)` (um peso inteiro nas 12 amostras já dá a cor toda); com `3·peso/12` a cor
   ficava abaixo de um nível de 8 bits.
 - Padrões 50/40: com 35/30 a diferença quase não aparecia nas fotos; o dobro (70/60) ainda fica natural.
@@ -79,7 +80,7 @@ ini, desligado e o dobro, para comparar.
 ## Etapas
 
 1. **L1 luz do sol**: normal no passe das sombras, fator do sol, composição 2×, opção, vista de diagnóstico, testes da conta.
-2. **L2 luz rebatida**: leitura da cor do quadro anterior, soma ponderada, opção, vista, testes da conta.
+2. **L2 luz rebatida**: leitura da cor da cena do quadro (antes do HUD), soma ponderada, opção, vista, testes da conta.
 3. **L3 teste no jogo**: fases variadas, HUD, pausa, tela dividida, Brilho do menu Vídeo, medição de tempo no log, fotos
    ligado × desligado; revisão independente (Fable).
 

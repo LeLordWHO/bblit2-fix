@@ -64,8 +64,10 @@ static void test_scale(void) {
     m16_scale(&s, &d3);                                    // 4 -> 3: a coluna do meio pega metade de cada lado
     CHECK(d3.px[0] == 200 && abs(d3.px[4] - 100) <= 1 && d3.px[8] == 0);
     M16_IMG u = { 8, 8, malloc(256) };
-    m16_scale(&s, &u);                                     // ampliação: cópia dos pixels
-    CHECK(u.px[0] == 200 && u.px[(0 * 8 + 3) * 4] == 200 && u.px[(0 * 8 + 4) * 4] == 0);
+    m16_scale(&s, &u);                                     // ampliação bilinear (4K): a borda vira uma rampa suave
+    CHECK(u.px[0] == 200 && u.px[(0 * 8 + 7) * 4] == 0);  // as pontas ficam com a cor da borda
+    CHECK(abs(u.px[(0 * 8 + 3) * 4] - 150) <= 1 && abs(u.px[(0 * 8 + 4) * 4] - 50) <= 1);
+    CHECK(u.px[(5 * 8 + 3) * 4 + 3] == u.px[(0 * 8 + 3) * 4 + 3]);   // as linhas iguais continuam iguais
     m16_free(&s); m16_free(&d); m16_free(&d3); m16_free(&u);
 }
 static void test_over(void) {
@@ -92,8 +94,32 @@ static void test_fit_hit(void) {
     CHECK(m16_hit(&L, g, (int)(400 * g.s), g.oy + (int)(1000 * g.s)) == 0);
 }
 
+// o menu principal do jogo é reconhecido só quando os itens do pacote são os únicos clicáveis visíveis
+static void test_match(void) {
+    M16_LAYOUT L; m16_parse(INI, &L);                      // "1 jogador" e "Configuração"
+    int map[M16_ITEMS];
+    M16_GITEM menu[] = { { 3, 1, "titulo" }, { 4, 1, "Configura\xe7\xe3o" }, { 4, 1, "1 jogador" } };
+    CHECK(m16_match(&L, menu, 3, map) == 1 && map[0] == 2 && map[1] == 1);   // ordem do jogo não importa; tipo 3 não clica
+    M16_GITEM extra[] = { { 4, 1, "1 jogador" }, { 4, 1, "Configura\xe7\xe3o" }, { 1, 1, "Jogador 1" } };
+    CHECK(m16_match(&L, extra, 3, map) == 0);             // outro item clicável visível: não é o menu principal
+    M16_GITEM extra_oculto[] = { { 4, 1, "1 jogador" }, { 4, 1, "Configura\xe7\xe3o" }, { 4, 0, "Idioma" } };
+    CHECK(m16_match(&L, extra_oculto, 3, map) == 1);      // item escondido pelo jogo não conta
+    M16_GITEM oculto[] = { { 4, 0, "1 jogador" }, { 4, 1, "Configura\xe7\xe3o" } };
+    CHECK(m16_match(&L, oculto, 2, map) == 0);            // item do pacote escondido no jogo
+    M16_GITEM falta[] = { { 4, 1, "1 jogador" } };
+    CHECK(m16_match(&L, falta, 1, map) == 0);
+    M16_GITEM outro_tipo[] = { { 0, 1, "1 jogador" }, { 4, 1, "Configura\xe7\xe3o" } };
+    CHECK(m16_match(&L, outro_tipo, 2, map) == 0);        // mesmo nome, mas texto clicável e não imagem
+    M16_LAYOUT D = L; strcpy(D.it[1].name, "1 jogador");  // layout editado com nome repetido
+    M16_GITEM um[] = { { 4, 1, "1 jogador" } };
+    CHECK(m16_match(&D, um, 1, map) == 0);                // um item do jogo não serve a dois do pacote
+    M16_GITEM dois[] = { { 4, 1, "1 jogador" }, { 4, 1, "1 jogador" } };
+    CHECK(m16_match(&D, dois, 2, map) == 1 && map[0] != map[1]);
+    CHECK(m16_match(&L, menu, 0, map) == 0 && m16_match(&L, NULL, 3, map) == 0);
+}
+
 int main(void) {
-    test_parse(); test_bmp(); test_scale(); test_over(); test_fit_hit();
+    test_parse(); test_bmp(); test_scale(); test_over(); test_fit_hit(); test_match();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

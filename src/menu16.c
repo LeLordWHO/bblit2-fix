@@ -77,9 +77,14 @@ static AXW *axis_weights(int sn, int dn) {
     AXW *a = calloc((size_t)dn, sizeof *a); if (!a) return NULL;
     double r = (double)sn / dn;
     for (int i = 0; i < dn; i++) {
-        if (r < 1) {                                   // ampliação: o pixel mais perto (o fundo nunca é ampliado muito)
-            int c = (int)((i + 0.5) * r); if (c >= sn) c = sn - 1;
-            a[i].first = c; a[i].n = 1; a[i].w = malloc(sizeof(float)); if (a[i].w) a[i].w[0] = 1;
+        if (r < 1) {                                   // ampliação (4K): bilinear entre os dois pixels mais perto
+            double c = (i + 0.5) * r - 0.5;
+            if (c < 0) c = 0; else if (c > sn - 1) c = sn - 1;
+            int c0 = (int)floor(c); float f = (float)(c - c0);
+            if (c0 >= sn - 1) { c0 = sn - 1; f = 0; }
+            a[i].first = c0; a[i].n = f > 0 ? 2 : 1; a[i].w = malloc(sizeof(float) * 2);
+            if (!a[i].w) { a[i].n = 0; continue; }
+            a[i].w[0] = 1 - f; a[i].w[1] = f;
             continue;
         }
         double s0 = i * r, s1 = (i + 1) * r;           // redução: área de [s0, s1) que cada pixel de origem cobre
@@ -154,4 +159,22 @@ int m16_hit(const M16_LAYOUT *L, M16_FIT f, int x, int y) {
 void m16_center(const M16_LAYOUT *L, M16_FIT f, int i, int *x, int *y) {
     const M16_RECT *a = &L->it[i].area;
     *x = f.ox + (int)((a->x0 + a->x1) / 2.0 * f.s + 0.5); *y = f.oy + (int)((a->y0 + a->y1) / 2.0 * f.s + 0.5);
+}
+
+static int m16_clickable(int type) { return type == 0 || type == 1 || type == 4 || type == 5 || type == 7; }
+int m16_match(const M16_LAYOUT *L, const M16_GITEM *g, int n, int *map) {
+    if (!L || !g || !map || n <= 0 || L->n <= 0 || L->n > M16_ITEMS) return 0;
+    for (int i = 0; i < L->n; i++) {
+        map[i] = -1;
+        for (int j = 0; j < n && map[i] < 0; j++) {
+            if (g[j].type != 4 || !g[j].visible || !g[j].name || strcmp(g[j].name, L->it[i].name)) continue;
+            int taken = 0;
+            for (int k = 0; k < i; k++) if (map[k] == j) taken = 1;
+            if (!taken) map[i] = j;
+        }
+        if (map[i] < 0) return 0;
+    }
+    int shown = 0;                                     // clicáveis visíveis: só os do pacote (todos distintos)
+    for (int j = 0; j < n; j++) if (g[j].visible && m16_clickable(g[j].type)) shown++;
+    return shown == L->n;
 }

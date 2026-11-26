@@ -32,6 +32,13 @@ void m16_scale(const M16_IMG *src, M16_IMG *dst);
 // src por cima de dst com o canto em (x, y), cortando nas bordas (cor pré-multiplicada)
 void m16_over(M16_IMG *dst, const M16_IMG *src, int x, int y);
 
+// item do menu atual do jogo: tipo (+0x6c), visível (+0xac) e nome (+0x2c, terminado em zero)
+typedef struct { int type, visible; const char *name; } M16_GITEM;
+// o menu do jogo é o do pacote? 1 quando cada item do pacote acha um item do jogo visível, do tipo imagem (4) e com o
+// mesmo nome (cada item do jogo serve a um só), e nenhum outro item clicável (tipos 0, 1, 4, 5 e 7) está visível.
+// map[i] = índice em g do item i do pacote
+int m16_match(const M16_LAYOUT *L, const M16_GITEM *g, int n, int *map);
+
 // encaixe do fundo (w x h) na janela (W x H) sem cortar: escala e deslocamento
 typedef struct { double s; int ox, oy; } M16_FIT;
 M16_FIT m16_fit(int w, int h, int W, int H);

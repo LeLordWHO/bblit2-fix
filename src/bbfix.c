@@ -3030,7 +3030,7 @@ static void replay_ip(double alpha) {
 #define TOON_TEX_SCN (GLN_TOON_BASE + 2)   // profundidade da cena no fim da lista principal (antes do glClear do HUD)
 #define TOON_TEX_AO0 (GLN_TOON_BASE + 3)   // sombras de contato: oclusão em meia resolução da janela (e o desfoque)
 #define TOON_TEX_AO1 (GLN_TOON_BASE + 4)
-#define TOON_TEX_BNC (GLN_TOON_BASE + 5)   // luz rebatida: cor da imagem do quadro anterior, em meia resolução
+#define TOON_TEX_BNC (GLN_TOON_BASE + 5)   // luz rebatida: cor da cena deste quadro (antes do HUD), em meia resolução
 #define GL_DEPTH_ATTACHMENT_EXT_ 0x8D00
 #define GL_DEPTH_COMPONENT24_    0x81A6
 #define GL_FRAMEBUFFER_BINDING_EXT_ 0x8CA6
@@ -4869,7 +4869,7 @@ static void present_2d(int force) {
     g_last_present = now; g_dirty = 0;
     update_rect();
     HDC dc = GetDC(g_hwnd);
-    if (m16_present(dc)) { ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9)
+    if (m16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9): sem laterais
     if (g_vdw == g_vw && g_vdh == g_vh) BitBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, SRCCOPY);
     else { SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, NULL); StretchBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, g_vdw, g_vdh, SRCCOPY); }
     if (g_vx > 0 || g_vy > 0) {
@@ -5346,24 +5346,31 @@ static int m16_load(void) {
 static int m16_scan(void) {                           // o menu principal está na tela? (itens e realce do jogo)
     if (g_gl_on || !g_hwnd || !m16_load()) return 0;
     BYTE *d = fe_menu(); if (!d) return 0;
-    int found = 0; memset(g_m16_map, 0, sizeof g_m16_map); g_m16_hover = -1;
-    BYTE *hv = NULL;
+    enum { GMAX = 160 };
+    static BYTE *its[GMAX]; static char nms[GMAX][32]; static M16_GITEM gi[GMAX]; static unsigned char hov[GMAX];
+    int n = 0, map[M16_ITEMS];
+    memset(g_m16_map, 0, sizeof g_m16_map); g_m16_hover = -1;
     for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
         BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
-        for (int k = 0; it && k < 96 && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
-            if (*(int *)(it + 0x6c) != 4) continue;
-            const char *nm = (const char *)(it + 0x2c);
-            for (int i = 0; i < g_m16.n; i++)
-                if (!g_m16_map[i].it && !strncmp(nm, g_m16.it[i].name, 31) && strlen(g_m16.it[i].name) < 31 && !nm[strlen(g_m16.it[i].name)]) {
-                    g_m16_map[i].it = it; g_m16_map[i].x = *(int *)(it + 0x70); g_m16_map[i].y = *(int *)(it + 0x74);
-                    g_m16_map[i].w = *(int *)(it + 0x78); g_m16_map[i].h = *(int *)(it + 0x7c);
-                    if (h == it) hv = it;
-                    found++;
-                }
+        for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(nms[n], it + 0x2c, 32);
+            if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;          // nome sem fim nos 32 bytes: não casa com nada
+            gi[n] = (M16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, nms[n] };
+            its[n] = it; hov[n] = h == it; n++;
         }
     }
-    if (found != g_m16.n) return 0;
-    for (int i = 0; i < g_m16.n; i++) if (g_m16_map[i].it == hv) g_m16_hover = i;
+    if (!m16_match(&g_m16, gi, n, map)) {
+        static int nl; int named = 0;                           // os itens do pacote estão lá, mas há outro clicável
+        for (int j = 0; j < n; j++) for (int i = 0; i < g_m16.n; i++) if (gi[j].type == 4 && !strcmp(gi[j].name, g_m16.it[i].name)) named++;
+        if (named >= g_m16.n && nl++ < 5) logf_("menu 16:9: menu com os itens do pacote e outro item clicavel visivel (%d itens): desenho normal", n);
+        return 0;
+    }
+    for (int i = 0; i < g_m16.n; i++) {
+        BYTE *it = its[map[i]];
+        g_m16_map[i].it = it; g_m16_map[i].x = *(int *)(it + 0x70); g_m16_map[i].y = *(int *)(it + 0x74);
+        g_m16_map[i].w = *(int *)(it + 0x78); g_m16_map[i].h = *(int *)(it + 0x7c);
+        if (hov[map[i]]) g_m16_hover = i;
+    }
     return 1;
 }
 static void m16_uncache(void) {
