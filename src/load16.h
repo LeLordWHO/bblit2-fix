@@ -40,7 +40,7 @@ void l16_rows_set(L16_ROWSET *s, int top, int count, int r, const char *text, in
 // linhas além do fim da lista somem
 void l16_rows_view(L16_ROWSET *s, int top, int count, int visible);
 
-int l16_is_selected(unsigned long colorref);   // o jogo escreve a escolhida em branco (COLORREF 0x00BBGGRR)
+int l16_is_selected(unsigned long colorref);   // a escolhida vem quase branca (COLORREF 0x00BBGGRR)
 int l16_split_pct(const char *s);              // início do "NN%" depois da última ", ", ou -1
 double l16_text_scale(int text_w, int avail_w);   // 1, ou menos para o texto caber
 #endif

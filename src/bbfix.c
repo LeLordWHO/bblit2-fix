@@ -27,6 +27,7 @@
 #include "vastate.h"
 #include "toon.h"
 #include "menu16.h"
+#include "load16.h"
 #include "fx.h"
 #include "glnames.h"
 
@@ -4443,6 +4444,8 @@ static HBITMAP dib32(HDC dc, int w, int h, DWORD **bits) {
 // Fundo que não é nenhum dos dois: volta ao desfoque (menu_fill=1).
 static BYTE *fe_menu(void);
 static int m16_present(HDC dc);
+static int l16_present(HDC dc);
+static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc);
 #define BG_BIN 0.5
 #define BG_NB 1400
 typedef struct { int kind; double cx, cy, sx, P, rmax; int nb; float prof[BG_NB][3]; DWORD solid[4]; DWORD sig[48];
@@ -5103,6 +5106,7 @@ static void present_2d(int force) {
     update_rect();
     HDC dc = GetDC(g_hwnd);
     if (m16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9): sem laterais
+    if (l16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de carregar 16:9 (hd\carregar16x9)
     if (g_vdw == g_vw && g_vdh == g_vh) BitBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, SRCCOPY);
     else { SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, NULL); StretchBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, g_vdw, g_vdh, SRCCOPY); }
     if (g_vx > 0 || g_vy > 0) {
@@ -5239,6 +5243,7 @@ static HFONT fit_font(HFONT f, double s) {              // fonte já ampliada, m
 }
 static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
     if (!(f & DT_CALCRECT) && !gdi_redirect(d)) bg_forget(d);
+    if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) l16_capture(d, t, n, rc);   // linhas da lista de jogos salvos
     if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) {
         HDC v = vdc();
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
@@ -5691,6 +5696,212 @@ static void m16_fe_fix(FEITEM *v, int n) {
             v[k].x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v[k].y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
             v[k].w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v[k].h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
         }
+}
+
+// ---------------------------------------------------------------- tela de carregar 16:9 (pacote hd\carregar16x9)
+// Como o menu principal: o mod desenha a tela inteira a partir do pacote e traduz mouse e controle para os itens do
+// jogo. As linhas da lista são as do jogo: o texto que ele escreve em cada linha (a escolhida em branco).
+enum { L16I_FUNDO, L16I_TITULO, L16I_FAIXA, L16I_CENOURA, L16I_UP, L16I_UP_OFF, L16I_DOWN, L16I_DOWN_OFF, L16I_OFF1,
+       L16I_BTN, L16I_N = L16I_BTN + 4 * L16_BUTTONS };   // botão k: ícone, brilho, rótulo, rótulo realçado
+static L16_LAYOUT g_l16; static int g_l16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_l16_src[L16I_N];
+static struct { int W, H; M16_FIT f; M16_IMG base, img[L16I_N]; int cap_px; HFONT font; int asc, cap_top; } g_l16c;
+static HDC g_l16_dc; static HBITMAP g_l16_bm; static HGDIOBJ g_l16_old; static unsigned char *g_l16_bits; static int g_l16_bw, g_l16_bh;
+static L16_ROWSET g_l16_rows;
+static struct { BYTE *it; int x, y, w, h; } g_l16_btn[L16_BUTTONS], g_l16_arr[2], g_l16_lst;
+static int g_l16_hover = -1, g_l16_sup_on, g_l16_top, g_l16_count, g_l16_vis;
+static int l16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\carregar16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int l16_load(void) {
+    if (g_l16_state) return g_l16_state > 0;
+    g_l16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!l16_read("layout.ini", &b, &n)) return 0;
+    int ok = l16_parse((const char *)b, &g_l16); free(b);
+    if (!ok) { logf_("tela de carregar 16:9: layout.ini invalido"); return 0; }
+    static const char *nm[L16I_BTN] = { "fundo.bmp", "titulo.bmp", "faixa.bmp", "cenoura.bmp", "seta_cima.bmp",
+                                        "seta_cima_off.bmp", "seta_baixo.bmp", "seta_baixo_off.bmp", "rotulo_1_off.bmp" };
+    static const char *bf[4] = { "icone_%d.bmp", "brilho_%d.bmp", "rotulo_%d.bmp", "rotulo_%d_hl.bmp" };
+    for (int i = 0; ok && i < L16I_N; i++) {
+        char f[32];
+        if (i < L16I_BTN) snprintf(f, sizeof f, "%s", nm[i]); else snprintf(f, sizeof f, bf[(i - L16I_BTN) % 4], (i - L16I_BTN) / 4);
+        ok = l16_read(f, &b, &n) && (i == L16I_FUNDO ? m16_bmp_any(b, n, &g_l16_src[i]) : m16_bmp32(b, n, &g_l16_src[i]));
+        if (ok) free(b); else logf_("tela de carregar 16:9: falta %s", f);
+    }
+    if (!ok) { for (int i = 0; i < L16I_N; i++) m16_free(&g_l16_src[i]); return 0; }
+    g_l16_state = 1;
+    logf_("tela de carregar 16:9: pacote com %d linhas, fundo %dx%d", g_l16.row_n, g_l16.w, g_l16.h);
+    return 1;
+}
+// item tipo 7 (lista) do menu atual que contém o retângulo rc (pixels do jogo), ou NULL
+static BYTE *l16_list_at(const RECT *rc) {
+    BYTE *m = fe_menu();
+    for (int pn = 0; m && pn < 16 && !IsBadReadPtr(m, 0x20); pn++, m = *(BYTE **)(m + 0x18)) {
+        BYTE *it = *(BYTE **)(m + 8);
+        for (int k = 0; it && k < 96 && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            if (*(int *)(it + 0x6c) != 7) continue;
+            int x = *(int *)(it + 0x70), y = *(int *)(it + 0x74), w = *(int *)(it + 0x78), h = *(int *)(it + 0x7c);
+            if (rc->left >= x && rc->right <= x + w + 1 && rc->top >= y && rc->bottom <= y + h + 1) return it;
+        }
+    }
+    return NULL;
+}
+static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc) {
+    if (!t || g_l16_state < 0 || !l16_load()) return;
+    BYTE *it = l16_list_at(rc); if (!it) return;
+    int y = *(int *)(it + 0x74), top = *(int *)(it + 0xec), cnt = *(volatile int *)0x4d226c;
+    if (top < 0) top = 0;
+    int r = (rc->top - y) / 22;
+    COLORREF c = GetTextColor(d);
+    l16_rows_set(&g_l16_rows, top, cnt, r, t, n, l16_is_selected(c));
+    if (cfg.debug) {                                     // cores com que o jogo escreve as linhas (uma vez cada)
+        static COLORREF seen[8]; static int ns; int k = 0;
+        while (k < ns && seen[k] != c) k++;
+        if (k == ns && ns < 8) { seen[ns++] = c; logf_("tela de carregar 16:9: linha %d escrita na cor %06lx (%s)", r, (unsigned long)c, l16_is_selected(c) ? "escolhida" : "normal"); }
+    }
+}
+static int l16_scan(void) {                           // a tela de carregar está na tela? (itens, lista, realce)
+    if (g_gl_on || !g_hwnd || !l16_load()) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    enum { GMAX = 160 };
+    static BYTE *its[GMAX], *hov[GMAX]; static char nms[GMAX][32]; static L16_GITEM gi[GMAX];
+    int n = 0;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(nms[n], it + 0x2c, 32);
+            if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;
+            gi[n] = (L16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, *(int *)(it + 0x74), nms[n] };
+            its[n] = it; hov[n] = h; n++;
+        }
+    }
+    int map[L16_BUTTONS], lst, arr[2];
+    if (!l16_match(&g_l16, gi, n, map, &lst, arr)) return 0;
+#define L16_SET(dst, p_) do { (dst).it = (p_); (dst).x = *(int *)((p_) + 0x70); (dst).y = *(int *)((p_) + 0x74); \
+                              (dst).w = *(int *)((p_) + 0x78); (dst).h = *(int *)((p_) + 0x7c); } while (0)
+    g_l16_hover = -1;
+    for (int k = 0; k < L16_BUTTONS; k++) { L16_SET(g_l16_btn[k], its[map[k]]); if (hov[map[k]] == its[map[k]]) g_l16_hover = k; }
+    for (int k = 0; k < 2; k++) L16_SET(g_l16_arr[k], its[arr[k]]);
+    L16_SET(g_l16_lst, its[lst]);
+#undef L16_SET
+    g_l16_top = *(int *)(its[lst] + 0xec); if (g_l16_top < 0) g_l16_top = 0;
+    g_l16_count = *(volatile int *)0x4d226c;
+    g_l16_vis = g_l16_lst.h / 22; if (g_l16_vis > g_l16.row_n) g_l16_vis = g_l16.row_n;
+    return 1;
+}
+static void l16_uncache(void) {
+    m16_free(&g_l16c.base);
+    for (int i = 0; i < L16I_N; i++) m16_free(&g_l16c.img[i]);
+    if (g_l16c.font) DeleteObject(g_l16c.font);
+    g_l16c.font = NULL; g_l16c.W = g_l16c.H = 0;
+}
+static int l16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_l16c.W == W && g_l16c.H == H && g_l16c.base.px) return 1;
+    l16_uncache();
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_l16_src[L16I_FUNDO], s, &pl)) return 0;
+    g_l16c.base.w = W; g_l16c.base.h = H;
+    if (!(g_l16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_l16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_l16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 1; i < L16I_N; i++) {
+        double k = (i >= L16I_BTN && (i - L16I_BTN) % 4 == 0) ? s * 1.06 : s;   // ícone realçado: 6% maior
+        if (!m16_scaled(&g_l16_src[i], k, &g_l16c.img[i])) { l16_uncache(); return 0; }
+    }
+    // Lilita One com as maiúsculas na altura do pacote: tamanho medido pelo H numa fonte de prova
+    int cap = (int)(g_l16.row_cap * s + 0.5); if (cap < 6) cap = 6;
+    HDC sc = GetDC(NULL), m = CreateCompatibleDC(sc); ReleaseDC(NULL, sc);
+    HFONT probe = CreateFontA(-200, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, g_lilita ? "Lilita One" : "Arial");
+    HGDIOBJ o = SelectObject(m, probe); GLYPHMETRICS gm; MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
+    int capH = GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR && gm.gmBlackBoxY ? (int)gm.gmBlackBoxY : 140;
+    SelectObject(m, o); DeleteObject(probe);
+    int em = (int)(200.0 * cap / capH + 0.5);
+    g_l16c.font = CreateFontA(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, g_lilita ? "Lilita One" : "Arial");
+    o = SelectObject(m, g_l16c.font); TEXTMETRICA tm; GetTextMetricsA(m, &tm);
+    g_l16c.asc = tm.tmAscent; g_l16c.cap_top = tm.tmAscent - cap;
+    if (GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR) g_l16c.cap_top = tm.tmAscent - gm.gmptGlyphOrigin.y;
+    SelectObject(m, o); DeleteDC(m);
+    g_l16c.cap_px = cap; g_l16c.W = W; g_l16c.H = H; g_l16c.f = f;
+    logf_("tela de carregar 16:9: imagens prontas para %dx%d (escala %.3f, letra %d px)", W, H, s, cap);
+    return 1;
+}
+static void l16_put(M16_IMG *out, int i, double x, double y, int center) {   // imagem i do cache em (x, y) do pacote
+    M16_FIT f = g_l16c.f; const M16_IMG *im = &g_l16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (center) { px -= im->w / 2; py -= im->h / 2; }
+    m16_over(out, im, px, py);
+}
+static void l16_text_row(HDC m, int r, const char *t, int sel) {   // linha r do painel em Lilita One
+    M16_FIT f = g_l16c.f;
+    int x = f.ox + (int)(g_l16.row_x * f.s + 0.5), avail = (int)((g_l16.row_end - g_l16.row_x) * f.s);
+    int cy = f.oy + (int)((g_l16.row_y + r * (double)g_l16.row_pitch) * f.s + 0.5);
+    int len = (int)strlen(t), pct = l16_split_pct(t);
+    SIZE sz; GetTextExtentPoint32A(m, t, len, &sz);
+    double k = l16_text_scale(sz.cx, avail);
+    HFONT small = NULL; HGDIOBJ o = NULL; int cap_top = g_l16c.cap_top, capp = g_l16c.cap_px;
+    if (k < 0.999) {                                 // nome comprido: letra menor para caber antes da cenoura
+        LOGFONTA lf; GetObjectA(g_l16c.font, sizeof lf, &lf); lf.lfHeight = (LONG)(lf.lfHeight * k - 0.5);
+        if ((small = CreateFontIndirectA(&lf)) != NULL) { o = SelectObject(m, small); cap_top = (int)(cap_top * k + 0.5); capp = (int)(capp * k + 0.5); }
+    }
+    int top = cy - capp / 2 - cap_top, sh = f.s * 3 < 1 ? 1 : (int)(f.s * 3 + 0.5);
+    SetTextColor(m, RGB(10, 15, 40)); TextOutA(m, x + sh, top + sh, t, len);
+    int split = sel && pct > 0 ? pct : len;           // a porcentagem em azul claro na escolhida (como na imagem)
+    SetTextColor(m, sel ? RGB(255, 205, 90) : RGB(255, 255, 255)); TextOutA(m, x, top, t, split);
+    if (split < len) {
+        GetTextExtentPoint32A(m, t, split, &sz);
+        SetTextColor(m, RGB(110, 200, 255)); TextOutA(m, x + sz.cx, top, t + split, len - split);
+    }
+    if (small) { SelectObject(m, o); DeleteObject(small); }
+}
+static int l16_present(HDC dc) {
+    if (!l16_scan() || g_winw <= 0 || g_winh <= 0 || !l16_cache(g_winw, g_winh)) return 0;
+    if (!g_l16_dc || g_l16_bw != g_winw || g_l16_bh != g_winh) {
+        if (g_l16_dc) { SelectObject(g_l16_dc, g_l16_old); DeleteObject(g_l16_bm); DeleteDC(g_l16_dc); g_l16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_l16_dc = CreateCompatibleDC(scr);
+        g_l16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_l16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_l16_dc || !g_l16_bm) { if (g_l16_bm) DeleteObject(g_l16_bm); if (g_l16_dc) DeleteDC(g_l16_dc); g_l16_dc = NULL; return 0; }
+        g_l16_old = SelectObject(g_l16_dc, g_l16_bm); g_l16_bw = g_winw; g_l16_bh = g_winh;
+    }
+    l16_rows_view(&g_l16_rows, g_l16_top, g_l16_count, g_l16_vis);
+    g_l16_sup_on = 0;                                  // Suprimir aceso com um jogo escolhido (o jogo não o apaga)
+    for (int r = 0; r < L16_ROWS; r++) g_l16_sup_on |= g_l16_rows.has[r] && g_l16_rows.sel[r];
+    M16_IMG out = { g_winw, g_winh, g_l16_bits };
+    memcpy(out.px, g_l16c.base.px, (size_t)g_winw * g_winh * 4);
+    l16_put(&out, L16I_TITULO, g_l16.title_x, g_l16.title_y, 0);
+    l16_put(&out, g_l16_top > 0 ? L16I_UP : L16I_UP_OFF, g_l16.up_x, g_l16.up_y, 0);
+    l16_put(&out, g_l16_top + g_l16_vis < g_l16_count ? L16I_DOWN : L16I_DOWN_OFF, g_l16.down_x, g_l16.down_y, 0);
+    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) if (g_l16_rows.has[r] && g_l16_rows.sel[r]) {
+        l16_put(&out, L16I_FAIXA, g_l16.bar_x, g_l16.bar_y + r * (double)g_l16.row_pitch, 0);
+        l16_put(&out, L16I_CENOURA, g_l16.carrot_x, g_l16.carrot_y + r * (double)g_l16.row_pitch, 0);
+    }
+    for (int k = 0; k < L16_BUTTONS; k++) {
+        int b = L16I_BTN + 4 * k;
+        if (k == g_l16_hover) {
+            const M16_IMG *ic = &g_l16_src[b];
+            l16_put(&out, b + 1, g_l16.b[k].glow_x, g_l16.b[k].glow_y, 0);
+            l16_put(&out, b, g_l16.b[k].icon_x + ic->w / 2.0, g_l16.b[k].icon_y + ic->h / 2.0, 1);
+            l16_put(&out, b + 3, g_l16.b[k].hl_x, g_l16.b[k].hl_y, 0);
+        } else if (k == 1 && !g_l16_sup_on) l16_put(&out, L16I_OFF1, g_l16.b[1].off_x, g_l16.b[1].off_y, 0);
+        else l16_put(&out, b + 2, g_l16.b[k].lbl_x, g_l16.b[k].lbl_y, 0);
+    }
+    GdiFlush();
+    HGDIOBJ o = SelectObject(g_l16_dc, g_l16c.font); SetBkMode(g_l16_dc, TRANSPARENT);
+    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) if (g_l16_rows.has[r]) l16_text_row(g_l16_dc, r, g_l16_rows.text[r], g_l16_rows.sel[r]);
+    SelectObject(g_l16_dc, o); GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_l16_dc, 0, 0, SRCCOPY);
+    static int last = -2; if (g_l16_hover != last) { last = g_l16_hover; static int nl; if (nl++ < 12) logf_("tela de carregar 16:9: realce no botao %d", g_l16_hover); }
+    return 1;
 }
 static void fe_point(const FEITEM *f, POINT *p) {      // centro do item em coordenadas da janela
     double mx = f->x + f->w / 2.0, my = f->y + f->h / 2.0;

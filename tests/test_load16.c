@@ -109,7 +109,9 @@ static void test_row_text_scale_fits_width(void) {
 
 static void test_selected_color_and_pct(void) {
     CHECK(l16_is_selected(0x00FFFFFFul) == 1 && l16_is_selected(0x00F0F0F0ul) == 1);
-    CHECK(l16_is_selected(0x00FF8000ul) == 0 && l16_is_selected(0x00FF9933ul) == 0);
+    CHECK(l16_is_selected(0x00FDEEAFul) == 1);       // cores do jogo (log de 26/11): escolhida, azul claro quase branco
+    CHECK(l16_is_selected(0x00ED8009ul) == 0);       // normal, azul
+    CHECK(l16_is_selected(0x00F1AE31ul) == 0);       // no meio da passagem de uma para a outra
     const char *row = "granwich, 11/25/26, 09:57:06, 0%";
     CHECK(l16_split_pct(row) == (int)strlen(row) - 2);
     CHECK(l16_split_pct("a, 100%") == 3 && l16_split_pct("sem porcentagem") == -1 && l16_split_pct("a, b") == -1);

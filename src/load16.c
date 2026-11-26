@@ -140,7 +140,9 @@ void l16_rows_view(L16_ROWSET *s, int top, int count, int visible) {
 }
 
 // ---------------------------------------------------------------- texto
-int l16_is_selected(unsigned long c) { return (c & 0xFF) >= 0xE0 && ((c >> 8) & 0xFF) >= 0xE0 && ((c >> 16) & 0xFF) >= 0xE0; }
+// o jogo escreve a linha normal em azul (0xED8009) e a escolhida em azul claro quase branco (0xFDEEAF), passando
+// por tons do meio ao trocar: conta como escolhida quando o vermelho também já subiu
+int l16_is_selected(unsigned long c) { return (c & 0xFF) >= 0x80 && ((c >> 8) & 0xFF) >= 0xC0 && ((c >> 16) & 0xFF) >= 0xC0; }
 int l16_split_pct(const char *s) {
     const char *p = NULL, *q = s;
     while ((q = strstr(q, ", ")) != NULL) { p = q; q += 2; }
