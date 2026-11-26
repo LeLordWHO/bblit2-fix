@@ -175,6 +175,15 @@ Com `debug=1` (seção `[fix]`), algumas teclas ajudam a comparar: **F9** passa 
 - Só a versão brasileira do `bblit2.exe` foi mapeada.
 - O "Brilho" do menu Vídeo do jogo realça só as cores das texturas. Acima do meio da barra, o jogo deixava cores claras "darem a volta" e virarem manchas escuras; desde a 0.14 o mod segura essas cores no máximo. Para cores mais vivas, `saturation`/`contrast` em `[postfx]` valem para a imagem inteira.
 
+### Fase sem som, com texturas brancas ou que trava
+
+Se uma fase entra sem nenhum som (música, efeitos e vozes somem até fechar o jogo), com manchas brancas no chão, nas sombras e no HUD, ou trava num diálogo, mesmo sem o mod, o problema costuma ser a cópia do disco: uma imagem feita de um CD riscado traz os setores ilegíveis preenchidos com zeros, e o jogo não confere os dados. Ao encontrar um efeito sonoro estragado, o jogo desliga todo o áudio.
+
+- `python tools/disco/verificar_disco.py H:\` (a letra do disco, ou a pasta do jogo) lista os arquivos danificados.
+- O jogo procura cada fase em `BZE` ao lado da pasta `bin` (por exemplo `C:\BBLIT2\BZE\AZQ02.bze`) antes do disco: copie para lá a fase de uma cópia íntegra. As músicas ficam na pasta `track` do jogo.
+- Uma fase da edição europeia (novembro de 2000) funciona na brasileira; ela só não tem três texturas pequenas e pequenas revisões de texto que a brasileira ganhou depois.
+- Com `debug=1`, o log mostra as mensagens do próprio jogo, como `L'entete du son n'est pas de type AIFF` e `Sound will be disable`.
+
 ## Como funciona (resumo técnico)
 
 - O jogo importa `DINPUT.dll`, que não é uma "KnownDLL": o Windows carrega o `dinput.dll` da pasta do jogo, que repassa as chamadas para o `dinput.dll` do sistema e, ao carregar, instala os ganchos.
