@@ -204,3 +204,12 @@ def test_premul_and_glow():
     g, pad = m.glow_sprite(a, grow=2, blur=2)
     assert g.shape[0] == 10 + 2 * pad and g[..., 3].max() > 100
     assert (g[..., :3].astype(int) <= g[..., 3:4].astype(int) + 1).all()   # cor pré-multiplicada
+
+
+@needs_font
+def test_highlight_changes_only_the_colors():
+    # o rótulo realçado é o mesmo desenho com outras cores: sem halo em volta (o Night viu uma auréola clara nos nomes)
+    n, _ = m.render_label('1 JOGADOR', 60, FONT)
+    h, _ = m.render_label('1 JOGADOR', 60, FONT, True)
+    assert n.shape == h.shape
+    assert np.abs(n[..., 3].astype(int) - h[..., 3].astype(int)).max() <= 2

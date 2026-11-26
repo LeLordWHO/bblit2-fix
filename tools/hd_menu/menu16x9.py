@@ -234,7 +234,8 @@ def _words(text, font, space):
 
 def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
     """rótulo cartunizado: degradê de cima para baixo, contorno escuro grosso, sombra suave. Devolve RGBA
-    pré-multiplicado e a distância do topo da imagem ao topo das maiúsculas. colors = (topo, base) troca o degradê"""
+    pré-multiplicado e a distância do topo da imagem ao topo das maiúsculas. colors = (topo, base) troca o degradê.
+    hl: o mesmo desenho em amarelo claro, sem halo em volta (como o item marcado da arte)"""
     probe = ImageFont.truetype(font_path, 200)
     l, t, r, b = probe.getbbox('H')
     size = max(8, int(round(200 * cap_px / max(1, b - t))))
@@ -280,11 +281,6 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
     a_o = out
     rgb = rgb * (1 - a_o[..., None]) + edge * a_o[..., None]; a = a_o + a * (1 - a_o)
     rgb = rgb * (1 - fill[..., None]) + grad * fill[..., None]; a = fill + a * (1 - fill)
-    if hl:                                                                        # realce: halo dourado em volta
-        halo = cv2.GaussianBlur(out, (0, 0), 3 * shadow) * 0.9
-        ha = halo * (1 - a)
-        rgb = rgb + np.array(GOLD, np.float32) * ha[..., None]
-        a = a + ha
     rgb_s = np.where(a[..., None] > 1e-4, rgb / np.maximum(a[..., None], 1e-4), 0)
     pm = premul(rgb_s, a)
     img = np.array(Image.fromarray(pm, 'RGBA').resize((W // S, H // S), Image.LANCZOS))
