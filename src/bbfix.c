@@ -3386,6 +3386,15 @@ static const char *toon_fs_ao =
     "  }\n"
     "  return got;\n"
     "}\n"
+    // normal do sol (toon_sun_normal, toon.c): pontos a ±s texels que estejam a até 30° do plano local; com os dois, a
+    // corda entre eles: a luz passa de um triângulo do terreno ao outro sem degrau
+    "vec3 sunt(vec2 p, vec2 dir, float s, vec3 P, vec3 nl, vec3 tl) {\n"
+    "  vec3 Q0 = vec3(0.0), Q1 = vec3(0.0); bool o0 = false, o1 = false; vec2 q = p + dir * s; float dq;\n"
+    "  if (inside(q)) { dq = dep(q); if (dq < 0.9999) { Q0 = viewp(q, dq); vec3 v = Q0 - P; o0 = abs(dot(v, nl)) <= 0.5 * length(v); } }\n"
+    "  q = p - dir * s;\n"
+    "  if (inside(q)) { dq = dep(q); if (dq < 0.9999) { Q1 = viewp(q, dq); vec3 v = Q1 - P; o1 = abs(dot(v, nl)) <= 0.5 * length(v); } }\n"
+    "  return o0 && o1 ? Q0 - Q1 : o0 ? Q0 - P : o1 ? P - Q1 : tl;\n"
+    "}\n"
     // saída: r = oclusão, g = meio do sol (0,5 + 0,5·n·L; 0,75 = neutro), b e a = proporção r e g da luz rebatida
     // (1/3 = neutro); mesmas regras de toon_ao_ref, toon_sun_factor e toon_bounce_chroma (toon.c)
     "void main() {\n"
@@ -3403,8 +3412,12 @@ static const char *toon_fs_ao =
     "  vec3 n = cross(tx, ty); float ln = length(n);\n"
     "  if (!(ln > 0.0)) return;\n"
     "  n = (dot(n, P) > 0.0 ? -n : n) / ln;\n"
-    "  float meio = 0.5 + 0.5 * dot(n, Lsun);\n"
-    "  float rpx = clamp(R * K / (-P.z) * ((box.z - box.x) * asz.x / (orr.y - orr.x)), 1.5, 48.0);\n"
+    "  float pxu = K / (-P.z) * ((box.z - box.x) * asz.x / (orr.y - orr.x));\n"   // texels por unidade a essa distância
+    "  float sr = clamp(floor(2.0 * R * pxu + 0.5), 1.0, 24.0);\n"                       // raio do plano do sol: 2R
+    "  vec3 ns = cross(sunt(p, vec2(1.0, 0.0), sr, P, n, tx), sunt(p, vec2(0.0, 1.0), sr, P, n, ty)); float lns = length(ns);\n"
+    "  ns = lns > 0.0 ? (dot(ns, P) > 0.0 ? -ns : ns) / lns : n;\n"
+    "  float meio = 0.5 + 0.5 * dot(ns, Lsun);\n"
+    "  float rpx = clamp(R * pxu, 1.5, 48.0);\n"
     "  vec2 m = mod(floor(p), 4.0); float rot = m.x + 4.0 * m.y, sum = 0.0, wc = 0.0; vec3 acc = vec3(0.0);\n"
     "  for (int i = 0; i < 12; i++) {\n"
     "    float a = (float(i) + 0.5) / 12.0, ang = a * 3.0 * 6.2831853 + rot * 0.39269908;\n"
@@ -3414,7 +3427,7 @@ static const char *toon_fs_ao =
     "    if (dq >= 0.9999) continue;\n"
     "    vec3 v = viewp(q, dq) - P; float L = length(v);\n"
     "    if (L > R || L < 1e-6) continue;\n"
-    "    float cs = dot(v, n) / L - 0.1;\n"
+    "    float cs = (dot(v, n) / L - 0.42) / 0.58 * 1.3;\n"   // dobras de até 25° do terreno não escurecem
     "    if (cs > 0.0) {\n"
     "      float w = cs * (1.0 - (L / R) * (L / R)); sum += w;\n"
     "      if (usecol > 0.5 && (usescene < 0.5 || texture2D(stex, uvd(q)).r >= dq - 30.0 / 65536.0)) { acc += w * texture2D(ctex, q / asz).rgb; wc += w; }\n"

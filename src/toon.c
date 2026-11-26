@@ -326,11 +326,51 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
         for (int k = 0; k < 3; k++) v[k] = Q[k] - P[k];
         float L = sqrtf(dot3(v, v));
         if (L > R || L < 1e-6f) continue;
-        float cs = dot3(v, n) / L - 0.1f;
+        float cs = (dot3(v, n) / L - 0.42f) / 0.58f * 1.3f;   // dobras de até 25° (terreno) não escurecem; canto de parede como antes
         if (cs > 0) sum += cs * (1 - (L / R) * (L / R));
     }
     float occ = 1.5f * 2 * sum / 12;
     return occ > 1 ? 1 : occ;
+}
+
+// tangente larga no eixo (dx, dy): pontos a ±s pixels que estejam a até 30° do plano local (normal nl)
+static void sun_tangent(const float *d, int w, int h, int x, int y, int dx, int dy, int s, const TOON_CAM *c,
+                        const float P[3], const float nl[3], const float tl[3], float t[3]) {
+    float Q[2][3]; int ok[2] = { 0, 0 };
+    for (int k = 0; k < 2; k++) {
+        int sg = k ? -1 : 1, qx = x + sg * s * dx, qy = y + sg * s * dy;
+        if (!ao_inside(c, w, h, qx, qy)) continue;
+        float dq = d[qy * w + qx];
+        if (dq >= TOON_SKY01) continue;
+        toon_cam_view(c, qx + 0.5f, qy + 0.5f, dq, Q[k]);
+        float v[3] = { Q[k][0] - P[0], Q[k][1] - P[1], Q[k][2] - P[2] };
+        ok[k] = fabsf(dot3(v, nl)) <= 0.5f * sqrtf(dot3(v, v));   // sin 30°
+    }
+    for (int k = 0; k < 3; k++)
+        t[k] = ok[0] && ok[1] ? Q[0][k] - Q[1][k] : ok[0] ? Q[0][k] - P[k] : ok[1] ? P[k] - Q[1][k] : tl[k];
+}
+static int cross_cam(const float tx[3], const float ty[3], const float P[3], float n[3]) {   // normal virada para a câmera
+    n[0] = tx[1] * ty[2] - tx[2] * ty[1]; n[1] = tx[2] * ty[0] - tx[0] * ty[2]; n[2] = tx[0] * ty[1] - tx[1] * ty[0];
+    float ln = sqrtf(dot3(n, n));
+    if (!(ln > 0)) return 0;
+    float side = dot3(n, P) > 0 ? -1.0f : 1.0f;
+    for (int k = 0; k < 3; k++) n[k] *= side / ln;
+    return 1;
+}
+int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]) {
+    if (!ao_inside(c, w, h, x, y)) return 0;
+    float dc = depth01[y * w + x];
+    if (dc >= TOON_SKY01) return 0;
+    float P[3], tx[3], ty[3], nl[3], wx[3], wy[3];
+    toon_cam_view(c, x + 0.5f, y + 0.5f, dc, P);
+    if (!ao_tangent(depth01, w, h, x, y, 1, 0, c, P, tx) || !ao_tangent(depth01, w, h, x, y, 0, 1, c, P, ty)) return 0;
+    if (!cross_cam(tx, ty, P, nl)) return 0;
+    float D = -P[2], r = D > 0 ? Rs * c->K / D * (c->vw / (c->r - c->l)) : 24;
+    int s = r < 1 ? 1 : r > 24 ? 24 : (int)(r + 0.5f);
+    sun_tangent(depth01, w, h, x, y, 1, 0, s, c, P, nl, tx, wx);
+    sun_tangent(depth01, w, h, x, y, 0, 1, s, c, P, nl, ty, wy);
+    if (!cross_cam(wx, wy, P, out)) memcpy(out, nl, sizeof nl);
+    return 1;
 }
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)

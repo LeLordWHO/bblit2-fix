@@ -101,8 +101,14 @@ float toon_ao_radius_px(const TOON_CAM *c, float R, float D);
 // referência do shader das sombras de contato: oclusão (0 a 1) no pixel (x, y) de uma grade de profundidades (1 = céu).
 // Normal pela profundidade dos vizinhos (em cada eixo, o lado mais parecido), 12 amostras numa espiral de 3 voltas
 // (ângulo inicial rot·π/8); amostra fora da viewport, no céu ou mais longe que R não conta; termo =
-// max(0, dot(v/|v|, n) - 0,1)·(1 - (|v|/R)²); oclusão = min(1, 1,5·2·soma/12)
+// max(0, dot(v/|v|, n) - 0,42)/0,58·1,3·(1 - (|v|/R)²) (dobras de até 25° não escurecem); oclusão = min(1, 1,5·2·soma/12)
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot);
+// normal para a luz do sol no pixel (x, y): o plano em volta, num raio Rs (unidades do mundo, em pixels como o raio das
+// sombras, cortado entre 1 e 24). Em cada eixo, os pontos a ±s pixels entram se estiverem a até 30° do plano local
+// (dobra rasa do terreno: sim; parede, objeto na frente: não); com os dois, a corda entre eles (a normal passa de uma
+// face à outra sem degrau); com um, a corda até ele; com nenhum, o vizinho como nas sombras. Virada para a câmera;
+// 0 = céu, fora da viewport ou sem vizinhos
+int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]);
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
 // referência dos shaders da luz do sol e da luz rebatida (passe das sombras de contato + composição 2×)
