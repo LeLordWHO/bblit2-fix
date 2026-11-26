@@ -25,6 +25,7 @@
 #include "interp.h"
 #include "coloradj.h"
 #include "toon.h"
+#include "menu16.h"
 #include "glnames.h"
 
 #define FIX_VERSION "0.14"
@@ -3909,7 +3910,9 @@ static PFN_GSM r_GetSystemMetrics;
 static PFN_DW r_DestroyWindow;
 static WNDPROC g_orig_proc;
 
+static int m16_map(int *x, int *y);
 static LPARAM map_mouse(LPARAM lp) {
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (m16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // menu 16:9
     if (!scaling_active() || !g_vw || !g_vh) return lp;
     int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
     int gx = (int)((double)(x - g_vx) * g_gw / g_vw), gy = (int)((double)(y - g_vy) * g_gh / g_vh);
@@ -4206,6 +4209,7 @@ static HBITMAP dib32(HDC dc, int w, int h, DWORD **bits) {
 // mediana para ignorar o que estiver desenhado por cima) e desenha a continuação nas laterais: 16:9 de verdade.
 // Fundo que não é nenhum dos dois: volta ao desfoque (menu_fill=1).
 static BYTE *fe_menu(void);
+static int m16_present(HDC dc);
 #define BG_BIN 0.5
 #define BG_NB 1400
 typedef struct { int kind; double cx, cy, sx, P, rmax; int nb; float prof[BG_NB][3]; DWORD solid[4]; DWORD sig[48];
@@ -4865,6 +4869,7 @@ static void present_2d(int force) {
     g_last_present = now; g_dirty = 0;
     update_rect();
     HDC dc = GetDC(g_hwnd);
+    if (m16_present(dc)) { ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9)
     if (g_vdw == g_vw && g_vdh == g_vh) BitBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, SRCCOPY);
     else { SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, NULL); StretchBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, g_vdw, g_vdh, SRCCOPY); }
     if (g_vx > 0 || g_vy > 0) {
@@ -5296,6 +5301,157 @@ static int fe_collect(BYTE *d, FEITEM *o, int max) {
     }
     return n;
 }
+// ---------------------------------------------------------------- menu principal em 16:9 (pacote hd\menu16x9)
+// tools/hd_menu/menu16x9.py faz, a partir de uma imagem 16:9 do usuário, o fundo (com os ícones e sem os rótulos), os
+// ícones recortados, o brilho de cada um, os rótulos normal e realçado e o layout.ini. Com o menu principal na tela
+// (os itens de imagem com esses nomes), a janela inteira sai daqui; o jogo continua com os itens dele: o mouse e o
+// controle são traduzidos da área de cada item na imagem para o centro do item no jogo.
+static M16_LAYOUT g_m16; static int g_m16_state;     // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_m16_src[1 + 4 * M16_ITEMS];          // 0 = fundo; 1+4i: ícone, brilho, rótulo, rótulo realçado
+static struct { int W, H; M16_FIT f; M16_IMG base, img[4 * M16_ITEMS]; int pos[4 * M16_ITEMS][2]; } g_m16c;
+static HDC g_m16_dc; static HBITMAP g_m16_bm; static HGDIOBJ g_m16_old; static unsigned char *g_m16_bits; static int g_m16_bw, g_m16_bh;
+static struct { BYTE *it; int x, y, w, h; } g_m16_map[M16_ITEMS]; static int g_m16_hover = -1;
+static int m16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\menu16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int m16_load(void) {
+    if (g_m16_state) return g_m16_state > 0;
+    g_m16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!m16_read("layout.ini", &b, &n)) return 0;
+    int items = m16_parse((const char *)b, &g_m16); free(b);
+    if (!items) { logf_("menu 16:9: layout.ini invalido"); return 0; }
+    int ok = m16_read("fundo.bmp", &b, &n) && m16_bmp_any(b, n, &g_m16_src[0]);
+    if (ok) free(b);
+    static const char *fmt[4] = { "icone_%d.bmp", "brilho_%d.bmp", "rotulo_%d.bmp", "rotulo_%d_hl.bmp" };
+    for (int i = 0; ok && i < g_m16.n; i++)
+        for (int k = 0; ok && k < 4; k++) {
+            char nm[32]; snprintf(nm, sizeof nm, fmt[k], i);
+            ok = m16_read(nm, &b, &n) && m16_bmp32(b, n, &g_m16_src[1 + 4 * i + k]);
+            if (ok) free(b);
+            else logf_("menu 16:9: falta %s", nm);
+        }
+    if (!ok) { for (int i = 0; i < 1 + 4 * M16_ITEMS; i++) m16_free(&g_m16_src[i]); return 0; }
+    g_m16_state = 1;
+    logf_("menu 16:9: pacote com %d itens, fundo %dx%d", g_m16.n, g_m16.w, g_m16.h);
+    return 1;
+}
+static int m16_scan(void) {                           // o menu principal está na tela? (itens e realce do jogo)
+    if (g_gl_on || !g_hwnd || !m16_load()) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    int found = 0; memset(g_m16_map, 0, sizeof g_m16_map); g_m16_hover = -1;
+    BYTE *hv = NULL;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            if (*(int *)(it + 0x6c) != 4) continue;
+            const char *nm = (const char *)(it + 0x2c);
+            for (int i = 0; i < g_m16.n; i++)
+                if (!g_m16_map[i].it && !strncmp(nm, g_m16.it[i].name, 31) && strlen(g_m16.it[i].name) < 31 && !nm[strlen(g_m16.it[i].name)]) {
+                    g_m16_map[i].it = it; g_m16_map[i].x = *(int *)(it + 0x70); g_m16_map[i].y = *(int *)(it + 0x74);
+                    g_m16_map[i].w = *(int *)(it + 0x78); g_m16_map[i].h = *(int *)(it + 0x7c);
+                    if (h == it) hv = it;
+                    found++;
+                }
+        }
+    }
+    if (found != g_m16.n) return 0;
+    for (int i = 0; i < g_m16.n; i++) if (g_m16_map[i].it == hv) g_m16_hover = i;
+    return 1;
+}
+static void m16_uncache(void) {
+    m16_free(&g_m16c.base);
+    for (int i = 0; i < 4 * M16_ITEMS; i++) m16_free(&g_m16c.img[i]);
+    g_m16c.W = g_m16c.H = 0;
+}
+static int m16_scaled(const M16_IMG *s, double k, M16_IMG *d) {
+    d->w = (int)(s->w * k + 0.5); d->h = (int)(s->h * k + 0.5);
+    if (d->w < 1) d->w = 1;
+    if (d->h < 1) d->h = 1;
+    if (!(d->px = malloc((size_t)d->w * d->h * 4))) return 0;
+    m16_scale(s, d); return 1;
+}
+static int m16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_m16c.W == W && g_m16c.H == H && g_m16c.base.px) return 1;
+    m16_uncache();
+    M16_FIT f = m16_fit(g_m16.w, g_m16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_m16_src[0], s, &pl)) return 0;
+    g_m16c.base.w = W; g_m16c.base.h = H;
+    if (!(g_m16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_m16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_m16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 0; i < g_m16.n; i++) {
+        const M16_ITEM *it = &g_m16.it[i];
+        int px[4][2] = { { it->icon_x, it->icon_y }, { it->glow_x, it->glow_y }, { it->lbl_x, it->lbl_y }, { it->hl_x, it->hl_y } };
+        for (int k = 0; k < 4; k++) {
+            const M16_IMG *src = &g_m16_src[1 + 4 * i + k];
+            double kk = k == 0 ? s * 1.06 : s;        // ícone realçado: 6% maior, no mesmo centro
+            if (!m16_scaled(src, kk, &g_m16c.img[4 * i + k])) { m16_uncache(); return 0; }
+            double cx = px[k][0] + src->w / 2.0, cy = px[k][1] + src->h / 2.0;
+            g_m16c.pos[4 * i + k][0] = f.ox + (int)(cx * s - g_m16c.img[4 * i + k].w / 2.0 + 0.5);
+            g_m16c.pos[4 * i + k][1] = f.oy + (int)(cy * s - g_m16c.img[4 * i + k].h / 2.0 + 0.5);
+        }
+    }
+    g_m16c.W = W; g_m16c.H = H; g_m16c.f = f;
+    logf_("menu 16:9: imagens prontas para %dx%d (escala %.3f)", W, H, s);
+    return 1;
+}
+static int m16_present(HDC dc) {
+    if (!m16_scan() || g_winw <= 0 || g_winh <= 0 || !m16_cache(g_winw, g_winh)) return 0;
+    if (!g_m16_dc || g_m16_bw != g_winw || g_m16_bh != g_winh) {
+        if (g_m16_dc) { SelectObject(g_m16_dc, g_m16_old); DeleteObject(g_m16_bm); DeleteDC(g_m16_dc); g_m16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_m16_dc = CreateCompatibleDC(scr);
+        g_m16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_m16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_m16_dc || !g_m16_bm) { if (g_m16_bm) DeleteObject(g_m16_bm); if (g_m16_dc) DeleteDC(g_m16_dc); g_m16_dc = NULL; return 0; }
+        g_m16_old = SelectObject(g_m16_dc, g_m16_bm); g_m16_bw = g_winw; g_m16_bh = g_winh;
+    }
+    M16_IMG out = { g_winw, g_winh, g_m16_bits };
+    memcpy(out.px, g_m16c.base.px, (size_t)g_winw * g_winh * 4);
+    for (int i = 0; i < g_m16.n; i++) {
+        if (i == g_m16_hover) {
+            m16_over(&out, &g_m16c.img[4 * i + 1], g_m16c.pos[4 * i + 1][0], g_m16c.pos[4 * i + 1][1]);   // brilho
+            m16_over(&out, &g_m16c.img[4 * i + 0], g_m16c.pos[4 * i + 0][0], g_m16c.pos[4 * i + 0][1]);   // ícone maior
+            m16_over(&out, &g_m16c.img[4 * i + 3], g_m16c.pos[4 * i + 3][0], g_m16c.pos[4 * i + 3][1]);   // rótulo realçado
+        } else m16_over(&out, &g_m16c.img[4 * i + 2], g_m16c.pos[4 * i + 2][0], g_m16c.pos[4 * i + 2][1]);
+    }
+    GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_m16_dc, 0, 0, SRCCOPY);
+    static int last = -2; if (g_m16_hover != last) { last = g_m16_hover; static int nl; if (nl++ < 12) logf_("menu 16:9: realce no item %d", g_m16_hover); }
+    return 1;
+}
+// ponto da janela -> ponto do jogo no menu principal: dentro da área de um item, o centro do item no jogo; fora, um
+// canto vazio (nada é realçado)
+static int m16_map(int *x, int *y) {
+    if (!m16_scan()) return 0;
+    M16_FIT f = m16_fit(g_m16.w, g_m16.h, g_winw, g_winh);
+    int i = m16_hit(&g_m16, f, *x, *y);
+    if (i >= 0) { *x = g_m16_map[i].x + g_m16_map[i].w / 2; *y = g_m16_map[i].y + g_m16_map[i].h / 2; }
+    else { *x = 4; *y = 4; }
+    return 1;
+}
+// controle: os itens do menu principal ganham a posição da imagem (em pixels do jogo, podem sair do 640x480), para
+// as setas seguirem o desenho e o cursor ir para o centro visual de cada um
+static void m16_fe_fix(FEITEM *v, int n) {
+    if (!m16_scan() || !g_vw || !g_vh) return;
+    M16_FIT f = m16_fit(g_m16.w, g_m16.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < g_m16.n; i++) if (v[k].it == g_m16_map[i].it && v[k].row < 0) {
+            const M16_RECT *a = &g_m16.it[i].area;
+            double wx0 = f.ox + a->x0 * f.s, wy0 = f.oy + a->y0 * f.s, wx1 = f.ox + a->x1 * f.s, wy1 = f.oy + a->y1 * f.s;
+            v[k].x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v[k].y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
+            v[k].w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v[k].h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
+        }
+}
 static void fe_point(const FEITEM *f, POINT *p) {      // centro do item em coordenadas da janela
     double mx = f->x + f->w / 2.0, my = f->y + f->h / 2.0;
     p->x = g_vx + (int)(mx * g_vw / g_gw); p->y = g_vy + (int)(my * g_vh / g_gh);
@@ -5368,6 +5524,7 @@ static void fe_pad(void) {
     if (d != f_menu) { f_menu = d; have_focus = 0; }     // trocou de tela
     FEITEM v[96]; int n = fe_collect(d, v, 96);
     if (!n) return;
+    m16_fe_fix(v, n);
     int cur = have_focus ? fe_find(v, n, f_it, f_row) : -1;
     int fire = 0;
     if (dir && dir != dir_prev) { fire = 1; dir_next = now + 380; }

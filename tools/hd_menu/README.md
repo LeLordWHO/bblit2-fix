@@ -93,3 +93,21 @@ Também com `[hud] style=1`:
 O `make_pack.py` grava a fita e a cenoura em `bin\hd\menu` e os ícones 3D em `bin\hd\hud\medalhao`. As folhas e a moeda
 partem das texturas que o mod salva em `bin\hd\hud\fonte`: jogue uma fase antes de gerar o pacote. Sem esses arquivos,
 fica o de antes.
+
+## Menu principal em 16:9 a partir de uma imagem (0.15)
+
+`menu16x9.py` monta a tela inicial em 16:9 a partir de uma imagem ilustrada com o mesmo layout da tela do jogo: anéis
+azuis ao fundo, logo em cima, os personagens no meio e as cinco opções em arco, cada uma com ícone e rótulo escrito.
+A imagem é do usuário e não vai para o repositório.
+
+```
+python tools/hd_menu/menu16x9.py minha_tela.png C:\BBLIT2\bin
+```
+
+- A imagem precisa ser 16:9. As caixas de cada ícone e rótulo (`ITEMS` no script) são as da imagem de referência
+  (2730x1536) e são ajustadas ao tamanho dela.
+- O script tira os rótulos escritos e o brilho do item marcado e completa os anéis por baixo. Depois recorta os ícones
+  pelo contorno escuro e desenha os rótulos de novo (Lilita One, normal e realçado).
+- Tudo vai para `bin\hd\menu16x9`. Com essa pasta, o mod mostra o menu principal em tela cheia. Ao passar o mouse ou o
+  controle sobre um item, o rótulo fica realçado e o ícone ganha brilho. Os cliques continuam indo para os itens do jogo.
+- Para voltar à tela original, apague ou renomeie a pasta.
