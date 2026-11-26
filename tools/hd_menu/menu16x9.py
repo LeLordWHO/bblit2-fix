@@ -287,8 +287,9 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
         a = a + ha
     rgb_s = np.where(a[..., None] > 1e-4, rgb / np.maximum(a[..., None], 1e-4), 0)
     pm = premul(rgb_s, a)
-    img = Image.fromarray(pm, 'RGBA').resize((W // S, H // S), Image.LANCZOS)
-    return np.asarray(img), cap_top / S
+    img = np.array(Image.fromarray(pm, 'RGBA').resize((W // S, H // S), Image.LANCZOS))
+    img[..., :3] = np.minimum(img[..., :3], img[..., 3:4])     # o Lanczos passa um pouco da cor do alfa nas bordas
+    return img, cap_top / S
 
 
 # ---------------------------------------------------------------- pacote

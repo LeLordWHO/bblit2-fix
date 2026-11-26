@@ -114,3 +114,24 @@ python tools/hd_menu/menu16x9.py minha_tela.png C:\BBLIT2\bin
 - Tudo vai para `bin\hd\menu16x9`. Com essa pasta, o mod mostra o menu principal em tela cheia. Ao passar o mouse ou o
   controle sobre um item, o rótulo fica realçado e o ícone ganha brilho. Os cliques continuam indo para os itens do jogo.
 - Para voltar à tela original, apague ou renomeie a pasta.
+
+## Tela de carregar em 16:9 a partir de uma imagem (0.15)
+
+`carregar16x9.py` monta a tela "Carregar Jogo" a partir de uma imagem ilustrada 16:9 com o layout da tela: título em
+cima, painel de vidro escuro com a lista de jogos salvos (a linha escolhida em dourado, com a cenoura), setas para rolar
+e os botões Voltar, Suprimir e Carregar. A imagem é do usuário e não vai para o repositório.
+
+```
+python tools/hd_menu/carregar16x9.py minha_tela.png C:\BBLIT2\bin
+```
+
+- As caixas de cada parte (`BOXES` no script) são as da imagem de referência (1344x756) e são ajustadas ao tamanho dela.
+- O script tira título, linhas, faixa, cenoura, setas e rótulos; fora do painel completa os anéis, dentro refaz o vidro
+  a partir dos próprios anéis escurecidos. O fundo é ampliado 2x com o Real-ESRGAN (o mesmo modelo do `make_pack.py`,
+  na pasta `cache`) e a borda do painel é redesenhada nítida.
+- Recorta os ícones e a cenoura e desenha título, rótulos (normal, realçado e o "Suprimir" apagado), setas (normais e
+  apagadas) e a faixa da linha escolhida.
+- Tudo vai para `bin\hd\carregar16x9` com um `layout.ini` (posições em pixels do fundo). As linhas da lista são do
+  próprio jogo; o mod as escreve em Lilita One no painel.
+- Para voltar à tela original, apague ou renomeie a pasta.
+

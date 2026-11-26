@@ -1,9 +1,12 @@
 """Testes da tela de carregar em 16:9 (carregar16x9.py): python -m pytest tools/hd_menu"""
+import os
+import struct
 import numpy as np
 import cv2
+from PIL import Image
 
 import carregar16x9 as c
-from test_menu16x9 import _rings
+from test_menu16x9 import _rings, FONT, needs_font
 
 PANEL = (60, 40, 420, 230)
 
@@ -59,3 +62,78 @@ def test_border_redraw_is_crisp():
     out = c.redraw_panel_border(img, (20, 20, 280, 180), (150, 170, 200), 12, 3)
     assert out[100, 21].max() >= 140 and out[100, 30].max() == 0   # linha fina na borda, miolo intacto
     assert out[20, 20].max() < 60                                   # canto arredondado: o vértice fica de fora
+
+
+# ---------------------------------------------------------------- pacote
+def _synthetic_ref(tmp_path):
+    """imagem 1344x756 com o layout da referência: anéis, painel de vidro, título, linhas, setas e botões"""
+    img = _rings(w=1344, h=756, cx=668.0, cy=396.0, period=120.0).astype(np.float32)
+    x0, y0, x1, y1 = c.BOXES['painel']
+    img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * 0.4 + np.array([10, 20, 50]) * 0.6
+    img = img.astype(np.uint8)
+    cv2.rectangle(img, (x0, y0), (x1, y1), (150, 170, 200), 3)
+    cv2.putText(img, 'Selecione o jogo', (360, 100), cv2.FONT_HERSHEY_DUPLEX, 1.2, (245, 235, 210), 3, cv2.LINE_AA)
+    cv2.putText(img, 'granwich, 0%', (372, 210), cv2.FONT_HERSHEY_DUPLEX, 1.0, (250, 205, 90), 2, cv2.LINE_AA)
+    cv2.putText(img, 'granwich, 0%', (372, 255), cv2.FONT_HERSHEY_DUPLEX, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
+    for k, col in (('seta_cima', (245, 235, 210)), ('seta_baixo', (245, 235, 210))):
+        a0, b0, a1, b1 = c.BOXES[k]
+        cv2.fillPoly(img, [np.array([[a0 + 6, b1 - 6], [a1 - 6, b1 - 6], [(a0 + a1) // 2, b0 + 6]])], col)
+    for k, col in (('icone_voltar', (240, 240, 240)), ('icone_suprimir', (200, 60, 60)), ('icone_carregar', (230, 180, 40)),
+                   ('cenoura', (240, 140, 30))):
+        a0, b0, a1, b1 = c.BOXES[k]
+        cx, cy, r = (a0 + a1) // 2, (b0 + b1) // 2, min(a1 - a0, b1 - b0) // 2 - 8
+        cv2.circle(img, (cx, cy), r, col, -1); cv2.circle(img, (cx, cy), r, (20, 15, 10), 3)
+    for k, col in (('rotulo_voltar', (250, 150, 40)), ('rotulo_suprimir', (90, 215, 245)), ('rotulo_carregar', (250, 150, 40))):
+        a0, b0, a1, b1 = c.BOXES[k]
+        cv2.putText(img, 'Xxxx', (a0 + 10, b1 - 10), cv2.FONT_HERSHEY_DUPLEX, 1.0, col, 3, cv2.LINE_AA)
+    p = os.path.join(str(tmp_path), 'ref.png')
+    Image.fromarray(img).save(p)
+    return p
+
+
+def _read_ini(path):
+    out, sec = {}, None
+    for line in open(path, encoding='latin-1'):
+        line = line.split(';')[0].strip()
+        if not line:
+            continue
+        if line.startswith('['):
+            sec = line[1:-1]; out[sec] = {}
+            continue
+        k, v = line.split('=', 1)
+        vals = v.split(',')
+        try:
+            out[sec][k] = int(vals[0]) if len(vals) == 1 else tuple(int(x) for x in vals)
+        except ValueError:
+            out[sec][k] = v
+    return out
+
+
+def _read_bmp32(path):
+    b = open(path, 'rb').read()
+    off = struct.unpack_from('<I', b, 10)[0]; w, h = struct.unpack_from('<ii', b, 18)
+    a = np.frombuffer(b, np.uint8, offset=off, count=w * abs(h) * 4).reshape(abs(h), w, 4)
+    return (a[::-1] if h > 0 else a)[..., [2, 1, 0, 3]]
+
+
+@needs_font
+def test_layout_has_every_key_and_rows_fit_the_panel(tmp_path):
+    out = c.build_carregar16x9(_synthetic_ref(tmp_path), str(tmp_path), FONT, log=lambda *a: None)
+    L = _read_ini(os.path.join(out, 'layout.ini'))
+    assert (L['fundo']['w'], L['fundo']['h']) == (2688, 1512)
+    x0, y0, x1, y1 = L['painel']['ret']
+    assert x0 < L['linhas']['x'] < L['linhas']['fim'] < L['linhas']['cenoura'][0] < x1
+    assert y0 < L['linhas']['y'] - L['linhas']['passo'] // 2
+    assert L['linhas']['y'] + (L['linhas']['n'] - 0.5) * L['linhas']['passo'] <= y1
+    assert L['linhas']['n'] >= 6
+    assert [L['botao%d' % k]['nome'] for k in range(3)] == ['Voltar', 'Suprimir', 'Carregar']
+    assert 'rotulo_off' in L['botao1']
+
+
+@needs_font
+def test_sprites_are_premultiplied(tmp_path):
+    out = c.build_carregar16x9(_synthetic_ref(tmp_path), str(tmp_path), FONT, log=lambda *a: None)
+    for n in ('faixa', 'cenoura', 'seta_cima', 'seta_baixo_off', 'titulo', 'rotulo_1_off', 'icone_2', 'brilho_0'):
+        a = _read_bmp32(os.path.join(out, n + '.bmp'))
+        assert a[..., 3].max() > 0
+        assert (a[..., :3].astype(int) <= a[..., 3:4].astype(int) + 1).all()

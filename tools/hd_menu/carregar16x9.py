@@ -16,7 +16,8 @@ import cv2
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from menu16x9 import ring_center, label_mask, erase   # noqa: E402
+from menu16x9 import ring_center, label_mask, erase, outline_sprite, premul, glow_sprite, render_label   # noqa: E402
+from hud import write_bmp32   # noqa: E402
 
 REF_W, REF_H = 1344, 756       # tamanho da imagem de referência (as caixas abaixo estão nessa escala)
 BOXES = {
@@ -29,6 +30,14 @@ BOXES = {
     'icone_carregar': (950, 564, 1072, 692), 'rotulo_carregar': (932, 690, 1088, 742),
     'cenoura': (896, 180, 962, 250),
 }
+ROWS = {'x': 372, 'y': 198, 'passo': 46, 'letra': 22}      # 1ª linha: início do texto, centro, distância, maiúsculas
+TITLE = 'Selecione o jogo salvo e clique em Carregar'
+BUTTONS = [   # nome no jogo, caixa do ícone, caixa do rótulo, cores (None = laranja do menu principal)
+    ('Voltar', 'icone_voltar', 'rotulo_voltar', None),
+    ('Suprimir', 'icone_suprimir', 'rotulo_suprimir', ((150, 235, 255), (40, 170, 230))),
+    ('Carregar', 'icone_carregar', 'rotulo_carregar', None),
+]
+CREAM, GOLD_BAR = (245, 235, 210), (225, 170, 70)
 
 
 def scaled(name, sx, sy):
@@ -128,3 +137,151 @@ def redraw_panel_border(img, panel, color, radius, width):
     a = cv2.resize(m.astype(np.float32) / 255, (w, h), interpolation=cv2.INTER_AREA)[..., None]
     out = img.astype(np.float32) * (1 - a) + np.array(color, np.float32) * a
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+# ---------------------------------------------------------------- peças desenhadas
+def bar_sprite(w, h, color=GOLD_BAR, alpha=0.55, fade=0.18, edge=6):
+    """faixa da linha escolhida: dourada, alfa cheio no meio e caindo a 0 nas pontas, bordas suaves em cima e embaixo"""
+    x = np.linspace(0, 1, w, dtype=np.float32)
+    ax = np.clip(np.minimum(x, 1 - x) / fade, 0, 1)
+    ax = ax * ax * (3 - 2 * ax)
+    y = np.arange(h, dtype=np.float32)
+    ay = np.clip(np.minimum(y + 0.5, h - 0.5 - y) / max(1, edge), 0, 1)
+    a = alpha * ay[:, None] * ax[None, :]
+    rgb = np.empty((h, w, 3), np.float32); rgb[:] = color
+    return premul(rgb, a)
+
+
+def arrow_sprite(w, h, up, fill=CREAM, edge=(60, 30, 12), line=3, alpha=1.0):
+    """seta (triângulo) creme com contorno escuro, desenhada em 4x e reduzida"""
+    S = 4
+    m_out = np.zeros((h * S, w * S), np.uint8); m_in = np.zeros_like(m_out)
+    pad = line * S
+    top, bot = pad, h * S - 1 - pad
+    tip, base = (top, bot) if up else (bot, top)
+    pts = np.array([[pad, base], [w * S - 1 - pad, base], [w * S // 2, tip]], np.int32)
+    cv2.fillPoly(m_out, [pts], 255)
+    cv2.polylines(m_out, [pts], True, 255, line * S * 2)
+    cv2.fillPoly(m_in, [pts], 255)
+    a_o = cv2.resize(m_out.astype(np.float32) / 255, (w, h), interpolation=cv2.INTER_AREA)
+    a_i = cv2.resize(m_in.astype(np.float32) / 255, (w, h), interpolation=cv2.INTER_AREA)
+    rgb = np.array(edge, np.float32) * (1 - a_i[..., None]) + np.array(fill, np.float32) * a_i[..., None]
+    rgb = np.where(a_o[..., None] > 1e-4, rgb * np.maximum(a_i, a_o)[..., None] / np.maximum(a_o, 1e-4)[..., None], 0)
+    return premul(rgb, a_o * alpha)
+
+
+def bright_alpha(crop, sx=1.0):
+    """alfa de um desenho claro sobre o vidro escuro (a cenoura): o que é laranja ou claro, sem buracos, mais o
+    contorno fino em volta (o contorno escuro não se separa do vidro pelo traço)"""
+    rgb = crop.astype(np.int16)
+    m = ((rgb[..., 0] > rgb[..., 2] + 25) | (rgb.mean(2) > 95)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    ff = np.zeros((m.shape[0] + 2, m.shape[1] + 2), np.uint8); fill = m.copy()
+    cv2.floodFill(fill, ff, (0, 0), 1); m = m | (1 - fill)          # buracos fechados
+    g = max(1, int(round(2 * sx)))
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1)))
+    return np.clip(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 0.7) * 1.3, 0, 1)
+
+
+def cut_sprite(img, box, sess, bright=False):
+    """ícone recortado pelo contorno escuro (bright: pelo que é claro, ver bright_alpha) e ampliado 2x (cor pelo
+    upscale2, alfa por Lanczos)"""
+    x0, y0, x1, y1 = box
+    a = bright_alpha(img[y0:y1, x0:x1], img.shape[1] / REF_W) if bright else outline_sprite(img, box)
+    rgb = upscale2(np.ascontiguousarray(img[y0:y1, x0:x1]), sess)
+    a2 = np.clip(cv2.resize(a, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LANCZOS4), 0, 1)
+    return premul(rgb, a2), a2
+
+
+def _off(rgba, alpha):
+    out = rgba.astype(np.float32) * alpha
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+# ---------------------------------------------------------------- pacote
+def build_carregar16x9(ref_path, bin_dir, font_path, log=print, cache=None):
+    """pacote bin/hd/carregar16x9 a partir da imagem; cache = pasta do modelo Real-ESRGAN (None: Lanczos)"""
+    img = np.asarray(Image.open(ref_path).convert('RGB'))
+    h, w = img.shape[:2]
+    if abs(w / h - 16 / 9) > 0.02:
+        raise ValueError('a imagem precisa ser 16:9 (%dx%d)' % (w, h))
+    sx, sy = w / REF_W, h / REF_H
+    X, Y = 2 * sx, 2 * sy                                       # caixas da referência -> pixels do fundo novo
+    sess = None
+    if cache:
+        from make_pack import get_session
+        sess = get_session(cache)
+    out = os.path.join(bin_dir, 'hd', 'carregar16x9')
+    os.makedirs(out, exist_ok=True)
+    pan = scaled('painel', sx, sy)
+    edge = img[pan[1] + 20:pan[3] - 20, pan[0]:pan[0] + 4].astype(np.float32)
+    lum = edge.mean(2)
+    bcol = tuple(int(v) for v in np.median(edge[np.arange(lum.shape[0]), lum.argmax(1)], 0))
+    plate = upscale2(clean_background(img), sess)
+    pan2 = tuple(2 * v for v in pan)
+    plate = redraw_panel_border(plate, pan2, bcol, int(round(24 * sx)), max(2, int(round(5 * sx))))
+    H2, W2 = plate.shape[:2]
+    write_bmp32(os.path.join(out, 'fundo.bmp'), np.concatenate([plate, np.full((H2, W2, 1), 255, np.uint8)], 2))
+    R = lambda v, k: int(round(v * k))                          # noqa: E731
+    rx, ry, pas, cap = R(ROWS['x'], X), R(ROWS['y'], Y), R(ROWS['passo'], Y), R(ROWS['letra'], Y)
+    cb = scaled('cenoura', sx, sy)
+    fim = R(cb[0] - 14 * sx, 2)
+    inset = R(10, Y)
+    n = int((pan2[3] - inset - (ry - pas // 2)) // pas)
+    margin = R(30, X)
+    bar = bar_sprite(fim - rx + 2 * margin, pas, edge=max(2, R(3, Y)))
+    write_bmp32(os.path.join(out, 'faixa.bmp'), bar)
+    car, _ = cut_sprite(img, cb, sess, bright=True)
+    write_bmp32(os.path.join(out, 'cenoura.bmp'), car)
+    cx, cy = R(cb[0], 2), ry - car.shape[0] // 2
+    tb = scaled('titulo', sx, sy)
+    tit, _ = render_label(TITLE, R(26, Y), font_path, False, max_w=2 * (tb[2] - tb[0]), colors=(CREAM, (232, 214, 176)))
+    write_bmp32(os.path.join(out, 'titulo.bmp'), tit)
+    tx, ty = R(tb[0] + tb[2], 1) - tit.shape[1] // 2, R(tb[1] + tb[3], 1) - tit.shape[0] // 2 - R(4, Y)
+    arrows = {}
+    for k, up in (('seta_cima', True), ('seta_baixo', False)):
+        a0, b0, a1, b1 = scaled(k, sx, sy)
+        spr = arrow_sprite(2 * (a1 - a0), 2 * (b1 - b0), up, line=max(2, R(2, X)))
+        write_bmp32(os.path.join(out, k + '.bmp'), spr)
+        write_bmp32(os.path.join(out, k + '_off.bmp'), _off(spr, 0.35))
+        arrows[k] = (2 * a0, 2 * b0)
+    lines = ['; tela de carregar 16:9 (tools/hd_menu/carregar16x9.py): posicoes em pixels de fundo.bmp',
+             '[fundo]', 'w=%d' % W2, 'h=%d' % H2,
+             '[painel]', 'ret=%d,%d,%d,%d' % pan2,
+             '[linhas]', 'x=%d' % rx, 'fim=%d' % fim, 'y=%d' % ry, 'passo=%d' % pas, 'n=%d' % n, 'letra=%d' % cap,
+             'faixa=%d,%d' % (rx - margin, ry - pas // 2), 'cenoura=%d,%d' % (cx, cy),
+             '[titulo]', 'pos=%d,%d' % (tx, ty),
+             '[setas]', 'cima=%d,%d' % arrows['seta_cima'], 'baixo=%d,%d' % arrows['seta_baixo']]
+    lcap = R(0.62 * min(BOXES[b[2]][3] - BOXES[b[2]][1] for b in BUTTONS), Y)   # mesma altura nos três
+    for k, (name, ik, lk, cols) in enumerate(BUTTONS):
+        ib, lb = scaled(ik, sx, sy), scaled(lk, sx, sy)
+        icon, a2 = cut_sprite(img, ib, sess)
+        write_bmp32(os.path.join(out, 'icone_%d.bmp' % k), icon)
+        glow, gpad = glow_sprite(a2, grow=max(3, R(10, X)), blur=max(2, R(14, X)), strength=1.0)
+        write_bmp32(os.path.join(out, 'brilho_%d.bmp' % k), glow)
+        lw = 2 * (lb[2] - lb[0]) + R(40, X)
+        lbl, _ = render_label(name, lcap, font_path, False, max_w=lw, colors=cols)
+        lhl, _ = render_label(name, lcap, font_path, True, max_w=lw)
+        write_bmp32(os.path.join(out, 'rotulo_%d.bmp' % k), lbl)
+        write_bmp32(os.path.join(out, 'rotulo_%d_hl.bmp' % k), lhl)
+        lcx, lcy = lb[0] + lb[2], lb[1] + lb[3]                 # centro em 2x
+        pos = lambda im: (lcx - im.shape[1] // 2, lcy - im.shape[0] // 2)   # noqa: E731
+        area = (2 * min(ib[0], lb[0]), 2 * min(ib[1], lb[1]), 2 * max(ib[2], lb[2]), 2 * max(ib[3], lb[3]))
+        lines += ['[botao%d]' % k, 'nome=%s' % name, 'icone=%d,%d' % (2 * ib[0], 2 * ib[1]),
+                  'brilho=%d,%d' % (2 * ib[0] - gpad, 2 * ib[1] - gpad), 'rotulo=%d,%d' % pos(lbl),
+                  'rotulo_hl=%d,%d' % pos(lhl), 'area=%d,%d,%d,%d' % area]
+        if k == 1:
+            off, _ = render_label(name, lcap, font_path, False, max_w=lw, colors=((95, 120, 150), (70, 90, 120)))
+            write_bmp32(os.path.join(out, 'rotulo_1_off.bmp'), off)
+            lines.append('rotulo_off=%d,%d' % pos(off))
+    with open(os.path.join(out, 'layout.ini'), 'w', encoding='latin-1', newline='\r\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    log('tela de carregar 16:9: %d linhas, fundo %dx%d em %s' % (n, W2, H2, out))
+    return out
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 3:
+        print(__doc__); sys.exit(1)
+    fp = sys.argv[3] if len(sys.argv) > 3 else os.path.join(sys.argv[2], 'hd', 'letras', 'LilitaOne-Regular.ttf')
+    build_carregar16x9(sys.argv[1], sys.argv[2], fp, cache=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache'))
