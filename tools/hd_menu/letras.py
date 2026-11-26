@@ -21,8 +21,10 @@ GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,
 DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
 WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
-# Ç de 16x32: o jogo desenha a textura com metade da altura (corpo nas linhas 12-26, cedilha embaixo)
-SPECIAL = {'dcd166d99a4b576d': dict(aspect=GLYPH_ASPECT / 2, metrics=(14, 26))}
+# Ç de 16x32: o jogo desenha a textura com metade da altura (cada linha vale meia linha das letras de 16x16). O corpo da
+# original começa na linha 14 (= 7 x 2, o topo das maiúsculas); a linha de base fica na 28 (= 14 x 2), para o Ç novo ter a
+# altura das outras maiúsculas, e a cedilha vai embaixo dela
+SPECIAL = {'dcd166d99a4b576d': dict(aspect=GLYPH_ASPECT / 2, metrics=(14, 28))}
 
 # hash de desenho da textura -> caractere (montado do despejo da versão PT-BR; as letras que não estão aqui ficam no xBR)
 CHARS = {
@@ -53,8 +55,13 @@ CHARS = {
     'd33b8759d616831c': 'Ã', '78d8db723ff9d23f': 'Ñ', 'f7844ad6589cfc2b': '¿', 'e3c0d45605988aea': '¡',
     'ec486b43c48aa0b3': '&', '7759b001f2a635e1': '«', 'dbae5673e5fc5661': '»', '7a3aab6ff9988113': '[',
     '71aa86f8f34baaa3': ']',
+    '3390e8fa8e7291ce': '.', '4f9ad6b9e366c682': '.', '5ef749858b0c5889': ':', '75cc4f48bee38bac': ':',
+    '83ccf82caee5e12a': '\u2019', '0a533baf0b80483e': '\u25ba', 'ce70b68de0f583d4': '\u25c4',   # ’ e as setas das dicas
 }
-BIG = {'0a9945d47d1e74dc', '0c2d3c4a4be7c8c8', '115f6b07e5b398cf', '1244c0c5ad1cf26e', '22fc0536c8641f08', '2394d92b3345ca55', '252b1b44d340ce34', '277a86b012af02b5', '324e7c9d068e0a71', '37ba6833ec45134a', '3976d58b79b04030', '4d131c8ecf566382', '55c077bd77cc11ee', '7273c113187a5441', '7b922a218f546b7f', '839627140482a809', '8a6f24338165a487', '8fd84f5e07fadca0', 'a1099bbeaffa0693', 'a4c0af7ed2b2c95b', 'ba8bc21808321dd7', 'd3727e38ef56f24e', 'd834c77f430011b4', 'd98e2397ab08ae38', 'e77f01975c84d402', 'e89d91b7a472ef99', 'f4070c09d2c559dc', 'f7eeee695f2cadd8', 'f9116385d1b888e3'}   # conjunto maior (H-Z e símbolos)
+ARROWS = '\u25ba\u25c4'               # a Lilita não tem as setas: triângulos desenhados, no mesmo estilo
+I_FAMILY = 'IÍÌÎÏ'
+BIG = {'0a9945d47d1e74dc', '0c2d3c4a4be7c8c8', '115f6b07e5b398cf', '1244c0c5ad1cf26e', '22fc0536c8641f08', '2394d92b3345ca55', '252b1b44d340ce34', '277a86b012af02b5', '324e7c9d068e0a71', '37ba6833ec45134a', '3976d58b79b04030', '4d131c8ecf566382', '55c077bd77cc11ee', '7273c113187a5441', '7b922a218f546b7f', '839627140482a809', '8a6f24338165a487', '8fd84f5e07fadca0', 'a1099bbeaffa0693', 'a4c0af7ed2b2c95b', 'ba8bc21808321dd7', 'd3727e38ef56f24e', 'd834c77f430011b4', 'd98e2397ab08ae38', 'e77f01975c84d402', 'e89d91b7a472ef99', 'f4070c09d2c559dc', 'f7eeee695f2cadd8', 'f9116385d1b888e3',
+       '455b345b63177fb0'}   # conjunto maior (H-Z, símbolos e o Õ com corpo nas linhas 4-13)
 DIGITS = ['8a24a8a3dc058391', 'db0a957bf8a45c7e', '5e0ceaf077778bb8', '1cdb8f624aa4c960', '92580ff79274a8f4',
           '593232224dc3f8c3', '08757f739ab6f819', '4f1dd2973af8b13e', 'e72f6db3dc68fc82', 'f07de88f84ea054a']
 PERCENT = '88d23ca06bc73a6c'
@@ -93,31 +100,44 @@ def solid_stem(m, body_h):
     return out
 
 
-def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, metrics=None, fit=True):
+def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, metrics=None, fit=True, stem=None, ref_aspect=None):
     """desenho em 4x: miolo com degradê (top -> bottom), contorno e sombra; a letra fica na linha de base e na altura
     das maiúsculas do conjunto (metrics = (altura, base) em texels; sem ele, a caixa da própria letra), centrada na
     caixa da original e estreitada se passar da largura dela. Tudo num canvas em unidades da tela (16 px por unidade)
-    reduzido depois para a textura."""
+    reduzido depois para a textura. O recuo (inset) e a sombra valem em linhas de ref_aspect (as letras de 16x16): a
+    textura alta do Ç tem linhas de metade da altura, e sem isso ela sairia com o recuo e a sombra pela metade.
+    stem: colunas (x0, x1) da haste da original (Í, Ì, Î, Ï): a haste nova tem a largura da do I, no lugar dela."""
     S = 16
+    outline0 = outline
+    ra = aspect if ref_aspect is None else ref_aspect
     CW, CH = int(round(w * S)), int(round(h * aspect * S))
     x0, y0, x1, y1 = box
     cap, base = metrics if metrics else (y1 - y0, y1)
-    tcap = (cap - 2 * inset) * aspect * S
+    tcap = (cap * aspect - 2 * inset * ra) * S             # altura das maiúsculas, em px do canvas (unidades da tela x 16)
+    baseline = (base * aspect - inset * ra) * S
     if tcap <= 1 or x1 <= x0:
         return None
-    P = 400
-    hb = font(P).getbbox('H', anchor='ls')
-    size = max(4, int(round(P * tcap / max(1, -hb[1]))))
-    f = font(size)
-    l, t, r, b = f.getbbox(ch, anchor='ls')
-    if r <= l or b <= t:
-        return None
-    m = Image.new('L', (r - l + 8, b - t + 8))
-    ImageDraw.Draw(m).text((4 - l, 4 - t), ch, font=f, fill=255, anchor='ls')
-    bb = m.getbbox()
-    if not bb:
-        return None
-    m = m.crop(bb)
+    if ch in ARROWS:                                       # seta: triângulo na altura das maiúsculas
+        hh = int(round(tcap)); ww = max(2, int(round(tcap * 0.62)))
+        m = Image.new('L', (ww, hh))
+        pts = [(0, 0), (ww - 1, (hh - 1) / 2), (0, hh - 1)] if ch == '\u25ba' else [(ww - 1, 0), (0, (hh - 1) / 2), (ww - 1, hh - 1)]
+        ImageDraw.Draw(m).polygon(pts, fill=255)
+        top_off = -hh                                      # a base do triângulo na linha de base
+    else:
+        P = 400
+        hb = font(P).getbbox('H', anchor='ls')
+        size = max(4, int(round(P * tcap / max(1, -hb[1]))))
+        f = font(size)
+        l, t, r, b = f.getbbox(ch, anchor='ls')
+        if r <= l or b <= t:
+            return None
+        m = Image.new('L', (r - l + 8, b - t + 8))
+        ImageDraw.Draw(m).text((4 - l, 4 - t), ch, font=f, fill=255, anchor='ls')
+        bb = m.getbbox()
+        if not bb:
+            return None
+        m = m.crop(bb)
+        top_off = t + bb[1] - 4                            # topo da tinta em relação à linha de base
     left, cx = x0, (x0 + x1) / 2
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
         left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
@@ -133,23 +153,70 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
         gw = min(m.width * WIDEN_X, fw * 1.05)
     if ch.isalnum():
         gw = max(gw, fw * 0.7)                             # a fina (I) não deixa buraco no espaçamento do jogo
-    if fit and ch in 'IÍÌÎÏ':
-        gw = fw                                            # I: barra na largura toda do espaço da original
-    if abs(gw - m.width) >= 1:
-        m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
-    if ch in 'IÍÌÎÏ':
+    if fit and ch in I_FAMILY and stem is not None:       # I acentuado: a caixa da original é mais larga por causa do acento;
+        sl, sr = stem[0] + FIT_MARGIN, min(stem[1] + 0.5, w - FIT_MARGIN)   # a haste segue a regra do I, nas colunas dela,
+        outline = min(outline0 if sr - sl >= 5 else min(outline0, 0.35), 0.25 * (sr - sl))   # e o acento fica com a
+        sw = int(round(max(sr - sl - 2 * outline, 0.5 * (sr - sl)) * S))   # largura da fonte, sobre a haste
+        a = np.asarray(m); nb = min(a.shape[0], int(round(tcap)))
+        body, acc = a[a.shape[0] - nb:], a[:a.shape[0] - nb]
+        bc = np.nonzero((body > 127).any(0))[0]; b0, b1 = bc.min(), bc.max() + 1
+        ac = np.nonzero((acc > 127).any(0))[0] if acc.size else np.zeros(0, int)
+        parts = [(Image.fromarray(np.ascontiguousarray(body[:, b0:b1])).resize((max(1, sw), nb), Image.LANCZOS),
+                  0.0, a.shape[0] - nb)]               # (imagem, centro x em relação ao centro da haste, linha de cima)
+        if len(ac):
+            a0, a1 = ac.min(), ac.max() + 1
+            aw = int(round(min((a1 - a0) * WIDEN_X, fw)))
+            parts.append((Image.fromarray(np.ascontiguousarray(acc[:, a0:a1])).resize((max(1, aw), acc.shape[0]), Image.LANCZOS),
+                          ((a0 + a1) / 2 - (b0 + b1) / 2) * WIDEN_X, 0))
+            p, d, y = parts[-1]                            # o acento fica dentro da caixa da original (com o contorno): na
+            sc = (sl + sr) / 2 * S                         # haste encostada na coluna 0, ele anda para dentro
+            dmin = (left + outline) * S - sc + p.width / 2
+            dmax = (right - outline) * S - sc - p.width / 2
+            parts[-1] = (p, min(max(d, dmin), dmax) if dmin <= dmax else (dmin + dmax) / 2, y)
+        lo = min(d - p.width / 2 for p, d, _ in parts); hi = max(d + p.width / 2 for p, d, _ in parts)
+        mm = Image.new('L', (int(np.ceil(hi - lo)) + 1, a.shape[0]))
+        for p, d, y in parts:
+            mm.paste(p, (int(round(d - p.width / 2 - lo)), y), p)
+        m = mm
+        cx = ((sl + sr) / 2 * S + (lo + hi) / 2) / S       # centro da haste no centro das colunas da haste original
+    else:
+        if fit and ch in I_FAMILY:
+            gw = fw                                        # I sem a caixa do I do conjunto: barra na largura do espaço
+        if abs(gw - m.width) >= 1:
+            m = m.resize((max(1, int(round(gw))), m.height), Image.LANCZOS)
+    if ch in I_FAMILY:
         m = Image.fromarray(solid_stem(np.asarray(m), min(m.height, tcap)))
-    by0 = (base - inset) * aspect * S + (t + bb[1] - 4)    # topo da tinta, com a linha de base no lugar
+    if ch == '/':                                          # a barra da fonte é fina ao lado das letras: engrossa até 2,25 colunas
+        a = np.asarray(m).copy(); row = a[a.shape[0] // 2] > 127
+        need = int(round(2.25 * S)) - int(row.sum())
+        if need > 1:
+            pad = need // 2 + 1
+            a = np.pad(a, ((0, 0), (pad, pad))); d = a.copy()
+            for k in range(1, pad + 1):
+                d[:, k:] = np.maximum(d[:, k:], a[:, :-k]); d[:, :-k] = np.maximum(d[:, :-k], a[:, k:])
+            m = Image.fromarray(d).crop(Image.fromarray(d).getbbox())
+            if m.width > fw:                               # engrossada, ainda cabe no espaço da original
+                m = m.resize((max(1, int(round(fw))), m.height), Image.LANCZOS)
+    o = max(1, int(round(outline * S)))
+    by0 = baseline + top_off                               # topo da tinta, com a linha de base no lugar
+    limit = CH - o - shadow * ra * S - 0.5 * aspect * S   # contorno e sombra cabem na textura (cauda do Q, cedilha), com
+                                                           # 2 linhas livres na textura 4x (o filtro bilinear não corta)
+    if fit and by0 + m.height > limit:                    # (só as letras: os números do HUD ficam como eram)
+        k = int(round(baseline - by0))                     # linhas de m acima da linha de base
+        if 0 < k < m.height and limit - baseline >= 2:
+            a = np.asarray(m)
+            low = Image.fromarray(a[k:]).resize((m.width, int(limit - baseline)), Image.LANCZOS)
+            mm = Image.new('L', (m.width, k + low.height)); mm.paste(Image.fromarray(a[:k]), (0, 0)); mm.paste(low, (0, k))
+            m = mm
     gh = m.height
     fill = Image.new('L', (CW, CH))
     fill.paste(m, (int(round(cx * S - m.width / 2)), int(round(by0))))
-    o = max(1, int(round(outline * S)))
     from PIL import ImageFilter
     ring = fill.filter(ImageFilter.MaxFilter(2 * (o // 2) + 1))
     for _ in range(max(0, o // 2 - 1)):
         ring = ring.filter(ImageFilter.MaxFilter(3))
     sh = Image.new('L', (CW, CH))
-    sh.paste(ring, (int(round(shadow * S)), int(round(shadow * aspect * S))))
+    sh.paste(ring, (int(round(shadow * S)), int(round(shadow * ra * S))))
     yy = (np.arange(CH)[:, None] - by0) / max(gh, 1)
     t = np.clip(yy, 0, 1)
     col = (np.array(top, float)[None, None] * (1 - t[..., None]) + np.array(bottom, float)[None, None] * t[..., None])
@@ -177,7 +244,13 @@ def render_glyph(ch, src, font, metrics=None, aspect=GLYPH_ASPECT):
     if box is None:
         return None
     h, w = src.shape[:2]
-    return _render(ch, box, w, h, aspect, font, (255, 255, 255), (206, 206, 214), 0.6, 0.5, 0.3, metrics)
+    stem = None
+    if ch in I_FAMILY[1:] and metrics:                     # haste de Í, Ì, Î e Ï: colunas das linhas do corpo da original
+        cap, base = metrics
+        stem = ink_box(src[max(0, base - cap):base])
+        stem = (stem[0], stem[2]) if stem else None
+    return _render(ch, box, w, h, aspect, font, (255, 255, 255), (206, 206, 214), 0.6, 0.5, 0.3, metrics,
+                   stem=stem, ref_aspect=GLYPH_ASPECT)
 
 
 def digit_texture(ch, src, font):
@@ -195,15 +268,17 @@ def build_letras_pack(bin_dir, font, log=print):
     src_dir, out_dir = os.path.join(bin_dir, 'hd', 'letras', 'fonte'), os.path.join(bin_dir, 'hd', 'letras')
     if os.path.isdir(src_dir):
         metrics = {}                                       # altura das maiúsculas e linha de base de cada conjunto (do H)
-        for hh, ref in ((BIG, None), (set(CHARS) - BIG, None)):
+        for hh in (BIG, set(CHARS) - BIG):
+            ref = None
             for k in hh:
-                if CHARS[k] == 'H' and os.path.exists(os.path.join(src_dir, k + '.bmp')):
-                    bx = ink_box(read_bmp32(os.path.join(src_dir, k + '.bmp')))
+                p = os.path.join(src_dir, k + '.bmp')
+                if CHARS[k] == 'H' and os.path.exists(p):
+                    bx = ink_box(read_bmp32(p))
                     if bx:
-                        metrics[id(hh)] = (bx[3] - bx[1], bx[3])
+                        ref = (bx[3] - bx[1], bx[3])
             for k in hh:
-                if id(hh) in metrics:
-                    metrics[k] = metrics[id(hh)]
+                if ref:
+                    metrics[k] = ref
         for f in sorted(os.listdir(src_dir)):
             h = f[:16].lower()
             if not f.lower().endswith('.bmp') or h not in CHARS:

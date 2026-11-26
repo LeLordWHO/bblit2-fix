@@ -83,12 +83,119 @@ def test_narrow_letter_keeps_width():                 # I fino da fonte nova nã
     assert xs.max() - xs.min() >= 0.6 * 8 * 4
 
 
-def test_tall_cedilla_layout():                        # Ç de 16x32: corpo até a linha 26, cedilha embaixo
-    src = np.zeros((32, 16, 4), np.uint8)
-    src[14:26, 0:8] = (255, 255, 255, 255); src[26:30, 3:5] = (255, 255, 255, 255)
-    out = letras.render_glyph('Ç', src, FONT, letras.SPECIAL['dcd166d99a4b576d']['metrics'], letras.SPECIAL['dcd166d99a4b576d']['aspect'])
-    ys = np.nonzero(out[..., 3] > 200)[0]
-    assert ys.min() >= 10 * 4 and ys.max() <= 31 * 4                      # fica na parte de baixo da textura alta
+def _rows(out, aspect):
+    """linhas (em unidades da tela: 1 coluna de textura = 1) do miolo claro de uma letra em 4x"""
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+    ys = np.nonzero(core.any(1))[0]
+    return ys.min() / 4 * aspect, (ys.max() + 1) / 4 * aspect
+
+
+def test_tall_cedilla_texture_matches_c():           # Ç de 16x32 (o jogo desenha com metade da altura): uma letra nessa
+    sp = letras.SPECIAL['dcd166d99a4b576d']            # textura fica na mesma linha de cima e de base que o C de 16x16, e o
+    tall = np.zeros((32, 16, 4), np.uint8)             # que desce da linha de base (a cedilha) fica embaixo, dentro da textura
+    tall[14:26, 0:8] = (255, 255, 255, 255); tall[26:30, 3:5] = (255, 255, 255, 255)   # (o C com o dobro de linhas)
+    top_c, base_c = _rows(letras.render_glyph('C', _src(box=(0, 7, 8, 14)), FONT, (7, 14)), letras.GLYPH_ASPECT)
+    top_t, base_t = _rows(letras.render_glyph('C', tall, FONT, sp['metrics'], sp['aspect']), sp['aspect'])
+    assert abs(top_t - top_c) <= 0.3 and abs(base_t - base_c) <= 0.3, (top_c, base_c, top_t, base_t)   # antes: 2 acima
+    g = letras.render_glyph('g', tall, FONT, sp['metrics'], sp['aspect'])  # a fonte dos testes não tem Ç: o g faz a cauda
+    assert _rows(g, sp['aspect'])[1] > base_c + 0.5
+
+
+def test_descender_keeps_outline_inside_texture():     # cauda no conjunto grande (Q), vírgula e cauda na textura alta do Ç:
+    tall = np.pad(_src(box=(0, 7, 8, 14)), ((16, 0), (0, 0), (0, 0)))[:32]   # contorno e sombra cabem, sem corte embaixo
+    for ch, src, met, asp in (('g', _src(box=(0, 4, 12, 14)), (10, 14), letras.GLYPH_ASPECT),   # (a fonte dos testes tem
+                              (',', _src(box=(0, 12, 3, 14)), (10, 14), letras.GLYPH_ASPECT),   # a cauda do Q curta: o g faz
+                                                                                                # o papel dela)
+                              ('g', tall, (14, 28), letras.GLYPH_ASPECT / 2)):
+        out = letras.render_glyph(ch, src, FONT, met, asp)
+        assert out[-2:, :, 3].max() < 40, (ch, out[-2:, :, 3].max())      # as duas últimas linhas (4x) vazias
+        core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+        dark = (out[..., 3] > 128) & (out[..., :3].max(-1) < 90)
+        assert np.nonzero(dark.any(1))[0].max() > np.nonzero(core.any(1))[0].max(), ch   # contorno escuro embaixo do miolo
+
+
+def test_big_otilde_in_big_set():                      # o Õ 455b tem o corpo das linhas 4 a 13, como o O grande
+    assert '455b345b63177fb0' in letras.BIG and letras.CHARS['455b345b63177fb0'] == 'Õ'
+
+
+def _accented(sx, acc):                               # I acentuado como os do jogo: haste de 3 colunas nas linhas 7-13
+    a = np.zeros((16, 16, 4), np.uint8)                # (a partir da coluna sx) e acento mais largo nas linhas 2-5
+    a[7:14, sx:sx + 3] = 255; a[2:6, acc[0]:acc[1]] = 255
+    return a
+
+
+def test_accented_i_keeps_i_stem():                    # Ì Í Î Ï: haste da largura do I, no lugar da haste da original
+    def core_cols(out):                                # (antes a haste enchia a caixa toda, mais larga por causa do acento)
+        core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+        rows = [np.nonzero(r)[0] for r in core[46:54] if r.any()]
+        return np.median([r.max() + 1 - r.min() for r in rows]), np.median([(r.max() + 1 + r.min()) / 2 for r in rows])
+    wi, ci = core_cols(letras.render_glyph('I', _accented(0, (0, 0)), FONT, (7, 14)))
+    for ch, sx, acc in (('Í', 0, (0, 4)), ('Ì', 1, (0, 4)), ('Î', 1, (0, 6)), ('Ï', 1, (0, 5))):
+        wa, ca = core_cols(letras.render_glyph(ch, _accented(sx, acc), FONT, (7, 14)))
+        assert abs(wa - wi) <= 2, (ch, wa, wi)                             # 2 px na textura 4x = meia coluna
+        assert abs(ca - (ci + 4 * sx)) <= 2, (ch, ca, ci + 4 * sx)         # haste no lugar da original
+    def ink_w(out, y0, y1):                            # largura da tinta (com contorno) entre as linhas y0 e y1 da textura 4x
+        cols = np.nonzero((out[y0:y1, :, 3] > 128).any(0))[0]
+        return cols.max() + 1 - cols.min()
+    o = letras.render_glyph('Î', _accented(1, (0, 6)), FONT, (7, 14))     # circunflexo: mais largo que a haste, como na
+    assert ink_w(o, 0, 40) > ink_w(o, 46, 54) + 4, (ink_w(o, 0, 40), ink_w(o, 46, 54))   # fonte (não espremido nela)
+
+
+def _left_alpha(out):                                  # alfa na 1ª coluna da textura 4x (o jogo mostra a partir de 0,3 texel:
+    return int(out[:, 0, 3].max())                    # o contorno começa depois disso, como nas outras letras)
+
+
+def test_wide_accent_stays_in_box():                   # acento mais largo que a haste encostada na coluna 0 (Î com a haste
+    ref = _left_alpha(letras.render_glyph('I', _accented(0, (0, 0)), FONT, (7, 14)))   # na coluna 0): o acento anda para
+    for ch, acc in (('Î', (0, 6)), ('Í', (0, 4))):                                    # dentro, não sai pela borda
+        out = letras.render_glyph(ch, _accented(0, acc), FONT, (7, 14))
+        assert _left_alpha(out) <= ref + 20, (ch, _left_alpha(out), ref)
+
+
+def test_slash_stays_in_box():                         # a barra engrossada continua dentro da caixa da original, como
+    def ext(ch):                                       # uma letra comum no mesmo espaço (sombra incluída)
+        out = letras.render_glyph(ch, _src(box=(0, 4, 7, 14)), FONT, (10, 14))
+        cols = np.nonzero((out[..., 3] > 40).any(0))[0]
+        return _left_alpha(out), cols.min(), cols.max()
+    sl, hl = ext('/'), ext('H')
+    assert sl[0] < 40 and sl[1] >= hl[1] and sl[2] <= hl[2], (sl, hl)
+
+
+def test_digits_keep_round_bottoms():                  # o ajuste das caudas é só das letras: o 0 do HUD desce um pouco abaixo
+    src = np.zeros((32, 32, 4), np.uint8); src[2:30, 2:30] = 255   # do 1, como na fonte (sem achatar a curva)
+    def bottom(ch):
+        out = letras.digit_texture(ch, src, FONT)
+        return np.nonzero((out[..., 3] > 128).any(1))[0].max()
+    assert bottom('0') >= bottom('1') + 2, (bottom('0'), bottom('1'))
+
+
+def test_punctuation_and_arrows_mapped():              # ponto, dois-pontos, apóstrofo e as setas das dicas saíam no estilo antigo
+    m = letras.CHARS
+    assert m['3390e8fa8e7291ce'] == '.' and m['4f9ad6b9e366c682'] == '.'
+    assert m['5ef749858b0c5889'] == ':' and m['75cc4f48bee38bac'] == ':'
+    assert m['83ccf82caee5e12a'] == '\u2019'
+    assert m['0a533baf0b80483e'] == '\u25ba' and m['ce70b68de0f583d4'] == '\u25c4'
+
+
+def test_arrows_point_the_right_way():                 # a Lilita não tem as setas: triângulos no mesmo estilo das letras
+    src = _src(box=(0, 7, 7, 14))
+    for ch, left_tall in (('\u25ba', True), ('\u25c4', False)):
+        out = letras.render_glyph(ch, src, FONT, (7, 14))
+        assert out is not None, ch
+        core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+        h = core.sum(0); cols = np.nonzero(h)[0]
+        lh, rh = h[cols[:3]].mean(), h[cols[-3:]].mean()
+        assert (lh > rh) == left_tall, (ch, lh, rh)
+        dark = (out[..., 3] > 128) & (out[..., :3].max(-1) < 90)
+        assert dark.sum() > 30, ch                                         # contorno escuro, como as letras
+
+
+def test_slash_has_letter_weight():                    # a barra da fonte é fina demais ao lado das letras: no meio, o traço
+    out = letras.render_glyph('/', _src(box=(0, 4, 7, 14)), FONT, (10, 14))   # claro tem pelo menos 2 colunas
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+    ys = np.nonzero(core.any(1))[0]
+    row = core[(ys.min() + ys.max()) // 2]
+    assert row.sum() >= 2 * 4, row.sum()
 
 
 def test_letter_i_is_plain_bar():                     # o I da fonte nova tem serifa; no jogo ele vira "ı": barra lisa, como a original
