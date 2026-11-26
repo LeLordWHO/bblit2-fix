@@ -115,6 +115,27 @@ python tools/hd_menu/menu16x9.py minha_tela.png C:\BBLIT2\bin
   controle sobre um item, o rótulo fica realçado e o ícone ganha brilho. Os cliques continuam indo para os itens do jogo.
 - Para voltar à tela original, apague ou renomeie a pasta.
 
+## Configuração em 16:9 a partir de uma imagem (0.15)
+
+`config16x9.py` monta a tela "Configuração" (Controles, Vídeo, Som e Voltar) a partir de uma imagem ilustrada 16:9 com
+o mesmo layout: título em cima, os três ícones lado a lado com os nomes embaixo e a mão "Voltar" no canto. A imagem é do
+usuário e não vai para o repositório.
+
+```
+python tools/hd_menu/config16x9.py minha_configuracao.png C:\BBLIT2\bin
+```
+
+- É o mesmo caminho do menu principal (`build_screen` em `menu16x9.py`), com a descrição da tela em `CONFIG`: caixas
+  de cada parte na imagem de referência (1344x756), o item que a imagem mostra marcado e o título.
+- A imagem é ampliada 2x com o Real-ESRGAN (o mesmo modelo do `make_pack.py`, na pasta `cache`) antes de tudo.
+- Os nomes, o brilho do item marcado e o título saem do fundo; o disco escuro do meio dos anéis é refeito pelo perfil
+  do centro para fora (sem a luz do item marcado); o título volta redesenhado em Lilita One.
+- No fundo azul escuro, os ícones são recortados pelo que não é azul (alavanca, corneta, mão) ou pelo contorno escuro
+  que não é azul (a TV, que tem o brilho em volta): `cuts` na descrição da tela.
+- Tudo vai para `bin\hd\config16x9` no formato do menu principal. O mod usa o pacote quando Controles, Vídeo, Som e
+  Voltar são os únicos clicáveis visíveis da tela (o "Idioma" do jogo fica escondido); `[video] menu_hd=0` desliga.
+- Para voltar à tela original, apague ou renomeie a pasta.
+
 ## Tela de carregar em 16:9 a partir de uma imagem (0.15)
 
 `carregar16x9.py` monta a tela "Carregar Jogo" a partir de uma imagem ilustrada 16:9 com o layout da tela: título em
