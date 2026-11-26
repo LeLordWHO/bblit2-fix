@@ -216,6 +216,16 @@ static void test_kbd_merge(void) {          // teclas do Windows no teclado do D
     k[0x39] = 0x80;                          // espaço já apertado no teclado de verdade
     kbd_merge(k, fake_down);
     CHECK(k[0x01] == 0x80 && k[0xC8] == 0x80 && k[0x39] == 0x80 && k[0x1C] == 0 && k[0xD0] == 0);
+    // 0.15: também F4 (menu anterior), câmera (Q W E R) e ações (A S D F), para testar de longe as telas com "voltar"
+    static const int vk[][2] = { { 0x73, 0x3E }, { 'Q', 0x10 }, { 'W', 0x11 }, { 'E', 0x12 }, { 'R', 0x13 },
+                                 { 'A', 0x1E }, { 'S', 0x1F }, { 'D', 0x20 }, { 'F', 0x21 } };
+    for (int i = 0; i < 9; i++) {
+        unsigned char k2[256] = { 0 };
+        memset(g_vk, 0, sizeof g_vk); g_vk[vk[i][0]] = 1;
+        kbd_merge(k2, fake_down);
+        int n = 0; for (int j = 0; j < 256; j++) n += k2[j] != 0;
+        CHECK(k2[vk[i][1]] == 0x80 && n == 1);
+    }
 }
 
 static void mn_line(MN_BOX *g, int *n, float x, float cy, int letters, int cls) {   // linha de letras de 60 x 100

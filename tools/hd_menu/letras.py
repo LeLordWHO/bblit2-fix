@@ -21,10 +21,11 @@ GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,
 DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
 WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
-# Ç de 16x32: o jogo desenha a textura com metade da altura (cada linha vale meia linha das letras de 16x16). O corpo da
-# original começa na linha 14 (= 7 x 2, o topo das maiúsculas); a linha de base fica na 28 (= 14 x 2), para o Ç novo ter a
-# altura das outras maiúsculas, e a cedilha vai embaixo dela
-SPECIAL = {'dcd166d99a4b576d': dict(aspect=GLYPH_ASPECT / 2, metrics=(14, 28))}
+# Ç de 16x32: o jogo desenha a textura num quadro de 18 linhas das letras de 16x16 (medido em capturas a 2560x1440:
+# 103,5 px contra 91,5 do O, com o mesmo topo), então cada linha dela vale 18/32 de uma linha normal. A linha de cima e a
+# de base das maiúsculas (7 e 14 nas letras de 16x16) caem nas linhas 12,44 e 24,89 dela; a cedilha vai embaixo
+TALL_ROWS = 18
+SPECIAL = {'dcd166d99a4b576d': dict(aspect=GLYPH_ASPECT * TALL_ROWS / 32, metrics=(7 * 32 / TALL_ROWS, 14 * 32 / TALL_ROWS))}
 
 # hash de desenho da textura -> caractere (montado do despejo da versão PT-BR; as letras que não estão aqui ficam no xBR)
 CHARS = {

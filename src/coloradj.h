@@ -15,4 +15,10 @@ void ca_hsi2rgb(double h, double s, double i, double *r, double *g, double *b);
 // orig: cor da paleta antes do ajuste; game: o que o jogo gravou (corrigido no lugar). Devolve os canais trocados.
 int ca_fix_wrap(const unsigned char orig[3], unsigned char game[3], double hue, double sat, double val);
 
+// 0.15: o mesmo ajuste numa cor de 0 a 1 (H + matiz, volta em 360; S · saturação e I · brilho, no máximo 1), com
+// cada canal limitado a 0..1. É a conta do passe do fim da cena (va_fs em bbfix.c faz igual, linha a linha).
+void ca_adjust(const double in[3], double hue, double sat, double val, double out[3]);
+// matiz 0 (ou 360), saturação 1 e brilho 1: o ajuste não muda nada
+int ca_is_identity(double hue, double sat, double val);
+
 #endif

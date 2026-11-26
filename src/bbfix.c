@@ -24,6 +24,7 @@
 #include "pacer.h"
 #include "interp.h"
 #include "coloradj.h"
+#include "vastate.h"
 #include "toon.h"
 #include "menu16.h"
 #include "glnames.h"
@@ -32,8 +33,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_sun, toon_bounce, hud_style;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 50, 40, 1 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_sun, toon_bounce, hud_style, video_scene;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 50, 40, 1, 1 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -106,6 +107,7 @@ static void load_config(void) {
     if (cfg.ssaa < 1) cfg.ssaa = 1;
     if (cfg.ssaa > 4) cfg.ssaa = 4;
     cfg.mipmaps   = ini_int("video", "mipmaps", 1);
+    cfg.video_scene = ini_int("video", "color_adjust_scene", 1);   // 0.15: menu Vídeo no fim da cena (rosto da Vovó)
     cfg.aniso     = ini_int("video", "anisotropy", 16);
     cfg.actor_dist = ini_int("video", "object_distance", 200);
     if (cfg.actor_dist < 100) cfg.actor_dist = 100;
@@ -469,12 +471,14 @@ static int g_scissor_on;
 static long g_frames;
 #define LOGN(counter, lim, ...) do { if (cfg.log_gl && (counter)++ < (lim)) logf_(__VA_ARGS__); } while (0)
 
+static VA_STATE g_vas;                               // 0.15: desenho 3D (|z| >= 50) e viewports desde o último ajuste (vastate.c)
 static void APIENTRY h_Viewport(GLint x, GLint y, GLsizei w, GLsizei h) {
     { double d[4] = { x, y, w, h }; rec(GR_VIEWPORT, 0, 0, 0, d, 4); }
     update_rect();
     LOGN(n_vp, 40, "glViewport(%d,%d,%d,%d) jogo %dx%d janela %dx%d", x, y, w, h, g_gw, g_gh, g_winw, g_winh);
     { float f[4] = { (float)x, (float)y, (float)w, (float)h }; fp_add(FP_VIEWPORT_, 0, 0, (DWORD)__builtin_return_address(0), f, 4); }
     map_rect(&x, &y, &w, &h); r_Viewport(x, y, w, h);
+    vas_viewport(&g_vas, x, y, w, h);
 }
 static void APIENTRY h_Scissor(GLint x, GLint y, GLsizei w, GLsizei h) {
     { double d[4] = { x, y, w, h }; rec(GR_SCISSOR, 0, 0, 0, d, 4); }
@@ -515,7 +519,16 @@ static void APIENTRY h_LoadMatrixd(const GLdouble *m) {
 }
 static void toon_snap(void);
 static void mn_new_pass(void);
-static void APIENTRY h_Clear(GLbitfield mask) { rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0); if (mask == GL_DEPTH_BUFFER_BIT) toon_snap(); if (mask & GL_COLOR_BUFFER_BIT) mn_new_pass(); r_Clear(mask); }
+static void va_scene_end(void);
+static void va_frame_end(void);
+static inline void va_mark(float z) { vas_vertex(&g_vas, z); }
+static void APIENTRY h_Clear(GLbitfield mask) {
+    rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0);
+    if (mask == GL_DEPTH_BUFFER_BIT) { va_scene_end(); toon_snap(); }   // fim da cena 3D, antes do HUD
+    else if (cfg.debug) { static int nl; if (nl < 6 && (mask & GL_DEPTH_BUFFER_BIT)) { nl++; logf_("menu Video: limpeza %04x (3D antes: %d)", mask, g_vas.dirty); } }
+    if (mask & GL_COLOR_BUFFER_BIT) { mn_new_pass(); vas_color_clear(&g_vas); }
+    r_Clear(mask);
+}
 static void APIENTRY h_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p) {
     LOGN(n_rp, 20, "glReadPixels(%d,%d,%d,%d)", x, y, w, h);
     r_ReadPixels(x, y, w, h, f, t, p);
@@ -920,9 +933,12 @@ static void toon_free(void);
 static void toon_forget(void);
 static void toon_frame(int interp);
 static HGLRC g_toon_prog_rc;   // contexto em que os programas do contorno foram compilados
+static void va_setup(HGLRC rc, int w, int h);
+static void va_free(void);
+static void va_forget(void);
 // libera os objetos do FBO (precisa do contexto dono atual)
 static void fbo_free(void) {
-    toon_free();
+    toon_free(); va_free();
     if (!g_fbo && !g_res && !g_fx_ok) return;
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
     del_fbo(&g_fbo, g_rb, 2);
@@ -932,12 +948,13 @@ static void fbo_free(void) {
 
 // Cria a imagem interna. Se a placa recusar (memória, limites), tenta algo mais leve: supersampling menor,
 // depois MSAA menor, até desligar. Monitores 4K ficam sem supersampling (já são nítidos, e seria pesado demais).
+static int va_keeps_fbo(void); static int g_va_nofbo;   // o passe do menu Video precisa do FBO (ver va_decide)
 static void fbo_setup(HGLRC rc) {
     if (rc == g_fbo_rc) fbo_free();
-    else { g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb); memset(g_fx_fb, 0, sizeof g_fx_fb); memset(g_fx_tex, 0, sizeof g_fx_tex); g_fx_ok = 0; toon_forget(); }
+    else { g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb); memset(g_fx_fb, 0, sizeof g_fx_fb); memset(g_fx_tex, 0, sizeof g_fx_tex); g_fx_ok = 0; toon_forget(); va_forget(); }
     g_S = 1; g_fbo_ok = 0; g_fbo_rc = NULL;
     load_gl_ext();
-    if ((cfg.msaa < 2 && cfg.ssaa < 2 && !fx.on && !toon_pre_on()) || !x_BlitFramebuffer) { g_fbo_rc = rc; return; }
+    if ((cfg.msaa < 2 && cfg.ssaa < 2 && !fx.on && !toon_pre_on() && !va_keeps_fbo()) || !x_BlitFramebuffer) { g_fbo_rc = rc; return; }
     update_rect();
     if (!g_winw || !g_winh) return;                 // janela ainda sem tamanho: tenta de novo depois
     g_fbo_rc = rc;
@@ -948,15 +965,16 @@ static void fbo_setup(HGLRC rc) {
     int S = cfg.ssaa < 1 ? 1 : cfg.ssaa > 4 ? 4 : cfg.ssaa;
     while (S > 1 && (long long)g_winw * S * g_winh * S > 5120LL * 2880) S--;   // teto: 2x de 2560x1440
     while (S > 1 && maxrb && (g_winw * S > maxrb || g_winh * S > maxrb)) S--;
-    while (S > 1 || samples || fx.on || toon_pre_on()) {
+    while (S > 1 || samples || fx.on || toon_pre_on() || va_keeps_fbo()) {
         int w = g_winw * S, h = g_winh * S;
         g_fbo = make_fbo(w, h, samples, 1, g_rb);
         int fxok = g_fbo && fx.on && fx_setup(rc, w, h, S);
-        if (g_fbo && !fxok && !(S > 1 || samples || toon_pre_on())) { fbo_free(); break; }   // sem efeitos, sem AA e sem contorno: o FBO não serve
+        if (g_fbo && !fxok && !(S > 1 || samples || toon_pre_on() || va_keeps_fbo())) { fbo_free(); break; }   // sem efeitos, sem AA e sem contorno: o FBO não serve
         g_res = (g_fbo && !fxok && S > 1 && samples) ? make_fbo(w, h, 0, 0, g_rb + 2) : 0;   // resolve do MSAA antes de reduzir
         if (g_fbo && (fxok || !(S > 1 && samples && !g_res))) {
             g_fbo_w = w; g_fbo_h = h; g_fbo_ok = 1; g_S = S;
             toon_setup(rc, w, h);
+            va_setup(rc, w, h);
             x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
             cfg.ssaa = S; cfg.msaa = samples;       // a qualidade automática parte do que está em uso
             logf_("imagem interna %dx%d, MSAA %dx, supersampling %dx (janela %dx%d)%s", w, h, samples, S, g_winw, g_winh,
@@ -964,7 +982,7 @@ static void fbo_setup(HGLRC rc) {
             return;
         }
         fbo_free();
-        if (S > 1) S--; else if (samples > 2) samples = 2; else if (samples) samples = 0; else if (fx.on) fx.on = 0; else { cfg.toon_outline = 0; toon_light_off(); }
+        if (S > 1) S--; else if (samples > 2) samples = 2; else if (samples) samples = 0; else if (fx.on) fx.on = 0; else { if (!toon_pre_on()) g_va_nofbo = 1; cfg.toon_outline = 0; toon_light_off(); }
         logf_("FBO: tentando supersampling %dx, MSAA %dx, efeitos %s", S, samples, fx.on ? "sim" : "nao");
     }
     cfg.ssaa = 1; cfg.msaa = 0;
@@ -973,6 +991,7 @@ static void fbo_setup(HGLRC rc) {
 
 static void fbo_present(void) {
     if (!g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    va_frame_end();                                 // quadro com 3D e sem limpar a profundidade
     GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
     if (sc) glDisable(GL_SCISSOR_TEST);
     if (g_fx_ok) {
@@ -995,6 +1014,127 @@ static void fbo_present(void) {
 }
 static void fbo_rebind(void) {
     if (g_fbo_ok && wglGetCurrentContext() == g_fbo_rc) x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+}
+
+// ---------------------------------------------------------------- 0.15: menu Vídeo no fim da cena
+// O jogo aplica matiz, saturação e brilho do menu Vídeo nas paletas (0x407d30), antes da luz. Com o Brilho alto, a
+// peça dos olhos da Vovó e do Piu-Piu (textura com a cor da pele, cheia) passa de 255 e vira creme, e a cabeça (cor
+// por vértice, sem paleta) fica sem ajuste nenhum. Com color_adjust_scene=1 as paletas ficam com as cores originais e
+// a mesma conta (modelo HSI do jogo, ca_adjust em coloradj.c) vai em cada pixel da cena 3D, já com a luz, quando o
+// jogo limpa só a profundidade (fim da cena, antes do HUD): textura e cor por vértice recebem o mesmo ajuste. HUD e
+// menus do mod ficam como estão. Com o menu Vídeo no padrão o passe não roda; sem FBO ou sem GLSL, fica como no jogo.
+enum { VA_UNSET, VA_SCENE, VA_GAME };
+static int g_va_mode;                 // decidido no primeiro ajuste de paleta e mantido na sessão (as texturas já feitas ficam)
+static GLuint g_va_prog, g_va_fb; static HGLRC g_va_prog_rc; static int g_va_ok; static long g_va_runs, g_va_late;
+static const char *va_fs =            // ca_rgb2hsi + ajuste + ca_hsi2rgb, linha a linha (coloradj.c); canais limitados a 0..1
+    "#version 110\n"
+    "uniform sampler2D tex; uniform float hue, sat, val; varying vec2 uv;\n"
+    "float sx(float i, float s, float h) { return i * (1.0 + s * cos(radians(h)) / cos(radians(60.0 - h))); }\n"
+    "void main() {\n"
+    "  vec4 t = texture2D(tex, uv); float r = t.r, g = t.g, b = t.b;\n"
+    "  float sum = r + g + b, mn = min(r, min(g, b)), i = sum / 3.0, h = 0.0, s = 0.0;\n"
+    "  if (!(r == g && g == b)) {\n"
+    "    s = 1.0 - 3.0 * mn / sum;\n"
+    "    float num = 0.5 * ((r - g) + (r - b)), den = sqrt((r - g) * (r - g) + (r - b) * (g - b));\n"
+    "    float c = den > 0.0 ? clamp(num / den, -1.0, 1.0) : 1.0;\n"
+    "    h = degrees(acos(c)); if (b > g) h = 360.0 - h;\n"
+    "  }\n"
+    "  h += hue; if (h > 360.0) h -= 360.0;\n"
+    "  s = min(s * sat, 1.0); i = min(i * val, 1.0); h = mod(h, 360.0);\n"
+    "  float x = i * (1.0 - s); vec3 o;\n"
+    "  if (h < 120.0) { o.b = x; o.r = sx(i, s, h); o.g = 3.0 * i - (o.r + o.b); }\n"
+    "  else if (h < 240.0) { h -= 120.0; o.r = x; o.g = sx(i, s, h); o.b = 3.0 * i - (o.r + o.g); }\n"
+    "  else { h -= 240.0; o.g = x; o.b = sx(i, s, h); o.r = 3.0 * i - (o.g + o.b); }\n"
+    "  gl_FragColor = vec4(clamp(o, 0.0, 1.0), t.a);\n"
+    "}\n";
+static void va_forget(void) { g_va_fb = 0; g_va_ok = 0; }   // contexto novo ou apagado: os objetos foram junto
+static void va_free(void) {
+    if (g_va_fb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_va_fb);
+    if (g_va_ok) { GLuint t = GLN_VA_BASE; glDeleteTextures(1, &t); }
+    va_forget();
+}
+static void va_setup(HGLRC rc, int w, int h) {
+    va_free();
+    if (!cfg.video_scene || !fx_load() || !x_GenFramebuffers || !y_FramebufferTexture2D) return;
+    if (g_va_prog_rc != rc) { g_va_prog = fx_program(va_fs, "ajuste do menu Video"); g_va_prog_rc = rc; }
+    if (!g_va_prog) return;
+    GLint old = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+    while (glGetError() != GL_NO_ERROR) {}
+    glBindTexture(GL_TEXTURE_2D, GLN_VA_BASE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    x_GenFramebuffers(1, &g_va_fb);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_va_fb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, GLN_VA_BASE, 0);
+    int ok = (!x_CheckFramebufferStatus || x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) == GL_FRAMEBUFFER_COMPLETE_EXT) && glGetError() == GL_NO_ERROR;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)old);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+    g_va_ok = 1;                                    // a textura existe (va_free a apaga)
+    if (!ok) { va_free(); logf_("menu Video: alvo da cena recusado"); return; }
+}
+// o FBO vai existir (mesma condição de fbo_setup): a paleta pode ficar com as cores originais antes de ele ser criado
+static int va_fbo_expected(void) { return cfg.msaa >= 2 || cfg.ssaa >= 2 || fx.on || toon_pre_on(); }
+static int va_decide(void) {
+    if (g_va_mode == VA_UNSET) {
+        int scene = cfg.video_scene && (g_va_ok || (!g_fbo_rc && va_fbo_expected()));
+        g_va_mode = scene ? VA_SCENE : VA_GAME;
+        logf_("menu Video: ajuste de cor %s", scene ? "no fim da cena 3D (paletas com as cores originais)" : "nas paletas, como no jogo");
+    }
+    return g_va_mode;
+}
+// com o ajuste já fora das paletas, o FBO não pode sumir (qualidade automática descendo até o fim): sem ele o menu
+// Vídeo ficaria sem efeito
+static int va_keeps_fbo(void) { return cfg.video_scene && g_va_mode == VA_SCENE && !g_va_nofbo; }
+// fim da cena: copia a parte da imagem interna onde houve 3D (resolve do MSAA) e a redesenha com o ajuste do menu Vídeo
+static void va_why(int k, const char *why) {        // debug: cada motivo de saída do passe, uma vez
+    static unsigned seen; if (!cfg.debug || (seen & 1u << k)) return;
+    seen |= 1u << k; logf_("menu Video: passe da cena nao rodou (%s)", why);
+}
+// ajusta o retângulo r da imagem interna (vastate.c decide quando e onde)
+static void va_run(VA_RECT r) {
+    if (g_va_mode != VA_SCENE) { va_why(1, "ajuste nas paletas"); return; }
+    double hue = *(volatile double *)0x63a050, sat = *(volatile double *)0x63a058, val = *(volatile double *)0x63a060;
+    if (ca_is_identity(hue, sat, val)) { va_why(2, "menu Video no padrao"); return; }
+    if (!g_va_ok || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) {
+        static int nl; if (!nl++) logf_("menu Video: sem o alvo da cena, ajuste desligado nesta sessao (paletas ja sem ajuste)");
+        return;
+    }
+    GLint fb = 0; glGetIntegerv(0x8CA6 /* GL_FRAMEBUFFER_BINDING */, &fb);
+    if ((GLuint)fb != g_fbo) { va_why(3, "outro framebuffer"); return; }
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    GLint tex0 = 0; y_ActiveTexture(GL_TEXTURE0_); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    glDisable(GL_SCISSOR_TEST);
+    x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_va_fb);
+    x_BlitFramebuffer(r.x0, r.y0, r.x1, r.y1, r.x0, r.y0, r.x1, r.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    glViewport(0, 0, g_fbo_w, g_fbo_h);
+    glEnable(GL_SCISSOR_TEST); glScissor(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); glDisable(GL_CULL_FACE);
+    glDisable(GL_COLOR_LOGIC_OP); glDisable(GL_DITHER); glDisable(GL_FOG);
+    glColorMask(1, 1, 1, 0); glDepthMask(GL_FALSE); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    y_UseProgram(g_va_prog);
+    glBindTexture(GL_TEXTURE_2D, GLN_VA_BASE);
+    y_Uniform1i(y_GetUniformLocation(g_va_prog, "tex"), 0);
+    y_Uniform1f(y_GetUniformLocation(g_va_prog, "hue"), (GLfloat)hue); y_Uniform1f(y_GetUniformLocation(g_va_prog, "sat"), (GLfloat)sat);
+    y_Uniform1f(y_GetUniformLocation(g_va_prog, "val"), (GLfloat)val);
+    fx_quad();
+    y_UseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    glPopAttrib();
+    if (!g_va_runs++) logf_("menu Video: ajuste na cena ligado (matiz %.0f, saturacao %.2f, brilho %.2f)", hue, sat, val);
+}
+static void va_scene_end(void) {                     // limpeza só da profundidade: fim da cena, antes do HUD
+    VA_RECT r;
+    if (!vas_scene_end(&g_vas, g_fbo_w, g_fbo_h, &r)) { va_why(0, "sem 3D desde a limpeza"); return; }
+    va_run(r);
+}
+static void va_frame_end(void) {                     // quadro com 3D e sem aquela limpeza (a cena não foi ajustada)
+    VA_RECT r;
+    if (!vas_frame_end(&g_vas, g_fbo_w, g_fbo_h, &r) || g_va_mode != VA_SCENE) return;
+    g_va_late++;
+    va_run(r);
+    if (g_va_late == 1 || g_va_late == 100) logf_("menu Video: %ld quadro(s) com 3D sem limpar a profundidade (ajuste no fim do quadro)", g_va_late);
 }
 
 // F12: captura da tela do jogo na resolução da janela, sem perdas (bin\capturas\*.bmp). Lê a imagem final
@@ -1071,7 +1211,7 @@ static int swap_skip(void) {
     rec_close();
     int skip = g_pacer_ran && ip_active();
     g_pacer_ran = 0;
-    if (skip) { g_swap_skipped = 1; after_swap(); }
+    if (skip) { g_swap_skipped = 1; vas_frame_reset(&g_vas); after_swap(); }
     return skip;
 }
 static void toon_live(void);
@@ -1173,7 +1313,8 @@ static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
     if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
     if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
-    if (rc && rc == g_fbo_rc) toon_forget();
+    if (rc && rc == g_va_prog_rc) g_va_prog_rc = NULL;
+    if (rc && rc == g_fbo_rc) { toon_forget(); va_forget(); vas_init(&g_vas); }
     if (rc && rc == g_fbo_rc) {
         if (wglGetCurrentContext() == rc) fbo_free();
         g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb);
@@ -2744,7 +2885,7 @@ static void APIENTRY h_Vertex2f(GLfloat x, GLfloat y) { rec_vtx(NULL, x, y, 0, 1
 static void APIENTRY h_Vertex2fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], 0, 1); pr_count(PR_V2FV); pr_vert(p[0], p[1], 0, 1); if (!sh_vtx(p[0], p[1], 0)) r_Vertex2fv(p); }
 static void APIENTRY h_Vertex2i(GLint x, GLint y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2I); pr_vert((float)x, (float)y, 0, 1); if (!sh_vtx((float)x, (float)y, 0)) r_Vertex2i(x, y); }
 static void APIENTRY h_Vertex2s(GLshort x, GLshort y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2S); pr_vert(x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2s(x, y); }
-static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); fp_vtx(NULL, x, y, z, __builtin_return_address(0)); pr_count(PR_V3F); pr_vert(x, y, z, 1); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
+static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); fp_vtx(NULL, x, y, z, __builtin_return_address(0)); pr_count(PR_V3F); pr_vert(x, y, z, 1); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
 // medição A1 (personagens e luz; debug=1, F2 até "medicao A1"): no desenho ao vivo (quadros extras desligados), cada
 // vértice ganha a cor de quem o escreveu no pool: cenário com a cor do jogo, peças de malha por local de chamada
 // (vermelho 0x464721, verde 0x469b16, azul 0x463f62, amarelo 0x469ad5), sprites em ciano, sem marca em magenta.
@@ -2780,10 +2921,10 @@ static void cls_frame_end(void) {
                   (double)g_cls_pieces[i] / g_cls_frames, g_cls_v[i] ? g_cls_zmin[i] : 0, g_cls_v[i] ? g_cls_zmax[i] : 0);
     cls_reset();
 }
-static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); fp_vtx(p, p[0], p[1], p[2], __builtin_return_address(0)); pr_count(PR_V3FV); pr_vert(p[0], p[1], p[2], 1); if (g_cls_tint && !g_replaying) cls_vertex(p); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
-static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); pr_count(PR_V3I); pr_vert((float)x, (float)y, (float)z, 1); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
-static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); pr_count(PR_V4F); pr_vert(x, y, z, w); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
-static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); pr_count(PR_V4FV); pr_vert(p[0], p[1], p[2], p[3]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
+static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); fp_vtx(p, p[0], p[1], p[2], __builtin_return_address(0)); pr_count(PR_V3FV); pr_vert(p[0], p[1], p[2], 1); if (g_cls_tint && !g_replaying) cls_vertex(p); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
+static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); pr_count(PR_V3I); pr_vert((float)x, (float)y, (float)z, 1); va_mark((float)z); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
+static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); pr_count(PR_V4F); pr_vert(x, y, z, w); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
+static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); pr_count(PR_V4FV); pr_vert(p[0], p[1], p[2], p[3]); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
 static void APIENTRY h_TexCoord2f(GLfloat s0, GLfloat t0) { rec_tc(s0, t0, 0, 1); fp_q = 1; pr_count(PR_TC2F); pr_cur_tc[0] = s0; pr_cur_tc[1] = t0; r_TexCoord2f(s0, t0); }
 static void APIENTRY h_TexCoord2fv(const GLfloat *p) { rec_tc(p[0], p[1], 0, 1); fp_q = 1; pr_count(PR_TC2FV); pr_cur_tc[0] = p[0]; pr_cur_tc[1] = p[1]; r_TexCoord2fv(p); }
 static void APIENTRY h_VertexPointer(GLint n, GLenum t, GLsizei st, const void *p) { pr_vp.size = n; pr_vp.type = t; pr_vp.stride = st; pr_vp.ptr = p; r_VertexPointer(n, t, st, p); }
@@ -2900,7 +3041,7 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
     case GR_CLEAR: h_Clear(u[0]); break;
     case GR_VIEWPORT: h_Viewport((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
     case GR_SCISSOR: h_Scissor((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
-    case GR_VIEWPORT | GR_RAW: r_Viewport((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
+    case GR_VIEWPORT | GR_RAW: r_Viewport((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); vas_viewport(&g_vas, (int)d[0], (int)d[1], (int)d[2], (int)d[3]); break;
     case GR_SCISSOR | GR_RAW: r_Scissor((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
     case GR_MATRIXMODE: h_MatrixMode(u[0]); break;
     case GR_LOADIDENTITY: (r_LoadIdentity ? r_LoadIdentity : glLoadIdentity)(); break;
@@ -3416,7 +3557,15 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     fx_quad();
     y_UseProgram(0);
 }
+static void toon_frame_run(int interp);
+// o pré-passe do contorno repete as viewports do jogo (h_Viewport) e o glPopAttrib volta a do jogo: a viewport que o
+// passe do menu Vídeo acompanha volta junto
 static void toon_frame(int interp) {
+    VA_RECT vp = g_vas.vp; int has = g_vas.has_vp, nw = g_vas.vp_new, mu = g_vas.muted;
+    toon_frame_run(interp);
+    g_vas.vp = vp; g_vas.has_vp = has; g_vas.vp_new = nw; g_vas.muted = mu;
+}
+static void toon_frame_run(int interp) {
     int scene = g_toon_snap_ok; g_toon_snap_ok = 0;   // cópia da profundidade da cena feita neste quadro (toon_snap)
     int bnc = g_toon_bnc_ok; g_toon_bnc_ok = 0;       // e a da cor (luz rebatida)
     if (!toon_pre_on() || !g_toon_ok || g_fx_bypass || !g_rec_on || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
@@ -3873,7 +4022,7 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
         if (cfg.debug || g_rec_on)
             for (size_t i = 0; i < sizeof gl_rec_hooks / sizeof *gl_rec_hooks; i++)
                 if (!strcmp(name + 2, gl_rec_hooks[i].name)) { *gl_rec_hooks[i].real = (void *)p; return (FARPROC)gl_rec_hooks[i].hook; }
-        if (cfg.hud_probe || cfg.hud_shadow || cfg.debug || g_rec_on)
+        if (cfg.hud_probe || cfg.hud_shadow || cfg.debug || g_rec_on || cfg.video_scene)   // video_scene: marca do 3D nos vértices
             for (size_t i = 0; i < sizeof gl_probe_hooks / sizeof *gl_probe_hooks; i++)
                 if (!strcmp(name + 2, gl_probe_hooks[i].name)) { *gl_probe_hooks[i].real = (void *)p; return (FARPROC)gl_probe_hooks[i].hook; }
     }
@@ -5731,6 +5880,7 @@ static void __cdecl h_LoadCfg(void) { r_LoadCfg(); apply_config_mem(); }
 typedef void (__cdecl *PFN_AdjPal)(BYTE *pal);
 static PFN_AdjPal r_AdjPal;
 static void __cdecl h_AdjPal(BYTE *pal) {
+    if (va_decide() == VA_SCENE) return;            // 0.15: cores originais; o ajuste do menu Vídeo vai no fim da cena
     int n = *(int *)(pal + 0x0c); DWORD *e = *(DWORD **)(pal + 0x14);
     DWORD *orig = (n > 1 && n <= 4096 && e) ? malloc((size_t)n * 4) : NULL;
     if (orig) memcpy(orig, e, (size_t)n * 4);
@@ -5765,7 +5915,7 @@ static void __cdecl h_AdjPal(BYTE *pal) {
     static int nlog; if (fixed && nlog++ < 10) logf_("paleta de %d cores: %d cores separadas apos o ajuste de cor do jogo", n, fixed);
 }
 static void install_pal_hook(void) {
-    if (!cfg.hd_tex && !cfg.dump_tex && !(cfg.xinput && cfg.pad_prompts == 2)) return;
+    if (!cfg.hd_tex && !cfg.dump_tex && !(cfg.xinput && cfg.pad_prompts == 2) && !cfg.video_scene) return;
     static const BYTE e[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
     r_AdjPal = (PFN_AdjPal)detour(0x407d30, e, sizeof e, (void *)h_AdjPal, "ajuste de cor das paletas");
 }

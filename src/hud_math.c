@@ -192,7 +192,10 @@ void menu_color(float c[4]) {
 }
 
 void kbd_merge(unsigned char k[256], int (*down)(int vk)) {
-    static const unsigned char map[][2] = { { 0x01, 0x1B }, { 0x1C, 0x0D }, { 0xC8, 0x26 }, { 0xD0, 0x28 }, { 0xCB, 0x25 }, { 0xCD, 0x27 } };
+    static const unsigned char map[][2] = { { 0x01, 0x1B }, { 0x1C, 0x0D }, { 0xC8, 0x26 }, { 0xD0, 0x28 }, { 0xCB, 0x25 }, { 0xCD, 0x27 },
+                                            { 0x3E, 0x73 },                                   // F4: menu anterior
+                                            { 0x10, 'Q' }, { 0x11, 'W' }, { 0x12, 'E' }, { 0x13, 'R' },   // câmera e amigo
+                                            { 0x1E, 'A' }, { 0x1F, 'S' }, { 0x20, 'D' }, { 0x21, 'F' } };  // ações
     for (size_t i = 0; i < sizeof map / sizeof *map; i++)
         if (down(map[i][1])) k[map[i][0]] |= 0x80;
 }

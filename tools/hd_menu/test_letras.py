@@ -90,6 +90,14 @@ def _rows(out, aspect):
     return ys.min() / 4 * aspect, (ys.max() + 1) / 4 * aspect
 
 
+def test_tall_cedilla_quad_as_measured_in_game():     # medido em capturas a 2560x1440 (OPÇÕES e CONFIGURAÇÃO): o jogo
+    sp = letras.SPECIAL['dcd166d99a4b576d']            # desenha a textura de 16x32 do Ç num quadro de 18 linhas das letras
+    cap, base = sp['metrics']                          # (103,5 px contra 91,5 do O, mesmo topo), não de 16
+    assert abs(sp['aspect'] - letras.GLYPH_ASPECT * 18 / 32) < 1e-6, sp['aspect']
+    assert abs(base * sp['aspect'] - 14 * letras.GLYPH_ASPECT) < 1e-6      # linha de base das maiúsculas (22,4)
+    assert abs((base - cap) * sp['aspect'] - 7 * letras.GLYPH_ASPECT) < 1e-6   # linha de cima das maiúsculas (11,2)
+
+
 def test_tall_cedilla_texture_matches_c():           # Ç de 16x32 (o jogo desenha com metade da altura): uma letra nessa
     sp = letras.SPECIAL['dcd166d99a4b576d']            # textura fica na mesma linha de cima e de base que o C de 16x16, e o
     tall = np.zeros((32, 16, 4), np.uint8)             # que desce da linha de base (a cedilha) fica embaixo, dentro da textura

@@ -44,3 +44,20 @@ int ca_fix_wrap(const unsigned char orig[3], unsigned char game[3], double hue, 
     }
     return n;
 }
+
+void ca_adjust(const double in[3], double hue, double sat, double val, double out[3]) {
+    double h, s, i;
+    ca_rgb2hsi(in[0], in[1], in[2], &h, &s, &i);
+    h += hue;
+    if (h > 360) h -= 360;
+    s *= sat;
+    if (s > 1) s = 1;
+    i *= val;
+    if (i > 1) i = 1;
+    ca_hsi2rgb(h, s, i, &out[0], &out[1], &out[2]);
+    for (int k = 0; k < 3; k++) out[k] = out[k] < 0 ? 0 : out[k] > 1 ? 1 : out[k];
+}
+
+int ca_is_identity(double hue, double sat, double val) {
+    return (fabs(hue) < 1e-9 || fabs(hue - 360) < 1e-9) && fabs(sat - 1) < 1e-9 && fabs(val - 1) < 1e-9;
+}
