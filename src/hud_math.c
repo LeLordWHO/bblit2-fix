@@ -323,6 +323,13 @@ int menu_font_dy(int mode, float cap_o, float cell_o, float cap_n, float cell_n)
     float k = mode == MN_DT_VCENTER ? 0.5f : mode == MN_DT_BOTTOM ? 1.0f : 0.0f;   // onde a célula começa no retângulo
     return (int)floorf((cap_o - k * cell_o) - (cap_n - k * cell_n) + 0.5f);
 }
+void menu_fit_row(float h, float cap, float inkb, float *dy, float *scale) {
+    float e = inkb - cap;
+    *dy = 0; *scale = 1.0f;
+    if (!(h > 0) || !(e > 0)) return;
+    if (e <= h) { *dy = (h - e) / 2 - cap; return; }
+    *scale = h / e; *dy = -cap * *scale;
+}
 int menu_carrot_clear(const MN_BOX *g, int n, const MN_RECT *c, int up) {
     if (!c->ok) return 0;
     float q[4]; menu_carrot_quad(c, up, 0, q);

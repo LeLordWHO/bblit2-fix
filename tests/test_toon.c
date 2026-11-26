@@ -463,6 +463,48 @@ static void test_ao_flipped(void) {   // glOrtho com y invertido: a normal ainda
     ad_fill(d_concave);
     CHECK(toon_ao_ref(AD, AG, AG, 32, 30, &c, 60, 0) > 0.15f);
 }
+// ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
+static int near1(float a, float b, float e) { return fabsf(a - b) <= e; }
+static void test_sun_factor(void) {      // f = 1 + sun·0,7·(meio − 0,75), meio = 0,5 + 0,5·(n·L)
+    const float *Ls = toon_light_side; float m[3] = { -Ls[0], -Ls[1], -Ls[2] }, side[3] = { Ls[1], -Ls[0], 0 };   // side: perpendicular à luz
+    CHECK(near1(toon_sun_factor(Ls, Ls, 1), 1.175f, 1e-4f));       // de frente para a luz: clareia
+    CHECK(near1(toon_sun_factor(m, Ls, 1), 0.475f, 1e-4f));        // de costas: escurece
+    CHECK(near1(toon_sun_factor(Ls, Ls, 0), 1.0f, 1e-6f));         // desligado: nada muda
+    CHECK(near1(toon_sun_factor(side, Ls, 0.35f), 1 + 0.35f * 0.7f * (0.5f - 0.75f), 1e-4f));
+    float up[3] = { 0, 0.9165f, 0.4f };                             // chão visto de cima (a face mais comum): quase neutro
+    CHECK(fabsf(toon_sun_factor(up, Ls, 0.35f) - 1) < 0.04f);
+}
+static void test_bounce_chroma(void) {   // cor rebatida: proporção r:g:b, puxada para o neutro onde há pouco em volta
+    float o[3], g[3] = { 0.2f, 0.6f, 0.2f }, z[3] = { 0, 0, 0 };
+    toon_bounce_chroma(g, 0, 12, o);                                // nada em volta: neutro
+    CHECK(near1(o[0], 1 / 3.f, 1e-5f) && near1(o[1], 1 / 3.f, 1e-5f) && near1(o[2], 1 / 3.f, 1e-5f));
+    toon_bounce_chroma(z, 4, 12, o);                                // em volta só preto: neutro (sem cor para tingir)
+    CHECK(near1(o[0], 1 / 3.f, 1e-5f) && near1(o[1], 1 / 3.f, 1e-5f));
+    float acc[3] = { 0.2f * 1, 0.6f * 1, 0.2f * 1 };                // peso 1 em 12 amostras: quantidade = min(1, 12·1/12) = 1
+    toon_bounce_chroma(acc, 1, 12, o);
+    CHECK(near1(o[0], 0.2f, 1e-4f) && near1(o[1], 0.6f, 1e-4f) && near1(o[2], 0.2f, 1e-4f));
+    float half[3] = { 0.2f * 0.5f, 0.6f * 0.5f, 0.2f * 0.5f };      // peso 0,5: metade do caminho até a cor
+    toon_bounce_chroma(half, 0.5f, 12, o);
+    CHECK(near1(o[1], (1 / 3.f + 0.6f) / 2, 1e-4f) && near1(o[0] + o[1] + o[2], 1, 1e-5f));
+}
+static void test_light_factor(void) {    // fator final sobre a cor do jogo, de 0 a 2
+    const float *Ls = toon_light_side; float o[3], neu[3] = { 1 / 3.f, 1 / 3.f, 1 / 3.f }, gr[3] = { 0.2f, 0.6f, 0.2f };
+    float meio = 1.0f;                                              // de frente para a luz
+    toon_light_factor(0, 0.75f, neu, 0, 0.6f, 0.35f, 0.3f, o);      // nada em volta, luz "média": 1
+    CHECK(near1(o[0], 1, 1e-5f) && near1(o[1], 1, 1e-5f) && near1(o[2], 1, 1e-5f));
+    toon_light_factor(0.5f, 0.75f, neu, 0, 0.6f, 0, 0, o);          // só as sombras de contato, como antes: 1 − 0,6·0,5
+    CHECK(near1(o[0], 0.7f, 1e-5f));
+    toon_light_factor(0, meio, neu, 0, 0.6f, 1, 0, o);              // sol no cenário
+    CHECK(near1(o[0], 1.175f, 1e-4f));
+    toon_light_factor(0, meio, neu, 1, 0.6f, 1, 0, o);              // objeto: o volume dele já cuida da luz
+    CHECK(near1(o[0], 1, 1e-5f));
+    toon_light_factor(0, 0.75f, gr, 0, 0.6f, 0, 0.5f, o);           // rebatida verde: tinge sem mudar o brilho médio
+    CHECK(o[1] > 1.1f && o[0] < 0.9f && near1((o[0] + o[1] + o[2]) / 3, 1, 1e-4f));
+    float hot[3] = { 1, 0, 0 };
+    toon_light_factor(0, meio, hot, 0, 0, 1, 1, o);                 // nunca passa de 2 nem fica negativo
+    CHECK(o[0] <= 2.0f && o[1] >= 0 && o[2] >= 0);
+    (void)Ls;
+}
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
     test_edge(); test_radius(); test_gl_names();
@@ -472,6 +514,7 @@ int main(void) {
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
+    test_sun_factor(); test_bounce_chroma(); test_light_factor();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;

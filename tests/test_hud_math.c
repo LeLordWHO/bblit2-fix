@@ -312,6 +312,15 @@ static void test_menu_font_dy(void) {         // a Lilita desce até o topo das 
     CHECK(menu_font_dy(MN_DT_TOP, 5, 26, 9, 30) == -4);      // a nova com o topo mais baixo: sobe
     CHECK(menu_font_dy(MN_DT_TOP, 8.6f, 30, 5, 26) == 4);    // arredonda
 }
+static void test_menu_fit_row(void) {          // linha de lista: a tinta (topo das maiúsculas até o pé do g) cabe na linha
+    float dy, sc;
+    menu_fit_row(66, 16, 76, &dy, &sc);           // tinta 60 em 66: centrada (3 acima), sem encolher
+    CHECK(sc == 1.0f && fabsf(dy - (3 - 16)) < 1e-4f);
+    menu_fit_row(54, 16, 76, &dy, &sc);           // tinta 60 em 54: encolhe para 0,9 e o topo encosta no da linha
+    CHECK(fabsf(sc - 0.9f) < 1e-4f && fabsf(dy - (-16 * 0.9f)) < 1e-4f);
+    menu_fit_row(0, 16, 76, &dy, &sc);            // sem altura: não mexe
+    CHECK(sc == 1.0f && dy == 0);
+}
 static void test_menu_font_width(void) {      // Lilita One mais larga que a fonte do jogo: estreita até caber no mesmo espaço
     CHECK(menu_font_width(1000, 1200, 30) == 25);
     CHECK(menu_font_width(1000, 900, 30) == 0);    // mais estreita: fica a largura natural
@@ -458,6 +467,7 @@ int main(void) {
     test_menu_font_swap();
     test_menu_font_width();
     test_menu_font_dy();
+    test_menu_fit_row();
     test_menu_find_middle_item();
     test_menu_find_white_first_item();
     test_menu_find_short_title();

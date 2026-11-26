@@ -31,8 +31,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, hud_style;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 1 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_sun, toon_bounce, hud_style;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 50, 40, 1 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -81,6 +81,10 @@ static void load_config(void) {
     if (cfg.toon_contact < 0) cfg.toon_contact = 0; else if (cfg.toon_contact > 100) cfg.toon_contact = 100;
     cfg.toon_contact_r = ini_int("toon", "contact_radius", 120);
     if (cfg.toon_contact_r < 10) cfg.toon_contact_r = 10; else if (cfg.toon_contact_r > 400) cfg.toon_contact_r = 400;
+    cfg.toon_sun      = ini_int("toon", "sun_light", 50);       // 0.15: luz do sol no cenário (normal da profundidade)
+    if (cfg.toon_sun < 0) cfg.toon_sun = 0; else if (cfg.toon_sun > 100) cfg.toon_sun = 100;
+    cfg.toon_bounce   = ini_int("toon", "bounce_light", 40);    // 0.15: luz rebatida (cor do que está perto)
+    if (cfg.toon_bounce < 0) cfg.toon_bounce = 0; else if (cfg.toon_bounce > 100) cfg.toon_bounce = 100;
     cfg.xinput    = ini_int("pad", "xinput", 1);
     cfg.unlock_joy= ini_int("pad", "unlock_dinput_joystick", 0);
     cfg.a_enter   = ini_int("pad", "a_is_enter", 1);
@@ -330,8 +334,10 @@ static LONGLONG g_show_t, g_prev_t;     // QPC do fim de B e de A
 static DWORD g_show_tick, g_prev_tick;  // contador de ticks do jogo ([0x4d0708]) em B e em A
 static int g_rec_on, g_replaying, g_rec_ok, g_rec_bad, g_rec_draws;   // gravando; repetindo agora; instantâneo pronto; invalidado
 static int g_extra_on;   // quadros extras (fps > 30); sem eles a gravação pode servir só ao contorno
-static int toon_on(void) { return cfg.toon_outline || cfg.toon_volume || cfg.toon_rim || cfg.toon_contact; }   // Projeto A: algum efeito que precisa da gravação
-static int toon_pre_on(void) { return cfg.toon_outline || cfg.toon_contact; }   // contorno ou sombras de contato: pré-passe e FBO
+static int toon_light_on(void) { return cfg.toon_contact || cfg.toon_sun || cfg.toon_bounce; }   // passe da luz: contato, sol, rebatida
+static void toon_light_off(void) { cfg.toon_contact = cfg.toon_sun = cfg.toon_bounce = 0; }
+static int toon_on(void) { return cfg.toon_outline || cfg.toon_volume || cfg.toon_rim || toon_light_on(); }   // Projeto A: algum efeito que precisa da gravação
+static int toon_pre_on(void) { return cfg.toon_outline || toon_light_on(); }   // contorno ou luz da cena: pré-passe e FBO
 // distância focal nas unidades da tela: o motor projeta com K = [0x639eb4] (400, em pixels da base 512x240 do
 // PlayStation) e a matriz da câmera já vem na escala da tela, sx = [0x639ef0] (largura 4:3 / 512; a linha de y traz a
 // correção de aspecto). Com K sozinho, o lado sai sx vezes maior que a profundidade e as formas "achatam".
@@ -957,7 +963,7 @@ static void fbo_setup(HGLRC rc) {
             return;
         }
         fbo_free();
-        if (S > 1) S--; else if (samples > 2) samples = 2; else if (samples) samples = 0; else if (fx.on) fx.on = 0; else cfg.toon_outline = cfg.toon_contact = 0;
+        if (S > 1) S--; else if (samples > 2) samples = 2; else if (samples) samples = 0; else if (fx.on) fx.on = 0; else { cfg.toon_outline = 0; toon_light_off(); }
         logf_("FBO: tentando supersampling %dx, MSAA %dx, efeitos %s", S, samples, fx.on ? "sim" : "nao");
     }
     cfg.ssaa = 1; cfg.msaa = 0;
@@ -3023,6 +3029,7 @@ static void replay_ip(double alpha) {
 #define TOON_TEX_SCN (GLN_TOON_BASE + 2)   // profundidade da cena no fim da lista principal (antes do glClear do HUD)
 #define TOON_TEX_AO0 (GLN_TOON_BASE + 3)   // sombras de contato: oclusão em meia resolução da janela (e o desfoque)
 #define TOON_TEX_AO1 (GLN_TOON_BASE + 4)
+#define TOON_TEX_BNC (GLN_TOON_BASE + 5)   // luz rebatida: cor da imagem do quadro anterior, em meia resolução
 #define GL_DEPTH_ATTACHMENT_EXT_ 0x8D00
 #define GL_DEPTH_COMPONENT24_    0x81A6
 #define GL_FRAMEBUFFER_BINDING_EXT_ 0x8CA6
@@ -3031,6 +3038,7 @@ static GLuint g_toon_fb, g_toon_sfb, g_toon_pre, g_toon_edge;
 static int g_toon_ok, g_toon_w, g_toon_h, g_toon_view;
 static int g_toon_scn_ok, g_toon_snap_ok;   // alvo da profundidade da cena existe; foi copiada neste quadro
 static GLuint g_toon_aofb[2], g_toon_aop, g_toon_blur, g_toon_comp;   // sombras de contato: alvos e programas
+static GLuint g_toon_bfb; static int g_toon_bnc_ok;  // luz rebatida: alvo da cor e se ela já tem uma imagem da cena
 static int g_toon_ao_ok, g_toon_aw, g_toon_ah;
 #define GL_DEPTH_STENCIL_EXT_ 0x84F9
 #define GL_UNSIGNED_INT_24_8_EXT_ 0x84FA
@@ -3079,7 +3087,8 @@ static const char *toon_fs_edge =                  // mesma regra de toon_edge_r
 // sombras de contato (etapa A5): mesma regra de toon_ao_ref (toon.c), na grade da meia resolução (asz pixels)
 static const char *toon_fs_ao =
     "#version 110\n"
-    "uniform sampler2D dtex; uniform vec2 asz, dsz; uniform float K, zfar, R, nvr;\n"
+    "uniform sampler2D dtex; uniform sampler2D ctex; uniform sampler2D stex; uniform vec2 asz, dsz;\n"
+    "uniform float K, zfar, R, nvr, usecol, usescene; uniform vec3 Lsun;\n"
     "uniform vec4 vr[4]; uniform vec4 vo[4];\n"          // viewport (uv) e glOrtho (esquerda, direita, baixo, cima) de cada uma
     "varying vec2 uv;\n"
     "vec4 box, orr;\n"
@@ -3102,13 +3111,15 @@ static const char *toon_fs_ao =
     "  }\n"
     "  return got;\n"
     "}\n"
+    // saída: r = oclusão, g = meio do sol (0,5 + 0,5·n·L; 0,75 = neutro), b e a = proporção r e g da luz rebatida
+    // (1/3 = neutro); mesmas regras de toon_ao_ref, toon_sun_factor e toon_bounce_chroma (toon.c)
     "void main() {\n"
     "  vec2 p = floor(uv * asz) + 0.5; bool got = false; box = vec4(0.0); orr = vec4(0.0);\n"
     "  for (int i = 0; i < 4; i++) {\n"
     "    vec2 u = p / asz;\n"
     "    if (!got && float(i) < nvr && u.x >= vr[i].x && u.y >= vr[i].y && u.x < vr[i].z && u.y < vr[i].w) { box = vr[i]; orr = vo[i]; got = true; }\n"
     "  }\n"
-    "  gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+    "  gl_FragColor = vec4(0.0, 0.75, 0.333333, 0.333333);\n"
     "  if (!got || orr.x == orr.y) return;\n"
     "  float dc = dep(p);\n"
     "  if (dc >= 0.9999) return;\n"
@@ -3117,8 +3128,9 @@ static const char *toon_fs_ao =
     "  vec3 n = cross(tx, ty); float ln = length(n);\n"
     "  if (!(ln > 0.0)) return;\n"
     "  n = (dot(n, P) > 0.0 ? -n : n) / ln;\n"
+    "  float meio = 0.5 + 0.5 * dot(n, Lsun);\n"
     "  float rpx = clamp(R * K / (-P.z) * ((box.z - box.x) * asz.x / (orr.y - orr.x)), 1.5, 48.0);\n"
-    "  vec2 m = mod(floor(p), 4.0); float rot = m.x + 4.0 * m.y, sum = 0.0;\n"
+    "  vec2 m = mod(floor(p), 4.0); float rot = m.x + 4.0 * m.y, sum = 0.0, wc = 0.0; vec3 acc = vec3(0.0);\n"
     "  for (int i = 0; i < 12; i++) {\n"
     "    float a = (float(i) + 0.5) / 12.0, ang = a * 3.0 * 6.2831853 + rot * 0.39269908;\n"
     "    vec2 q = floor(p + vec2(cos(ang), sin(ang)) * a * rpx) + 0.5;\n"
@@ -3128,38 +3140,57 @@ static const char *toon_fs_ao =
     "    vec3 v = viewp(q, dq) - P; float L = length(v);\n"
     "    if (L > R || L < 1e-6) continue;\n"
     "    float cs = dot(v, n) / L - 0.1;\n"
-    "    if (cs > 0.0) sum += cs * (1.0 - (L / R) * (L / R));\n"
+    "    if (cs > 0.0) {\n"
+    "      float w = cs * (1.0 - (L / R) * (L / R)); sum += w;\n"
+    "      if (usecol > 0.5 && (usescene < 0.5 || texture2D(stex, uvd(q)).r >= dq - 30.0 / 65536.0)) { acc += w * texture2D(ctex, q / asz).rgb; wc += w; }\n"
+    "    }\n"
     "  }\n"
-    "  gl_FragColor = vec4(min(1.0, 1.5 * 2.0 * sum / 12.0), 0.0, 0.0, 1.0);\n"
+    "  float s3 = acc.r + acc.g + acc.b, amt = min(1.0, wc); vec3 ch = vec3(0.333333);\n"
+    "  if (wc > 0.0 && s3 > 1e-4) ch += (acc / s3 - ch) * amt;\n"
+    "  gl_FragColor = vec4(min(1.0, 1.5 * 2.0 * sum / 12.0), meio, ch.r, ch.g);\n"
     "}\n";
 static const char *toon_fs_blur =                  // desfoque que respeita a profundidade: 9 amostras na direção dir
-    "#version 110\n"
+    "#version 110\n"                               // (oclusão e rebatida a cada texel; o sol a cada 3, para não marcar as facetas)
     "uniform sampler2D atex; uniform sampler2D dtex; uniform vec2 apx, dir, dsz; uniform float zfar;\n"
     "varying vec2 uv;\n"
+    "float dd(vec2 q) { return texture2D(dtex, (floor(q * dsz) + 0.5) / dsz).r; }\n"
     "void main() {\n"
-    "  float dp = texture2D(dtex, (floor(uv * dsz) + 0.5) / dsz).r;\n"
-    "  gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
-    "  if (dp >= 0.9999) return;\n"
-    "  float Dp = dp * zfar, s = 0.0, ws = 0.0;\n"
+    "  float dp = dd(uv);\n"
+    "  vec4 o = vec4(0.0, 0.75, 0.333333, 0.333333);\n"
+    "  if (dp >= 0.9999) { gl_FragColor = o; return; }\n"
+    "  float Dp = dp * zfar, ws = 0.0, wg = 0.0, g = 0.0; vec3 s = vec3(0.0);\n"
     "  for (int i = -4; i <= 4; i++) {\n"
+    "    float gw = exp(-float(i * i) / 12.5);\n"
     "    vec2 q = uv + dir * apx * float(i);\n"
-    "    float dq = texture2D(dtex, (floor(q * dsz) + 0.5) / dsz).r;\n"
-    "    if (dq >= 0.9999) continue;\n"
-    "    float w = exp(-float(i * i) / 12.5) * max(0.0, 1.0 - abs(dq * zfar - Dp) / (0.05 * Dp));\n"
-    "    s += w * texture2D(atex, q).r; ws += w;\n"
+    "    float dq = dd(q);\n"
+    "    if (dq < 0.9999) { float w = gw * max(0.0, 1.0 - abs(dq * zfar - Dp) / (0.05 * Dp)); s += w * texture2D(atex, q).rba; ws += w; }\n"
+    "    vec2 q3 = uv + dir * apx * float(i) * 3.0;\n"
+    "    float d3 = dd(q3);\n"
+    "    if (d3 < 0.9999) { float w3 = gw * max(0.0, 1.0 - abs(d3 * zfar - Dp) / (0.15 * Dp)); g += w3 * texture2D(atex, q3).g; wg += w3; }\n"
     "  }\n"
-    "  gl_FragColor = vec4(ws > 0.0 ? s / ws : 0.0, 0.0, 0.0, 1.0);\n"
+    "  if (ws > 0.0) { o.r = s.x / ws; o.b = s.y / ws; o.a = s.z / ws; }\n"
+    "  if (wg > 0.0) o.g = g / wg;\n"
+    "  gl_FragColor = o;\n"
     "}\n";
-static const char *toon_fs_aocomp =                // composição: só escurece; o que o jogo desenhou mais perto fica por cima
+// composição única (toon_light_factor, toon.c): cor do jogo × fator de 0 a 2 pela mistura "modulação 2×"
+// (GL_DST_COLOR, GL_SRC_COLOR: o shader escreve fator/2); o que o jogo desenhou mais perto fica por cima
+static const char *toon_fs_aocomp =
     "#version 110\n"
-    "uniform sampler2D atex; uniform sampler2D dtex; uniform sampler2D stex; uniform float strength, usescene, view;\n"
+    "uniform sampler2D atex; uniform sampler2D dtex; uniform sampler2D stex; uniform sampler2D mtex;\n"
+    "uniform float strength, sun, bounce, usescene, view;\n"
     "varying vec2 uv;\n"
     "void main() {\n"
-    "  float dz = texture2D(dtex, uv).r, occ = texture2D(atex, uv).r;\n"
-    "  if (view > 2.5) { gl_FragColor = vec4(vec3(dz >= 0.9999 ? 1.0 : 1.0 - occ), 1.0); gl_FragDepth = 0.0; return; }\n"
+    "  float dz = texture2D(dtex, uv).r; vec4 a = texture2D(atex, uv);\n"
+    "  float occ = a.r; vec3 ch = vec3(a.b, a.a, 1.0 - a.b - a.a);\n"
+    "  float fs = texture2D(mtex, uv).r > 0.5 ? 1.0 : 1.0 + sun * 0.7 * (a.g - 0.75);\n"   // objeto: o volume dele já cuida
+    "  vec3 fb = 1.0 + (3.0 * ch - 1.0) * bounce;\n"
+    "  if (view > 2.5) {\n"
+    "    vec3 c = dz >= 0.9999 ? vec3(1.0) : view > 4.5 ? 0.5 * fb : view > 3.5 ? vec3(0.5 * fs) : vec3(1.0 - occ);\n"
+    "    gl_FragColor = vec4(c, 1.0); gl_FragDepth = 0.0; return;\n"
+    "  }\n"
     "  if (dz >= 0.9999 || dz * 65536.0 <= 30.0) discard;\n"   // colado na câmera: a profundidade do HUD (0) não o separaria
     "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"
-    "  gl_FragColor = vec4(vec3(1.0 - strength * occ), 1.0);\n"
+    "  gl_FragColor = vec4(0.5 * clamp(fs * (1.0 - strength * occ) * fb, 0.0, 2.0), 1.0);\n"
     "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"
     "}\n";
 static GLuint toon_program(const char *vs, const char *fs, const char *name) {
@@ -3171,13 +3202,14 @@ static GLuint toon_program(const char *vs, const char *fs, const char *name) {
     if (!ok) { char log[1024] = ""; y_GetProgramInfoLog(p, sizeof log, NULL, log); logf_("programa %s nao ligou: %s", name, log); return 0; }
     return p;
 }
-static void toon_forget(void) { g_toon_fb = g_toon_sfb = g_toon_aofb[0] = g_toon_aofb[1] = 0; g_toon_ok = g_toon_scn_ok = g_toon_snap_ok = g_toon_ao_ok = 0; }   // contexto novo: os objetos foram junto com o antigo
+static void toon_forget(void) { g_toon_fb = g_toon_sfb = g_toon_aofb[0] = g_toon_aofb[1] = g_toon_bfb = 0; g_toon_ok = g_toon_scn_ok = g_toon_snap_ok = g_toon_ao_ok = g_toon_bnc_ok = 0; }   // contexto novo: os objetos foram junto com o antigo
 static void toon_free(void) {
     if (g_toon_fb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_fb);
     if (g_toon_sfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_sfb);
     if (g_toon_ok) { GLuint t[3] = { TOON_TEX_COL, TOON_TEX_DEP, TOON_TEX_SCN }; glDeleteTextures(3, t); }
     if (g_toon_aofb[0] && x_DeleteFramebuffers) x_DeleteFramebuffers(2, g_toon_aofb);
-    if (g_toon_ao_ok) { GLuint t[2] = { TOON_TEX_AO0, TOON_TEX_AO1 }; glDeleteTextures(2, t); }
+    if (g_toon_bfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_bfb);
+    if (g_toon_ao_ok) { GLuint t[3] = { TOON_TEX_AO0, TOON_TEX_AO1, TOON_TEX_BNC }; glDeleteTextures(3, t); }
     toon_forget();
 }
 // profundidade da cena no fim da lista principal: o jogo limpa a profundidade antes da lista do HUD, então a cópia é
@@ -3204,8 +3236,9 @@ static void toon_snap(void) {
 // sombras de contato: dois alvos RGBA8 em meia resolução da janela (oclusão, e o desfoque em ping-pong)
 static void toon_ao_off(const char *why) {
     if (g_toon_aofb[0] && x_DeleteFramebuffers) x_DeleteFramebuffers(2, g_toon_aofb);
-    if (g_toon_ao_ok) { GLuint t[2] = { TOON_TEX_AO0, TOON_TEX_AO1 }; glDeleteTextures(2, t); }
-    g_toon_aofb[0] = g_toon_aofb[1] = 0; g_toon_ao_ok = 0; cfg.toon_contact = 0;
+    if (g_toon_bfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_bfb);
+    if (g_toon_ao_ok) { GLuint t[3] = { TOON_TEX_AO0, TOON_TEX_AO1, TOON_TEX_BNC }; glDeleteTextures(3, t); }
+    g_toon_aofb[0] = g_toon_aofb[1] = g_toon_bfb = 0; g_toon_ao_ok = g_toon_bnc_ok = 0; toon_light_off();
     logf_("sombras de contato: desligadas (%s)", why);
 }
 static void toon_ao_setup(int w, int h) {
@@ -3216,8 +3249,8 @@ static void toon_ao_setup(int w, int h) {
     if (g_toon_ah < 1) g_toon_ah = 1;
     GLint oldtex = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
     while (glGetError() != GL_NO_ERROR) {}
-    static const GLuint t[2] = { TOON_TEX_AO0, TOON_TEX_AO1 };
-    for (int k = 0; k < 2; k++) {
+    static const GLuint t[3] = { TOON_TEX_AO0, TOON_TEX_AO1, TOON_TEX_BNC };
+    for (int k = 0; k < 3; k++) {
         glBindTexture(GL_TEXTURE_2D, t[k]);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, g_toon_aw, g_toon_ah, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -3231,26 +3264,32 @@ static void toon_ao_setup(int w, int h) {
         y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, t[k], 0);
         if (x_CheckFramebufferStatus && x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) != GL_FRAMEBUFFER_COMPLETE_EXT) bad = 1;
     }
+    x_GenFramebuffers(1, &g_toon_bfb);              // cor da cena para a luz rebatida (cópia reduzida da imagem)
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_bfb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, TOON_TEX_BNC, 0);
+    if (x_CheckFramebufferStatus && x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) != GL_FRAMEBUFFER_COMPLETE_EXT) bad = 1;
+    g_toon_bnc_ok = 0;
     if (glGetError() != GL_NO_ERROR) bad = 1;
     glBindTexture(GL_TEXTURE_2D, (GLuint)oldtex);
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
     if (bad) { toon_ao_off("alvo recusado"); return; }
-    logf_("sombras de contato: alvo %dx%d, forca %d%%, raio %d", g_toon_aw, g_toon_ah, cfg.toon_contact, cfg.toon_contact_r);
+    logf_("sombras de contato: alvo %dx%d, forca %d%%, raio %d; luz do sol %d%%, luz rebatida %d%%", g_toon_aw, g_toon_ah, cfg.toon_contact,
+          cfg.toon_contact_r, cfg.toon_sun, cfg.toon_bounce);
 }
 static int toon_setup(HGLRC rc, int w, int h) {
     toon_free();
     if (!toon_pre_on()) return 0;
-    if (!fx_load() || !x_GenFramebuffers || !y_FramebufferTexture2D) { logf_("contorno e sombras de contato: desligados (placa sem shaders GLSL ou sem FBO)"); cfg.toon_outline = cfg.toon_contact = 0; return 0; }
-    if (!g_toon_tri && !(g_toon_tri = malloc(sizeof(TOON_TRI) * TOON_MAX_TRI))) { logf_("contorno e sombras de contato: desligados (sem memoria)"); cfg.toon_outline = cfg.toon_contact = 0; return 0; }
+    if (!fx_load() || !x_GenFramebuffers || !y_FramebufferTexture2D) { logf_("contorno e sombras de contato: desligados (placa sem shaders GLSL ou sem FBO)"); cfg.toon_outline = 0; toon_light_off(); return 0; }
+    if (!g_toon_tri && !(g_toon_tri = malloc(sizeof(TOON_TRI) * TOON_MAX_TRI))) { logf_("contorno e sombras de contato: desligados (sem memoria)"); cfg.toon_outline = 0; toon_light_off(); return 0; }
     if (g_toon_prog_rc != rc) {
         g_toon_pre = toon_program(toon_vs_pre, toon_fs_pre, "contorno (pre-passe)");
         g_toon_edge = cfg.toon_outline ? toon_program(fx_vs, toon_fs_edge, "contorno (borda)") : 0;
-        g_toon_aop = cfg.toon_contact ? toon_program(fx_vs, toon_fs_ao, "sombras de contato") : 0;
-        g_toon_blur = cfg.toon_contact ? toon_program(fx_vs, toon_fs_blur, "sombras de contato (desfoque)") : 0;
-        g_toon_comp = cfg.toon_contact ? toon_program(fx_vs, toon_fs_aocomp, "sombras de contato (composicao)") : 0;
+        g_toon_aop = toon_light_on() ? toon_program(fx_vs, toon_fs_ao, "sombras de contato") : 0;
+        g_toon_blur = toon_light_on() ? toon_program(fx_vs, toon_fs_blur, "sombras de contato (desfoque)") : 0;
+        g_toon_comp = toon_light_on() ? toon_program(fx_vs, toon_fs_aocomp, "sombras de contato (composicao)") : 0;
         g_toon_prog_rc = rc;
     }
-    if (!g_toon_pre) { logf_("contorno e sombras de contato: desligados (shaders recusados)"); cfg.toon_outline = cfg.toon_contact = 0; return 0; }
+    if (!g_toon_pre) { logf_("contorno e sombras de contato: desligados (shaders recusados)"); cfg.toon_outline = 0; toon_light_off(); return 0; }
     if (cfg.toon_outline && !g_toon_edge) { logf_("contorno: desligado (shader recusado)"); cfg.toon_outline = 0; }
     if (!toon_pre_on()) return 0;
     GLint oldtex = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
@@ -3272,7 +3311,7 @@ static int toon_setup(HGLRC rc, int w, int h) {
     int err = glGetError() == 0x0505;
     glBindTexture(GL_TEXTURE_2D, (GLuint)oldtex);
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
-    if (st != GL_FRAMEBUFFER_COMPLETE_EXT || err) { logf_("contorno e sombras de contato: desligados (alvo %dx%d recusado, %04x)", w, h, st); toon_free(); cfg.toon_outline = cfg.toon_contact = 0; return 0; }
+    if (st != GL_FRAMEBUFFER_COMPLETE_EXT || err) { logf_("contorno e sombras de contato: desligados (alvo %dx%d recusado, %04x)", w, h, st); toon_free(); cfg.toon_outline = 0; toon_light_off(); return 0; }
     g_toon_w = w; g_toon_h = h;
     // profundidade da cena: mesmo formato do FBO do jogo (24 bits + stencil), para a cópia por glBlitFramebuffer
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
@@ -3291,7 +3330,7 @@ static int toon_setup(HGLRC rc, int w, int h) {
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
     if (!g_toon_scn_ok) logf_("contorno: sem a profundidade da cena (%04x): efeitos na frente nao cobrem o traco", st);
     if (cfg.toon_outline) logf_("contorno: alvo %dx%d, espessura %d px (raio %d), forca %d%%", w, h, cfg.toon_width, toon_radius(cfg.toon_width, g_S), cfg.toon_strength);
-    if (cfg.toon_contact) toon_ao_setup(w, h);
+    if (toon_light_on()) toon_ao_setup(w, h);
     if (!toon_pre_on()) { toon_free(); return 0; }   // nenhum efeito sobrou: o pré-passe não serve
     return 1;
 }
@@ -3303,6 +3342,13 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     float K = toon_keff();
     if (!(K > 0) || !nvr) return;
     glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND);
+    if (cfg.toon_bounce && g_fx_ok && !g_fx_bypass && g_fx_fb[FX_FULL] && g_toon_bfb && g_toon_view < 3) {
+        // cor da imagem do quadro anterior (já resolvida para o pós-processamento), reduzida; nas vistas de diagnóstico
+        // fica a última, senão a rebatida leria a própria vista
+        x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_bfb);
+        x_BlitFramebuffer(0, 0, g_fx_w[FX_FULL], g_fx_h[FX_FULL], 0, 0, g_toon_aw, g_toon_ah, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        g_toon_bnc_ok = 1;
+    }
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_aofb[0]);
     glViewport(0, 0, g_toon_aw, g_toon_ah);
     y_UseProgram(g_toon_aop);
@@ -3314,6 +3360,15 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "zfar"), zfar);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "R"), (GLfloat)cfg.toon_contact_r);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "nvr"), (GLfloat)nvr);
+    int usecol = cfg.toon_bounce && g_toon_bnc_ok;   // cor do quadro anterior (cópia reduzida)
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, usecol ? TOON_TEX_BNC : 0);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
+    y_ActiveTexture(GL_TEXTURE0_);
+    y_Uniform1i(y_GetUniformLocation(g_toon_aop, "ctex"), 1); y_Uniform1i(y_GetUniformLocation(g_toon_aop, "stex"), 2);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "usecol"), usecol ? 1.f : 0.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "usescene"), scene ? 1.f : 0.f);
+    GLint u_l = y_GetUniformLocation(g_toon_aop, "Lsun");
+    if (u_l >= 0 && y_Uniform3f) y_Uniform3f(u_l, toon_light_side[0], toon_light_side[1], toon_light_side[2]);
     for (int k = 0; k < nvr; k++) {
         char nm[8] = "vr[0]"; nm[3] = (char)('0' + k);
         y_Uniform4f(y_GetUniformLocation(g_toon_aop, nm), (GLfloat)vr[k][0] / g_toon_w, (GLfloat)vr[k][1] / g_toon_h,
@@ -3338,8 +3393,12 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
     glViewport(0, 0, g_fbo_w, g_fbo_h);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
-    if (g_toon_view == 3) glDisable(GL_BLEND); else { glEnable(GL_BLEND); glBlendFunc(GL_ZERO, GL_SRC_COLOR); }
+    if (g_toon_view >= 3) glDisable(GL_BLEND); else { glEnable(GL_BLEND); glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR); }   // modulação 2×
     y_UseProgram(g_toon_comp);
+    y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
+    y_Uniform1i(y_GetUniformLocation(g_toon_comp, "mtex"), 3);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "sun"), cfg.toon_sun / 100.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "bounce"), cfg.toon_bounce / 100.f);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
     y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, TOON_TEX_AO0);
@@ -3361,13 +3420,14 @@ static void toon_frame(int interp) {
     if (!n) return;                                  // menus, vídeos, telas sem 3D: nada a desenhar
     for (int i = 0; i < n; i++) nobj += g_toon_tri[i].obj;
     // traço: precisa de objeto (ou de um diagnóstico da máscara/profundidade); sombras de contato: cenário também
-    int do_ink = cfg.toon_outline && g_toon_edge && g_toon_view != 3 && (nobj || g_toon_view == 1 || g_toon_view == 2);
-    int do_ao = cfg.toon_contact && g_toon_ao_ok && g_toon_view != 1 && g_toon_view != 2;
+    int do_ink = cfg.toon_outline && g_toon_edge && g_toon_view < 3 && (nobj || g_toon_view == 1 || g_toon_view == 2);
+    int do_ao = toon_light_on() && g_toon_ao_ok && g_toon_view != 1 && g_toon_view != 2;
     if (!do_ink && !do_ao) return;
-    GLint fb = 0, tex0 = 0, tex1 = 0, tex2 = 0;
+    GLint fb = 0, tex0 = 0, tex1 = 0, tex2 = 0, tex3 = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
-    y_ActiveTexture(GL_TEXTURE0_ + 2); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2); y_ActiveTexture(GL_TEXTURE0_);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2);
+    y_ActiveTexture(GL_TEXTURE0_ + 3); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex3); y_ActiveTexture(GL_TEXTURE0_);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glMatrixMode(GL_PROJECTION); glPushMatrix(); glMatrixMode(GL_MODELVIEW); glPushMatrix();
     // passe 1: máscara e profundidade no alvo do contorno
@@ -3452,6 +3512,7 @@ static void toon_frame(int interp) {
     fx_quad();
     }
     y_UseProgram(0);
+    y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, (GLuint)tex3);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, (GLuint)tex2);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
     y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
@@ -4028,7 +4089,7 @@ static void menu_font_init(void) {
     g_lilita = AddFontResourceExA(p, FR_PRIVATE, 0) > 0;
     logf_("menus: fonte %s %s", p, g_lilita ? "carregada (texto do menu principal e da Configuracao)" : "nao carregou");
 }
-static struct { HFONT src, dst; double k; int dy[3]; } g_fc[32]; static int g_fcn;
+static struct { HFONT src, dst; double k; int dy[3]; float cap, inkb; } g_fc[32]; static int g_fcn;   // cap/inkb: px da Lilita
 static HFONT scaled_font(HFONT f) {
     if (!f || (g_k == 1.0 && !g_lilita)) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
@@ -4063,7 +4124,7 @@ static HFONT scaled_font(HFONT f) {
     lf.lfQuality = ANTIALIASED_QUALITY;
     HFONT n = CreateFontIndirectA(&lf);
     if (!n) return f;
-    int dy[3] = { 0, 0, 0 };
+    int dy[3] = { 0, 0, 0 }; float capn = 0, inkbn = 0;
     if (sw) {   // a Lilita tem o topo das maiúsculas mais alto na célula: desce até onde o da fonte do jogo ficava
         o.lfHeight = (LONG)floor(o.lfHeight * g_k + (o.lfHeight < 0 ? -0.5 : 0.5)); o.lfWidth = (LONG)floor(o.lfWidth * g_k + 0.5);
         HDC v = vdc(); HFONT fo = CreateFontIndirectA(&o); float cap[2], cell[2]; int ok = fo != NULL;
@@ -4075,6 +4136,13 @@ static HFONT scaled_font(HFONT f) {
             r_SelectObject(v, old);
         }
         if (ok) for (int m = 0; m < 3; m++) dy[m] = menu_font_dy(m, cap[0], cell[0], cap[1], cell[1]);
+        if (ok) {                                    // pé do g da Lilita: a tinta toda de uma linha de lista
+            HGDIOBJ old = r_SelectObject(v, n); TEXTMETRICA tm; GLYPHMETRICS gm; MAT2 id = { {0,1}, {0,0}, {0,0}, {0,1} };
+            if (GetTextMetricsA(v, &tm) && GetGlyphOutlineA(v, 'g', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR) {
+                capn = cap[1]; inkbn = (float)tm.tmAscent + (float)((int)gm.gmBlackBoxY - gm.gmptGlyphOrigin.y);
+            }
+            r_SelectObject(v, old);
+        }
         if (fo) DeleteObject(fo);
         static int nl; if (ok && nl++ < 4) logf_("menu: Lilita One desce %d px (topo das maiusculas %.0f -> %.0f px, celula %.0f -> %.0f)",
                                                  dy[0], cap[1], cap[0], cell[1], cell[0]);
@@ -4082,6 +4150,7 @@ static HFONT scaled_font(HFONT f) {
     int slot = g_fcn < 32 ? g_fcn++ : 0;
     if (slot == 0 && g_fcn == 32 && g_fc[0].dst) DeleteObject(g_fc[0].dst);
     g_fc[slot].src = f; g_fc[slot].dst = n; g_fc[slot].k = g_k; memcpy(g_fc[slot].dy, dy, sizeof dy);
+    g_fc[slot].cap = capn; g_fc[slot].inkb = inkbn;
     return n;
 }
 static HDC vdc(void) {
@@ -4895,23 +4964,71 @@ static HFONT condensed_font(HFONT f, double fct) {       // fonte já ampliada, 
     g_cf[slot].src = f; g_cf[slot].k = g_k; g_cf[slot].f = fct; g_cf[slot].dst = nf;
     return nf;
 }
+// linha de uma lista (item tipo 7, como a dos jogos salvos): o jogo apaga cada linha antes de escrever, por cima do que
+// a de cima passou da altura dela; a fonte nova tem de caber na linha (menu_fit_row)
+static int in_list_item(const RECT *rc) {
+    BYTE *m = fe_menu();
+    for (int pn = 0; m && pn < 16 && !IsBadReadPtr(m, 0x20); pn++, m = *(BYTE **)(m + 0x18)) {
+        BYTE *it = *(BYTE **)(m + 8);
+        for (int k = 0; it && k < 96 && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            if (*(int *)(it + 0x6c) != 7) continue;
+            int x = *(int *)(it + 0x70), y = *(int *)(it + 0x74), w = *(int *)(it + 0x78), h = *(int *)(it + 0x7c);
+            if (rc->left >= x && rc->right <= x + w + 1 && rc->top >= y && rc->bottom <= y + h + 1) return 1;
+        }
+    }
+    return 0;
+}
+static struct { HFONT src; double k, s; HFONT dst; } g_ff[8]; static int g_ffn;
+static HFONT fit_font(HFONT f, double s) {              // fonte já ampliada, menor por igual (altura e largura)
+    for (int i = 0; i < g_ffn; i++) if (g_ff[i].src == f && g_ff[i].k == g_k && fabs(g_ff[i].s - s) < 1e-3) return g_ff[i].dst;
+    LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return NULL;
+    lf.lfHeight = (LONG)floor(lf.lfHeight * s + (lf.lfHeight < 0 ? -0.5 : 0.5)); lf.lfWidth = (LONG)floor(lf.lfWidth * s + 0.5);
+    if (!lf.lfHeight) return NULL;
+    HFONT nf = CreateFontIndirectA(&lf); if (!nf) return NULL;
+    int slot = g_ffn < 8 ? g_ffn++ : 0;
+    if (g_ffn == 8 && slot == 0 && g_ff[0].dst) DeleteObject(g_ff[0].dst);
+    g_ff[slot].src = f; g_ff[slot].k = g_k; g_ff[slot].s = s; g_ff[slot].dst = nf;
+    return nf;
+}
 static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
     if (!(f & DT_CALCRECT) && !gdi_redirect(d)) bg_forget(d);
     if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) {
         HDC v = vdc();
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
-        HFONT vf = (HFONT)GetCurrentObject(v, OBJ_FONT);
+        HFONT vf = (HFONT)GetCurrentObject(v, OBJ_FONT), ff = NULL; int dyl = 0;
         for (int i = 0; i < g_fcn; i++) if (g_fc[i].dst == vf) {       // Lilita: topo das letras onde o jogo esperava
             int m = (f & DT_SINGLELINE) ? ((f & DT_VCENTER) ? MN_DT_VCENTER : (f & DT_BOTTOM) ? MN_DT_BOTTOM : MN_DT_TOP) : MN_DT_TOP;   // VCENTER vence
-            r2.top += g_fc[i].dy[m]; r2.bottom += g_fc[i].dy[m]; break;
+            dyl = g_fc[i].dy[m];
+            if (m == MN_DT_TOP && g_fc[i].inkb > 0 && in_list_item(rc)) {   // linha de lista: cabe na linha
+                float fdy, sc; menu_fit_row((float)(r2.bottom - r2.top), g_fc[i].cap, g_fc[i].inkb, &fdy, &sc);
+                dyl = (int)floorf(fdy + 0.5f);
+                if (sc < 0.999f) ff = fit_font(vf, sc);
+                static int nl; if (nl++ < 4) logf_("menu: linha de lista '%.20s' cabe na altura %ld px (desce %d, tamanho %.0f%%)", t, (long)(r2.bottom - r2.top), dyl, sc * 100);
+            }
+            r2.top += dyl; r2.bottom += dyl; break;
+        }
+        if (cfg.debug) {                                 // diagnóstico: retângulo, alinhamento e recorte de cada texto (uma vez)
+            static unsigned seen[96]; static int ns; unsigned h = 5381;
+            for (int k = 0; t && k < 24 && (n < 0 ? t[k] : k < n); k++) h = h * 33 + (unsigned char)t[k];
+            h ^= (unsigned)(rc->bottom - rc->top) << 20;
+            int k = 0; while (k < ns && seen[k] != h) k++;
+            if (k == ns && ns < 96) {
+                seen[ns++] = h; TEXTMETRICA tm = { 0 }; GetTextMetricsA(v, &tm);
+                logf_("texto '%.24s' ret %ld,%ld-%ld,%ld (alt %ld) flags %04x desce %d | celula %ld px, recorte %s %ld,%ld-%ld,%ld",
+                      t ? t : "", (long)rc->left, (long)rc->top, (long)rc->right, (long)rc->bottom, (long)(rc->bottom - rc->top), f, dyl,
+                      (long)tm.tmHeight, g_paint_dc == d ? "pintura" : "nenhum", (long)g_paint_rc.left, (long)g_paint_rc.top,
+                      (long)g_paint_rc.right, (long)g_paint_rc.bottom);
+            }
         }
         int cl = vclip_begin(d, v);
+        HGDIOBJ fo = ff ? r_SelectObject(v, ff) : NULL;
         double sq = (f & (DT_CENTER | DT_RIGHT | DT_WORDBREAK)) ? 1.0 : label_squeeze(d, t, n, rc);
         HFONT cf = sq < 0.999 ? condensed_font((HFONT)GetCurrentObject(v, OBJ_FONT), sq) : NULL;
         if (cf) {
             static int nl; if (nl++ < 8) logf_("menu: nome '%.24s' estreitado para %.0f%% (encostava no vizinho)", t, sq * 100);
             HGDIOBJ o = r_SelectObject(v, cf); r_DrawTextA(v, t, n, &r2, f | DT_CENTER); r_SelectObject(v, o);
         } else r_DrawTextA(v, t, n, &r2, f);
+        if (fo) r_SelectObject(v, fo);
         vclip_end(v, cl);
         touched();
         RECT m = *rc; return r_DrawTextA(d, t, n, &m, f | DT_CALCRECT);   // altura em unidades do jogo
@@ -6257,10 +6374,18 @@ static void debug_keys(void) {
     static int prev11;
     int d11 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
     if (d11 && !prev11) {
-        if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {   // Shift+F11: o que o contorno vê (diagnóstico)
-            g_toon_view = (g_toon_view + 1) % 4;
+        if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {  // Ctrl+F11: luz do sol e rebatida do ini -> desligadas -> em dobro
+            static int keep_sun = -1, keep_bounce, step;
+            if (keep_sun < 0) { keep_sun = cfg.toon_sun; keep_bounce = cfg.toon_bounce; }
+            step = (step + 1) % 3;
+            cfg.toon_sun = step == 1 ? 0 : step == 2 ? (keep_sun * 2 > 100 ? 100 : keep_sun * 2) : keep_sun;
+            cfg.toon_bounce = step == 1 ? 0 : step == 2 ? (keep_bounce * 2 > 100 ? 100 : keep_bounce * 2) : keep_bounce;
+            logf_("Ctrl+F11: luz do sol %d%%, luz rebatida %d%%", cfg.toon_sun, cfg.toon_bounce);
+        } else if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {   // Shift+F11: o que o contorno vê (diagnóstico)
+            g_toon_view = (g_toon_view + 1) % 6;
             logf_("Shift+F11: mostrando %s", g_toon_view == 1 ? "a MASCARA do contorno (vermelho = objeto)" : g_toon_view == 2 ? "a PROFUNDIDADE do pre-passe" :
-                  g_toon_view == 3 ? "so as SOMBRAS DE CONTATO (branco = sem sombra)" : "o normal");
+                  g_toon_view == 3 ? "so as SOMBRAS DE CONTATO (branco = sem sombra)" : g_toon_view == 4 ? "so a LUZ DO SOL (cinza medio = neutro)" :
+                  g_toon_view == 5 ? "so a LUZ REBATIDA (cinza medio = neutro)" : "o normal");
         } else { g_fx_bypass = !g_fx_bypass; logf_("F11: efeitos de imagem e contorno %s", g_fx_bypass ? "DESLIGADOS" : "ligados"); }
     }
     static int prev10;

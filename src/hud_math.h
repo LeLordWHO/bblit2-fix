@@ -77,4 +77,8 @@ int menu_font_width(int orig_cx, int new_cx, int new_ave);
 // ficava; cap_* = distância do topo da célula ao topo do H, cell_* = altura da célula; mode = alinhamento do DrawText
 enum { MN_DT_TOP, MN_DT_VCENTER, MN_DT_BOTTOM };
 int menu_font_dy(int mode, float cap_o, float cell_o, float cap_n, float cell_n);
+// linha de uma lista (o jogo apaga a linha de baixo depois, por cima do que passou da de cima): a tinta da fonte nova,
+// do topo das maiúsculas (cap, da célula) até o pé do g (inkb), dentro da altura h da linha. Sem caber: encolhe
+// (scale < 1) e encosta no topo; cabendo: centra. dy = quanto descer a célula (px, negativo sobe)
+void menu_fit_row(float h, float cap, float inkb, float *dy, float *scale);
 #endif

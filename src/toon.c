@@ -332,3 +332,23 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
     float occ = 1.5f * 2 * sum / 12;
     return occ > 1 ? 1 : occ;
 }
+
+// ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
+static float sun_meio(float meio, float sun) { return 1 + sun * 0.7f * (meio - 0.75f); }   // 0,75: a face média não muda
+float toon_sun_factor(const float n[3], const float L[3], float sun) { return sun_meio(0.5f + 0.5f * dot3(n, L), sun); }
+
+void toon_bounce_chroma(const float acc[3], float ws, int n, float out[3]) {
+    float sum = acc[0] + acc[1] + acc[2], amt = n > 0 ? 12 * ws / n : 0;   // um peso inteiro em 12 amostras já dá a cor toda
+    if (amt > 1) amt = 1;
+    for (int k = 0; k < 3; k++) out[k] = 1 / 3.f;
+    if (!(ws > 0) || !(sum > 1e-4f) || !(amt > 0)) return;
+    for (int k = 0; k < 3; k++) out[k] = 1 / 3.f + (acc[k] / sum - 1 / 3.f) * amt;
+}
+
+void toon_light_factor(float occ, float meio, const float chroma[3], int obj, float contact, float sun, float bounce, float out[3]) {
+    float f = (obj ? 1 : sun_meio(meio, sun)) * (1 - contact * occ);
+    for (int k = 0; k < 3; k++) {
+        float b = 1 + (3 * chroma[k] - 1) * bounce, v = f * b;
+        out[k] = v < 0 ? 0 : v > 2 ? 2 : v;
+    }
+}

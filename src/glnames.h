@@ -4,8 +4,8 @@
 #define GLNAMES_H
 #define GLN_FX_BASE     0x7B1B0100u   // pós-processamento: interna, tela, bloom A, bloom B (FX_N)
 #define GLN_FX_N        4u
-#define GLN_TOON_BASE   0x7B1B0110u   // contorno: máscara, profundidade do pré-passe, profundidade da cena; sombras de contato: 2
-#define GLN_TOON_N      5u
+#define GLN_TOON_BASE   0x7B1B0110u   // contorno: máscara, profundidade do pré-passe, profundidade da cena; sombras de
+#define GLN_TOON_N      6u            // contato: 2; luz rebatida: cor da cena em meia resolução
 #define GLN_MEDAL_BASE  0x7B1B0120u   // HUD novo: um medalhão por personagem
 #define GLN_MEDAL_N     2u
 #define GLN_MENU_BASE   0x7B1B0128u   // menus da Opção 1: fita do título e cenoura do cursor
