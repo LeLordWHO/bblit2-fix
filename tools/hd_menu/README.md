@@ -136,6 +136,31 @@ python tools/hd_menu/config16x9.py minha_configuracao.png C:\BBLIT2\bin
   Voltar são os únicos clicáveis visíveis da tela (o "Idioma" do jogo fica escondido); `[video] menu_hd=0` desliga.
 - Para voltar à tela original, apague ou renomeie a pasta.
 
+## Som em 16:9 a partir de uma imagem (0.15)
+
+`som16x9.py` monta a tela "Som" (dentro da Configuração) a partir de uma imagem ilustrada 16:9 com o layout da tela:
+título em cima, corneta no canto, painel com as barras "Música" e "Efeitos Sonoros" (com "–" e "+" de cada lado e o
+puxador) e a mão "Voltar". A imagem é do usuário e não vai para o repositório.
+
+```
+python tools/hd_menu/som16x9.py meu_som.png C:\BBLIT2\bin
+```
+
+- A imagem é ampliada 2x com o Real-ESRGAN (pasta `cache`). As caixas de cada parte na referência (1344x756) ficam em
+  `SOM`.
+- Da barra da Música saem a faixa cheia (ponta esquerda e o miolo dourado repetido até o comprimento todo) e a vazia
+  (o miolo escuro e a ponta direita), e o puxador. As duas faixas saem da mesma barra: as duas barras da imagem diferem
+  2 px na altura.
+- O título, os nomes, o nome do Voltar e os puxadores saem do fundo; as barras ficam com a faixa vazia por cima; o
+  título e os nomes voltam redesenhados em Lilita One nas cores da imagem. O "–" e o "+" ficam no fundo, e o pacote leva
+  a versão acesa deles.
+- O mod desenha a faixa cheia até o volume que o jogo guarda em cada barra e o puxador na ponta; o puxador acende com a
+  barra, o "–" ou o "+" dela sob o mouse ou o controle; o "–" e o "+" acendem um pouco maiores; o Voltar como no menu.
+  A barra só mostra o volume, como no jogo (clicar ou arrastar nela não muda nada): o volume muda pelo "–" e pelo "+".
+- Tudo vai para `bin\hd\som16x9` com um `layout.ini`. O mod usa o pacote quando as duas barras, os quatro botões
+  ligados a elas e o Voltar são os únicos clicáveis visíveis da tela; `[video] menu_hd=0` desliga. Para voltar à tela
+  original, apague ou renomeie a pasta.
+
 ## Tela de carregar em 16:9 a partir de uma imagem (0.15)
 
 `carregar16x9.py` monta a tela "Carregar Jogo" a partir de uma imagem ilustrada 16:9 com o layout da tela: título em
