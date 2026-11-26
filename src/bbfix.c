@@ -28,6 +28,7 @@
 #include "toon.h"
 #include "menu16.h"
 #include "load16.h"
+#include "som16.h"
 #include "fx.h"
 #include "glnames.h"
 
@@ -4232,9 +4233,11 @@ static WNDPROC g_orig_proc;
 
 static int m16_map(int *x, int *y);
 static int l16_map(int *x, int *y);
+static int s16_map(int *x, int *y);
 static LPARAM map_mouse(LPARAM lp) {
     { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (m16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // menu 16:9
     { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (l16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // carregar 16:9
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (s16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // som 16:9
     if (!scaling_active() || !g_vw || !g_vh) return lp;
     int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
     int gx = (int)((double)(x - g_vx) * g_gw / g_vw), gy = (int)((double)(y - g_vy) * g_gh / g_vh);
@@ -4533,6 +4536,7 @@ static HBITMAP dib32(HDC dc, int w, int h, DWORD **bits) {
 static BYTE *fe_menu(void);
 static int m16_present(HDC dc);
 static int l16_present(HDC dc);
+static int s16_present(HDC dc);
 static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc);
 #define BG_BIN 0.5
 #define BG_NB 1400
@@ -5195,6 +5199,7 @@ static void present_2d(int force) {
     HDC dc = GetDC(g_hwnd);
     if (m16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9): sem laterais
     if (l16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de carregar 16:9 (hd\carregar16x9)
+    if (s16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de Som 16:9 (hd\som16x9)
     if (g_vdw == g_vw && g_vdh == g_vh) BitBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, SRCCOPY);
     else { SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, NULL); StretchBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, g_vdw, g_vdh, SRCCOPY); }
     if (g_vx > 0 || g_vy > 0) {
@@ -6094,6 +6099,189 @@ static int l16_present(HDC dc) {
     static int last = -2; if (g_l16_hover != last) { last = g_l16_hover; static int nl; if (nl++ < 12) logf_("tela de carregar 16:9: realce no botao %d", g_l16_hover); }
     return 1;
 }
+// ---------------------------------------------------------------- tela de Som 16:9 (pacote hd\som16x9)
+// Como as outras telas 16:9: o mod desenha a tela inteira a partir do pacote, com o volume do jogo (float em +0xF0 de
+// cada barra), e traduz mouse e controle para os itens do jogo. A barra só mostra o volume, como no jogo; "–" e "+"
+// mudam (o jogo soma passo × 1/8). As contas ficam em som16.c.
+enum { S16I_FUNDO, S16I_CHEIA, S16I_PUX, S16I_PUX_HL, S16I_MENOS_HL, S16I_MAIS_HL, S16I_ICONE, S16I_BRILHO, S16I_ROTULO,
+       S16I_ROTULO_HL, S16I_N };
+static S16_LAYOUT g_s16; static int g_s16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_s16_src[S16I_N];
+static struct { int W, H; M16_FIT f; M16_IMG base, img[S16I_N]; } g_s16c;
+static HDC g_s16_dc; static HBITMAP g_s16_bm; static HGDIOBJ g_s16_old; static unsigned char *g_s16_bits; static int g_s16_bw, g_s16_bh;
+static struct { BYTE *it; int x, y, w, h; } g_s16_bar[2], g_s16_minus[2], g_s16_plus[2], g_s16_back;
+static float g_s16_vol[2];
+static int g_s16_hbar = -1, g_s16_hminus = -1, g_s16_hplus = -1, g_s16_hback, g_s16_lit = -1;
+static int s16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\som16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int s16_load(void) {
+    if (g_s16_state) return g_s16_state > 0;
+    g_s16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!s16_read("layout.ini", &b, &n)) return 0;
+    int ok = s16_parse((const char *)b, &g_s16); free(b);
+    if (!ok) { logf_("som16x9: layout.ini invalido"); return 0; }
+    static const char *nm[S16I_N] = { "fundo.bmp", "cheia.bmp", "puxador.bmp", "puxador_hl.bmp", "menos_hl.bmp",
+                                      "mais_hl.bmp", "icone.bmp", "brilho.bmp", "rotulo.bmp", "rotulo_hl.bmp" };
+    for (int i = 0; ok && i < S16I_N; i++) {
+        ok = s16_read(nm[i], &b, &n) && (i == S16I_FUNDO ? m16_bmp_any(b, n, &g_s16_src[i]) : m16_bmp32(b, n, &g_s16_src[i]));
+        if (ok) free(b); else logf_("som16x9: falta %s", nm[i]);
+    }
+    if (!ok) { for (int i = 0; i < S16I_N; i++) m16_free(&g_s16_src[i]); return 0; }
+    g_s16_state = 1;
+    logf_("som16x9: pacote com fundo %dx%d", g_s16.w, g_s16.h);
+    return 1;
+}
+static int s16_scan(void) {                           // a tela de Som está na tela? (itens, volumes, realce)
+    if (g_gl_on || !g_hwnd || !s16_load()) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    enum { GMAX = 160 };
+    static BYTE *its[GMAX], *hov[GMAX]; static char nms[GMAX][32]; static S16_GITEM gi[GMAX];
+    int n = 0;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(nms[n], it + 0x2c, 32);
+            if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;
+            gi[n] = (S16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, -1, *(int *)(it + 0xec), nms[n] };
+            its[n] = it; hov[n] = h; n++;
+        }
+    }
+    for (int i = 0; i < n; i++) {                     // "-" e "+" apontam a barra deles em +0xE8
+        if (gi[i].type != 0) continue;
+        BYTE *p = *(BYTE **)(its[i] + 0xe8);
+        for (int j = 0; j < n; j++) if (its[j] == p) { gi[i].link = j; break; }
+    }
+    int bar[2], minus[2], plus[2], back;
+    if (!s16_match(&g_s16, gi, n, bar, minus, plus, &back)) return 0;
+#define S16_SET(dst, i_) do { BYTE *p_ = its[i_]; (dst).it = p_; (dst).x = *(int *)(p_ + 0x70); (dst).y = *(int *)(p_ + 0x74); \
+                              (dst).w = *(int *)(p_ + 0x78); (dst).h = *(int *)(p_ + 0x7c); } while (0)
+    int hover = -1;
+    for (int k = 0; k < 2; k++) {
+        S16_SET(g_s16_bar[k], bar[k]); S16_SET(g_s16_minus[k], minus[k]); S16_SET(g_s16_plus[k], plus[k]);
+        g_s16_vol[k] = *(float *)(its[bar[k]] + 0xf0);
+    }
+    S16_SET(g_s16_back, back);
+#undef S16_SET
+    for (int i = 0; i < n; i++) if (hov[i] == its[i]) { hover = i; break; }
+    g_s16_hbar = g_s16_hminus = g_s16_hplus = -1; g_s16_hback = hover >= 0 && hover == back;
+    for (int k = 0; k < 2; k++) {
+        if (hover == bar[k]) g_s16_hbar = k;
+        if (hover == minus[k]) g_s16_hminus = k;
+        if (hover == plus[k]) g_s16_hplus = k;
+    }
+    g_s16_lit = s16_lit_bar(bar, minus, plus, hover);
+    return 1;
+}
+static void s16_uncache(void) {
+    m16_free(&g_s16c.base);
+    for (int i = 0; i < S16I_N; i++) m16_free(&g_s16c.img[i]);
+    g_s16c.W = g_s16c.H = 0;
+}
+static int s16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_s16c.W == W && g_s16c.H == H && g_s16c.base.px) return 1;
+    s16_uncache();
+    M16_FIT f = m16_fit(g_s16.w, g_s16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_s16_src[S16I_FUNDO], s, &pl)) return 0;
+    g_s16c.base.w = W; g_s16c.base.h = H;
+    if (!(g_s16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_s16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_s16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 1; i < S16I_N; i++) {                // "–"/"+" acesos 10% maiores; o ícone do Voltar 6%, como o menu
+        double k = i == S16I_MENOS_HL || i == S16I_MAIS_HL ? s * 1.10 : i == S16I_ICONE ? s * 1.06 : s;
+        if (!m16_scaled(&g_s16_src[i], k, &g_s16c.img[i])) { s16_uncache(); return 0; }
+    }
+    g_s16c.W = W; g_s16c.H = H; g_s16c.f = f;
+    logf_("som16x9: imagens prontas para %dx%d (escala %.3f)", W, H, s);
+    return 1;
+}
+static void s16_put(M16_IMG *out, int i, double x, double y, int center) {   // imagem i do cache em (x, y) do pacote
+    M16_FIT f = g_s16c.f; const M16_IMG *im = &g_s16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (center) { px -= im->w / 2; py -= im->h / 2; }
+    m16_over(out, im, px, py);
+}
+static void s16_put_w(M16_IMG *out, int i, double x, double y, int w) {    // só as w primeiras colunas (faixa cheia)
+    M16_FIT f = g_s16c.f; const M16_IMG *im = &g_s16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (w > im->w) w = im->w;
+    for (int r = 0; w > 0 && r < im->h; r++) { M16_IMG row = { w, 1, im->px + (size_t)r * im->w * 4 }; m16_over(out, &row, px, py + r); }
+}
+static int s16_present(HDC dc) {
+    if (!s16_scan() || g_winw <= 0 || g_winh <= 0 || !s16_cache(g_winw, g_winh)) return 0;
+    if (!g_s16_dc || g_s16_bw != g_winw || g_s16_bh != g_winh) {
+        if (g_s16_dc) { SelectObject(g_s16_dc, g_s16_old); DeleteObject(g_s16_bm); DeleteDC(g_s16_dc); g_s16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_s16_dc = CreateCompatibleDC(scr);
+        g_s16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_s16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_s16_dc || !g_s16_bm) { if (g_s16_bm) DeleteObject(g_s16_bm); if (g_s16_dc) DeleteDC(g_s16_dc); g_s16_dc = NULL; g_s16_bm = NULL; return 0; }
+        g_s16_old = SelectObject(g_s16_dc, g_s16_bm); g_s16_bw = g_winw; g_s16_bh = g_winh;
+    }
+    M16_IMG out = { g_winw, g_winh, g_s16_bits };
+    memcpy(out.px, g_s16c.base.px, (size_t)g_winw * g_winh * 4);
+    double s = g_s16c.f.s;
+    for (int k = 0; k < 2; k++) {
+        s16_put_w(&out, S16I_CHEIA, g_s16.bar[k].strip_x, g_s16.bar[k].strip_y, (int)(s16_fill_px(&g_s16, k, g_s16_vol[k]) * s + 0.5));
+        double cy = g_s16.bar[k].knob_y + g_s16_src[S16I_PUX].h / 2.0;
+        s16_put(&out, k == g_s16_lit ? S16I_PUX_HL : S16I_PUX, s16_knob_cx(&g_s16, k, g_s16_vol[k]), cy, 1);
+        const M16_RECT *m = &g_s16.bar[k].minus, *p = &g_s16.bar[k].plus;
+        if (k == g_s16_hminus) s16_put(&out, S16I_MENOS_HL, (m->x0 + m->x1) / 2.0, (m->y0 + m->y1) / 2.0, 1);
+        if (k == g_s16_hplus) s16_put(&out, S16I_MAIS_HL, (p->x0 + p->x1) / 2.0, (p->y0 + p->y1) / 2.0, 1);
+    }
+    if (g_s16_hback) {
+        const M16_IMG *ic = &g_s16_src[S16I_ICONE];
+        s16_put(&out, S16I_BRILHO, g_s16.back.glow_x, g_s16.back.glow_y, 0);
+        s16_put(&out, S16I_ICONE, g_s16.back.icon_x + ic->w / 2.0, g_s16.back.icon_y + ic->h / 2.0, 1);
+        s16_put(&out, S16I_ROTULO_HL, g_s16.back.hl_x, g_s16.back.hl_y, 0);
+    } else s16_put(&out, S16I_ROTULO, g_s16.back.lbl_x, g_s16.back.lbl_y, 0);
+    GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_s16_dc, 0, 0, SRCCOPY);
+    static int last = -99;                             // troca de realce (barra acesa, "-", "+", Voltar)
+    int now = g_s16_hback ? 100 : g_s16_hminus >= 0 ? 10 + g_s16_hminus : g_s16_hplus >= 0 ? 20 + g_s16_hplus : g_s16_hbar >= 0 ? 30 + g_s16_hbar : -1;
+    if (now != last) { last = now; static int nl; if (nl++ < 16) logf_("som16x9: realce %d, volumes %.3f %.3f", now, g_s16_vol[0], g_s16_vol[1]); }
+    return 1;
+}
+// ponto da janela -> ponto do jogo na tela de Som: sobre a barra, o "-", o "+" ou o Voltar da arte, o centro do item
+// do jogo (na barra só acende: o jogo não faz nada com o clique nela); fora, um canto vazio
+static int s16_map(int *x, int *y) {
+    if (!s16_scan()) return 0;
+    M16_FIT f = m16_fit(g_s16.w, g_s16.h, g_winw, g_winh); int k = -1;
+    int h = s16_hit(&g_s16, f, *x, *y, &k);
+    int gx = 4, gy = 4;
+#define S16_C(r) do { gx = (r).x + (r).w / 2; gy = (r).y + (r).h / 2; } while (0)
+    if (h == S16_BAR && k >= 0 && k < 2) S16_C(g_s16_bar[k]);
+    else if (h == S16_MINUS && k >= 0 && k < 2) S16_C(g_s16_minus[k]);
+    else if (h == S16_PLUS && k >= 0 && k < 2) S16_C(g_s16_plus[k]);
+    else if (h == S16_BACK) S16_C(g_s16_back);
+#undef S16_C
+    *x = gx; *y = gy;
+    return 1;
+}
+// controle: "-", "+" e Voltar ganham a posição do desenho (as barras não entram na navegação, como no jogo)
+static void s16_fe_fix(FEITEM *v, int n) {
+    if (!s16_scan() || !g_vw || !g_vh) return;
+    M16_FIT f = m16_fit(g_s16.w, g_s16.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++) {
+        if (v[k].row >= 0) continue;
+        const M16_RECT *a = NULL;
+        for (int b = 0; b < 2; b++) {
+            if (v[k].it == g_s16_minus[b].it) a = &g_s16.bar[b].minus;
+            if (v[k].it == g_s16_plus[b].it) a = &g_s16.bar[b].plus;
+        }
+        if (v[k].it == g_s16_back.it) a = &g_s16.back.area;
+        if (a) l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
+    }
+}
 static void fe_point(const FEITEM *f, POINT *p) {      // centro do item em coordenadas da janela
     double mx = f->x + f->w / 2.0, my = f->y + f->h / 2.0;
     p->x = g_vx + (int)(mx * g_vw / g_gw); p->y = g_vy + (int)(my * g_vh / g_gh);
@@ -6168,6 +6356,7 @@ static void fe_pad(void) {
     if (!n) return;
     m16_fe_fix(v, n);
     n = l16_fe_fix(v, n);
+    s16_fe_fix(v, n);
     int cur = have_focus ? fe_find(v, n, f_it, f_row) : -1;
     int fire = 0;
     if (dir && dir != dir_prev) { fire = 1; dir_next = now + 380; }
