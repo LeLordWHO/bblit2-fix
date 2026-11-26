@@ -178,3 +178,8 @@ int m16_match(const M16_LAYOUT *L, const M16_GITEM *g, int n, int *map) {
     for (int j = 0; j < n; j++) if (g[j].visible && m16_clickable(g[j].type)) shown++;
     return shown == L->n;
 }
+
+int m16_pick(const M16_LAYOUT *const *packs, int np, const M16_GITEM *g, int n, int *map) {
+    for (int k = 0; packs && k < np; k++) if (packs[k] && m16_match(packs[k], g, n, map)) return k;
+    return -1;
+}

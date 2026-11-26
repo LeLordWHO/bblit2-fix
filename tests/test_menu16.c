@@ -118,8 +118,30 @@ static void test_match(void) {
     CHECK(m16_match(&L, menu, 0, map) == 0 && m16_match(&L, NULL, 3, map) == 0);
 }
 
+static M16_LAYOUT pack_of(const char *const *names, int n) {
+    M16_LAYOUT L; memset(&L, 0, sizeof L); L.w = 2688; L.h = 1512; L.n = n;
+    for (int i = 0; i < n; i++) strcpy(L.it[i].name, names[i]);
+    return L;
+}
+static void test_pick(void) {   // qual pacote vale para a tela: menu principal (0) ou Configuração (1)
+    static const char *const principal[] = { "1 jogador", "2 jogadores", "Configura\xe7\xe3o", "Carregar Jogo", "Sair" };
+    static const char *const config[] = { "Controles", "V\xed" "deo", "Som", "Voltar" };
+    M16_LAYOUT P = pack_of(principal, 5), C = pack_of(config, 4);
+    const M16_LAYOUT *packs[2] = { &P, &C };
+    int map[M16_ITEMS];
+    M16_GITEM menu1[] = { { 4, 1, "Controles" }, { 4, 1, "V\xed" "deo" }, { 4, 1, "Som" }, { 4, 0, "Idioma" }, { 4, 1, "Voltar" } };
+    CHECK(m16_pick(packs, 2, menu1, 5, map) == 1 && map[0] == 0 && map[1] == 1 && map[2] == 2 && map[3] == 4);   // log de 26/11
+    M16_GITEM menu0[] = { { 4, 1, "1 jogador" }, { 4, 1, "2 jogadores" }, { 4, 1, "Configura\xe7\xe3o" }, { 4, 1, "Carregar Jogo" }, { 4, 1, "Sair" } };
+    CHECK(m16_pick(packs, 2, menu0, 5, map) == 0 && map[4] == 4);
+    M16_GITEM idioma[] = { { 4, 1, "Controles" }, { 4, 1, "V\xed" "deo" }, { 4, 1, "Som" }, { 4, 1, "Idioma" }, { 4, 1, "Voltar" } };
+    CHECK(m16_pick(packs, 2, idioma, 5, map) == -1);       // o Idioma aparecendo: desenho normal
+    const M16_LAYOUT *so_config[2] = { NULL, &C };         // sem o pacote do menu principal
+    CHECK(m16_pick(so_config, 2, menu1, 5, map) == 1 && m16_pick(so_config, 2, menu0, 5, map) == -1);
+    CHECK(m16_pick(packs, 0, menu1, 5, map) == -1 && m16_pick(NULL, 2, menu1, 5, map) == -1);
+}
+
 int main(void) {
-    test_parse(); test_bmp(); test_scale(); test_over(); test_fit_hit(); test_match();
+    test_parse(); test_bmp(); test_scale(); test_over(); test_fit_hit(); test_match(); test_pick();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

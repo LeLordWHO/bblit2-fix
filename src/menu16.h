@@ -38,6 +38,8 @@ typedef struct { int type, visible; const char *name; } M16_GITEM;
 // mesmo nome (cada item do jogo serve a um só), e nenhum outro item clicável (tipos 0, 1, 4, 5 e 7) está visível.
 // map[i] = índice em g do item i do pacote
 int m16_match(const M16_LAYOUT *L, const M16_GITEM *g, int n, int *map);
+// vários pacotes (menu principal, Configuração): o primeiro (não NULL) que m16_match aceita, com map dele; -1 = nenhum
+int m16_pick(const M16_LAYOUT *const *packs, int np, const M16_GITEM *g, int n, int *map);
 
 // encaixe do fundo (w x h) na janela (W x H) sem cortar: escala e deslocamento
 typedef struct { double s; int ox, oy; } M16_FIT;
