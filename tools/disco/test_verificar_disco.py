@@ -1,5 +1,8 @@
-import os, tempfile, unittest
-from verificar_disco import blocos_zerados, verificar
+import io, os, tempfile, unittest
+from contextlib import redirect_stdout
+from unittest import mock
+import verificar_disco
+from verificar_disco import blocos_zerados, verificar, main
 
 S = 0x800
 
@@ -37,7 +40,8 @@ class Testes(unittest.TestCase):
             arquivo(d, os.path.join('Datas', 'BZE', 'BOA.bze'), bom)
             arquivo(d, os.path.join('Datas', 'BZE', 'RUIM.bze'), bytes(ruim))
             arquivo(d, os.path.join('Datas', 'TRACK', 'track1.xa'), bom)
-            r = verificar(d)
+            r, n = verificar(d)
+            self.assertEqual(n, 3)
             self.assertEqual([os.path.basename(c) for c, _, _ in r], ['RUIM.bze'])
             caminho, tamanho, trechos = r[0]
             self.assertEqual(tamanho, 20 * S)
@@ -52,7 +56,42 @@ class Testes(unittest.TestCase):
             for i in range(4):
                 musica[(10 + 20 * i) * S:(18 + 20 * i) * S] = bytes(8 * S)
             arquivo(d, os.path.join('Datas', 'TRACK', 'track22.xa'), bytes(musica))
-            self.assertEqual([os.path.basename(c) for c, _, _ in verificar(d)], ['track22.xa'])
+            self.assertEqual([os.path.basename(c) for c, _, _ in verificar(d)[0]], ['track22.xa'])
+
+    def test_pasta_que_nao_existe_e_erro(self):
+        # um caminho errado (no cmd, "C:\\Jogos\\" vira C:\\Jogos") não pode dizer que está tudo bem
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(['x', '/nao/existe/mesmo']), 2)
+        self.assertIn('não é uma pasta', out.getvalue())
+
+    def test_pasta_sem_arquivos_do_jogo_e_erro(self):
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(['x', d]), 2)
+        self.assertIn('nenhum arquivo .bze ou .xa', out.getvalue())
+
+    def test_arquivo_ilegivel_aparece_como_danificado(self):
+        # num CD riscado de verdade a leitura dá erro em vez de zeros
+        with tempfile.TemporaryDirectory() as d:
+            arquivo(d, os.path.join('Datas', 'BZE', 'BOA.bze'), b'\x22' * (20 * S))
+            arquivo(d, os.path.join('Datas', 'BZE', 'RISCADA.bze'), b'\x22' * (20 * S))
+            real = open
+            def falso(caminho, *a, **k):
+                if str(caminho).endswith('RISCADA.bze'):
+                    raise OSError(23, 'Erro de dados (verificação cíclica de redundância)')
+                return real(caminho, *a, **k)
+            with mock.patch('builtins.open', falso):
+                r, n = verificar(d)
+            self.assertEqual(n, 2)
+            self.assertEqual([(os.path.basename(c), t) for c, _, t in r], [('RISCADA.bze', None)])
+
+    def test_resumo_mostra_trecho_pequeno(self):
+        with tempfile.TemporaryDirectory() as d:
+            grande = bytearray(b'\x22' * (1000 * S)); grande[10 * S:18 * S] = bytes(8 * S)
+            arquivo(d, os.path.join('Datas', 'BZE', 'GRANDE.bze'), bytes(grande))
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(['x', d]), 1)
+        self.assertIn('menos de 1% zerado, 1 trecho)', out.getvalue())
 
 if __name__ == '__main__':
     unittest.main()

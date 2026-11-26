@@ -32,7 +32,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_load16 tests/test
 build/test_load16
 gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_som16 tests/test_som16.c src/som16.c src/menu16.c -lm
 build/test_som16
-gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_gamelog tests/test_gamelog.c src/gamelog.c
+gcc -std=c11 -O1 -g -Wall -Wextra -Wredundant-decls -fsanitize=address,undefined -fno-omit-frame-pointer -o build/test_gamelog tests/test_gamelog.c src/gamelog.c
 build/test_gamelog
 gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_fx tests/test_fx.c src/fx.c -lm
 build/test_fx

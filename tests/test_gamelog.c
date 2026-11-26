@@ -6,8 +6,10 @@
 static int g_run, g_fail;
 #define CHECK(c) do { g_run++; if (!(c)) { g_fail++; printf("FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-// endereços de mentira: 0x1000 tem texto, o resto não
-static const char *str_ok(unsigned a) { return a == 0x1000 ? "ok" : NULL; }
+#include <stdlib.h>
+// endereços de mentira: 0x1000 tem texto, 0x2000 tem 600 letras sem o zero no fim, o resto não
+static char *g_long;
+static const char *str_ok(unsigned a) { return a == 0x1000 ? "ok" : a == 0x2000 ? g_long : NULL; }
 
 static void test_ints(void) {
     char o[128]; unsigned a[] = { (unsigned)-5, 1023, 0xbeef };
@@ -45,8 +47,45 @@ static void test_limits(void) {
     CHECK(!strcmp(p, "%q"));
 }
 
+static void test_long_string(void) {
+    // o texto de um %s é lido no máximo até GL_STR_MAX letras (o mod só confere essa parte) e para quando a saída enche
+    g_long = malloc(600); memset(g_long, 'a', 600);         // sem zero no fim: compilado com -fsanitize=address
+    char o[1024]; unsigned a[] = { 0x2000 };
+    int n = gl_format(o, sizeof o, "%s", a, 1, str_ok);
+    CHECK(n == GL_STR_MAX && (int)strlen(o) == GL_STR_MAX);
+    char p[16];
+    n = gl_format(p, sizeof p, "[%s]", a, 1, str_ok);
+    CHECK(n == 15 && p[0] == '[' && p[14] == 'a');
+    gl_format(p, sizeof p, "%.1s|%.8s", (unsigned[]){ 0x1000, 0x1000 }, 2, str_ok);
+    CHECK(!strcmp(p, "o|ok"));                             // a precisão limita as letras lidas
+    free(g_long);
+}
+static void test_more_specs(void) {
+    char o[64];
+    gl_format(o, sizeof o, "%p|%s", (unsigned[]){ 0xbeef, 0x1000 }, 2, str_ok);
+    CHECK(!strcmp(o, "0000BEEF|ok"));                       // %p consome o argumento dele (antes os seguintes se deslocavam)
+    gl_format(o, sizeof o, "%*d|%d", (unsigned[]){ 5, 42, 7 }, 3, str_ok);
+    CHECK(!strcmp(o, "42|7"));                              // a largura por argumento também é consumida
+    gl_format(o, sizeof o, "%lld|%d", (unsigned[]){ 0, 1, 9 }, 3, str_ok);
+    CHECK(!strcmp(o, "4294967296|9"));                      // ll ocupa duas palavras
+    gl_format(o, sizeof o, "%I64u|%d", (unsigned[]){ 5, 0, 9 }, 3, str_ok);
+    CHECK(!strcmp(o, "5|9"));                               // o I64 do MSVC também
+    gl_format(o, sizeof o, "%hd|%hu", (unsigned[]){ 0x1ffff, 0x1ffff }, 2, str_ok);
+    CHECK(!strcmp(o, "-1|65535"));
+    double v = 1.5; unsigned d[3]; memcpy(d, &v, 8); d[2] = 3;
+    gl_format(o, sizeof o, "%G %d", d, 3, str_ok);
+    CHECK(!strcmp(o, "1.500 3"));                           // %E e %G como %e e %g: duas palavras
+    gl_format(o, sizeof o, "%ls|%d", (unsigned[]){ 0x1000, 4 }, 2, str_ok);
+    CHECK(!strcmp(o, "?|4"));                               // texto largo não é lido, mas o argumento é consumido
+}
+static void test_control_chars(void) {
+    char o[32];
+    gl_format(o, sizeof o, "a\tb%c\n", (unsigned[]){ 0 }, 1, str_ok);
+    CHECK(!strcmp(o, "a b  "));                             // caracteres de controle viram espaço (a linha do log fica inteira)
+}
+
 int main(void) {
-    test_ints(); test_strings(); test_double(); test_limits();
+    test_ints(); test_strings(); test_double(); test_limits(); test_long_string(); test_more_specs(); test_control_chars();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

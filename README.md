@@ -179,8 +179,8 @@ Com `debug=1` (seção `[fix]`), algumas teclas ajudam a comparar: **F9** passa 
 
 Se uma fase entra sem nenhum som (música, efeitos e vozes somem até fechar o jogo), com manchas brancas no chão, nas sombras e no HUD, ou trava num diálogo, mesmo sem o mod, o problema costuma ser a cópia do disco: uma imagem feita de um CD riscado traz os setores ilegíveis preenchidos com zeros, e o jogo não confere os dados. Ao encontrar um efeito sonoro estragado, o jogo desliga todo o áudio.
 
-- `python tools/disco/verificar_disco.py H:\` (a letra do disco, ou a pasta do jogo) lista os arquivos danificados.
-- O jogo procura cada fase em `BZE` ao lado da pasta `bin` (por exemplo `C:\BBLIT2\BZE\AZQ02.bze`) antes do disco: copie para lá a fase de uma cópia íntegra. As músicas ficam na pasta `track` do jogo.
+- `python tools/disco/verificar_disco.py H:\` (a letra do disco, ou a pasta do jogo; precisa do Python 3.6 ou mais novo) lista os arquivos danificados, e também os que nem podem ser lidos, como acontece no próprio CD riscado. No cmd, não termine um caminho entre aspas com barra (`"C:\Jogos\"` vira outro caminho).
+- O jogo procura cada fase em `BZE` ao lado da pasta `bin` (por exemplo `C:\BBLIT2\BZE\AZQ02.bze`) antes do disco: copie para lá a fase de uma cópia íntegra. As músicas ficam na pasta `track` do jogo; para uma fala danificada (pasta `SPEECH`), use outra cópia do disco.
 - Uma fase da edição europeia (novembro de 2000) funciona na brasileira; ela só não tem três texturas pequenas e pequenas revisões de texto que a brasileira ganhou depois.
 - Com `debug=1`, o log mostra as mensagens do próprio jogo, como `L'entete du son n'est pas de type AIFF` e `Sound will be disable`.
 

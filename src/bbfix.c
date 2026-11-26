@@ -171,22 +171,55 @@ static int patch_bytes(DWORD va, const char *expect, int n, const char *repl) {
 // ---------------------------------------------------------------- mensagens de depuração do próprio jogo
 // O printf de depuração do jogo (0x40ae00, 164 chamadas: "Last Texture id to high", "Nombre de textures loadees",
 // "SoundFXBuffer too small"...) e o aviso de erro (0x40aca0) foram compilados vazios. Com debug=1 o mod os desvia para
-// o log. O texto só é lido se estiver nos dados do exe; os %s, só se forem texto legível (gamelog.c).
-static const char *gl_str_at(unsigned a) {
-    const char *s = (const char *)(size_t)a;
-    return a >= 0x10000 && !IsBadStringPtrA(s, 512) ? s : NULL;
+// o log. O texto do formato só é lido se estiver nos dados do exe, e cada %s só até onde a memória pode ser lida
+// (VirtualQuery: IsBadStringPtrA provocaria exceções que o tratador de quedas do mod registraria como se fossem do jogo).
+static int mem_readable_len(const char *p, int want) {   // quantos dos `want` bytes a partir de p podem ser lidos
+    int got = 0;
+    while (got < want) {
+        MEMORY_BASIC_INFORMATION mi;
+        if (!VirtualQuery(p + got, &mi, sizeof mi) || mi.State != MEM_COMMIT || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS))
+            || !(mi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE
+                               | PAGE_EXECUTE_WRITECOPY)))
+            break;
+        got += (int)((const char *)mi.BaseAddress + mi.RegionSize - (p + got));
+    }
+    return got < want ? got : want;
+}
+static const char *gl_text_ok(const char *s) {        // texto que pode ser lido até o zero ou até GL_STR_MAX letras
+    if ((size_t)s < 0x10000) return NULL;
+    int n = mem_readable_len(s, GL_STR_MAX);
+    return n == GL_STR_MAX || (n > 0 && memchr(s, 0, n)) ? s : NULL;
+}
+static const char *gl_str_at(unsigned a) { return gl_text_ok((const char *)(size_t)a); }
+#define GAME_LOG_MAX 3000        // linhas do jogo no log, no total
+#define GAME_LOG_PER_FMT 100     // linhas de uma mesma mensagem (a mesma frase em todo quadro não tapa as outras)
+static struct { DWORD fmt; int n; } g_gl_tab[256];
+static int g_gl_n, g_gl_rep; static char g_gl_last[256];
+static void game_log_flush(void) {                     // repetições pendentes da última mensagem
+    if (g_gl_rep) { logf_("jogo: (a anterior mais %d vez(es))", g_gl_rep); g_gl_rep = 0; }
 }
 static void game_say(const char *tag, const char *fmt, const unsigned *args) {
-    static int n, rep; static char last[256];
     DWORD a = (DWORD)(size_t)fmt;
-    if (a < 0x481000 || a >= 0x640000 || IsBadStringPtrA(fmt, 512)) return;   // o jogo também chama 0x40ae00 com números
-    char buf[256]; int len = gl_format(buf, sizeof buf, fmt, args, 8, gl_str_at);
-    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ')) buf[--len] = 0;
-    if (!len) return;
-    if (!strcmp(buf, last)) { rep++; return; }
-    if (rep) { if (n < 600) logf_("jogo: (a anterior mais %d vez(es))", rep); rep = 0; }
-    snprintf(last, sizeof last, "%s", buf);
-    if (n++ < 600) logf_("jogo%s: %s", tag, buf);
+    if (a < 0x481000 || a >= 0x640000 || g_gl_n >= GAME_LOG_MAX) return;   // o jogo também chama 0x40ae00 com números
+    EnterCriticalSection(&g_lock);
+    int i, h = (int)((a >> 2) & 255);
+    for (i = 0; i < 256 && g_gl_tab[(h + i) & 255].fmt && g_gl_tab[(h + i) & 255].fmt != a; i++) ;
+    int slot = (h + i) & 255;
+    if (i < 256 && g_gl_tab[slot].n <= GAME_LOG_PER_FMT && gl_text_ok(fmt)) {
+        char buf[256]; int len = gl_format(buf, sizeof buf, fmt, args, 8, gl_str_at);
+        while (len > 0 && buf[len - 1] == ' ') buf[--len] = 0;    // o \n do fim vira espaço no formatador
+        if (len && !strcmp(buf, g_gl_last)) g_gl_rep++;
+        else if (len) {
+            game_log_flush();
+            snprintf(g_gl_last, sizeof g_gl_last, "%s", buf);
+            g_gl_tab[slot].fmt = a;
+            if (++g_gl_tab[slot].n > GAME_LOG_PER_FMT)
+                logf_("jogo: (\"%.40s\" repetida demais; as próximas dela ficam fora do log)", buf);
+            else logf_("jogo%s: %s", tag, buf);
+            if (++g_gl_n == GAME_LOG_MAX) logf_("jogo: (limite de %d linhas do jogo no log atingido)", GAME_LOG_MAX);
+        }
+    }
+    LeaveCriticalSection(&g_lock);
 }
 static void __cdecl game_dbg(const char *fmt, ...) { game_say("", fmt, (const unsigned *)(&fmt + 1)); }
 static int __cdecl game_err(const char *msg, ...) { game_say(" (erro)", msg, (const unsigned *)(&msg + 1)); return 1; }
@@ -688,6 +721,7 @@ static void after_swap(void) {
         char sb[48] = ""; if (stalls) snprintf(sb, sizeof sb, "; %d parada(s) acima de 1 s fora da conta", stalls);
         logf_("fps: %.1f (jogo %dx%d, janela %dx%d, interno x%d); 1%% pior %.1f em %d quadros%s", (g_frames - f0) * 1000.0 / (now - t0),
               g_gw, g_gh, g_winw, g_winh, g_S, low, g_ftn, sb);
+        if (cfg.debug) { EnterCriticalSection(&g_lock); game_log_flush(); LeaveCriticalSection(&g_lock); }
         if (cfg.debug) {                                 // limites internos do jogo (texturas e efeitos sonoros da fase)
             static int last[5] = { -1, -1, -1, -1, -1 };
             int v[5] = { *(volatile int *)0x4d07a0, *(volatile int *)0x48838c, *(volatile int *)0x488390, *(volatile int *)0x4d079c,
