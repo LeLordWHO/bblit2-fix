@@ -213,3 +213,5 @@ def test_highlight_changes_only_the_colors():
     h, _ = m.render_label('1 JOGADOR', 60, FONT, True)
     assert n.shape == h.shape
     assert np.abs(n[..., 3].astype(int) - h[..., 3].astype(int)).max() <= 2
+    core = n[..., 3] > 250                                     # miolo das letras: o realçado é mais claro (amarelo)
+    assert h[core][:, :3].astype(int).mean() > n[core][:, :3].astype(int).mean() + 15
