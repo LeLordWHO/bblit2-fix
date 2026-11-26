@@ -3190,7 +3190,9 @@ static const char *toon_fs_aocomp =
     "  }\n"
     "  if (dz >= 0.9999 || dz * 65536.0 <= 30.0) discard;\n"   // colado na câmera: a profundidade do HUD (0) não o separaria
     "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"
-    "  gl_FragColor = vec4(0.5 * clamp(fs * (1.0 - strength * occ) * fb, 0.0, 2.0), 1.0);\n"
+    "  vec3 f = clamp(fs * (1.0 - strength * occ) * fb, 0.0, 2.0);\n"
+    "  if (max(max(abs(f.r - 1.0), abs(f.g - 1.0)), abs(f.b - 1.0)) < 0.002) discard;\n"   // neutro: 128/255 não é 1
+    "  gl_FragColor = vec4(0.5 * f, 1.0);\n"
     "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"
     "}\n";
 static GLuint toon_program(const char *vs, const char *fs, const char *name) {
@@ -3224,6 +3226,15 @@ static void toon_snap(void) {
     if (!checked) while (glGetError() != GL_NO_ERROR) {}
     x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_sfb);
     x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (cfg.toon_bounce && g_toon_bfb && g_fx_ok && g_fx_fb[FX_FULL] && g_fx_w[FX_FULL] == g_fbo_w && g_fx_h[FX_FULL] == g_fbo_h) {
+        // luz rebatida: a cor da cena deste quadro, sem HUD nem a luz do mod (a imagem interna do pós-processamento
+        // serve de passagem para resolver o MSAA; ela é reescrita inteira no fim do quadro), reduzida à meia resolução
+        x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]);
+        x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_bfb);
+        x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_toon_aw, g_toon_ah, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        g_toon_bnc_ok = 1;
+    }
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
     if (sc) glEnable(GL_SCISSOR_TEST);
     if (!checked) {
@@ -3275,6 +3286,7 @@ static void toon_ao_setup(int w, int h) {
     if (bad) { toon_ao_off("alvo recusado"); return; }
     logf_("sombras de contato: alvo %dx%d, forca %d%%, raio %d; luz do sol %d%%, luz rebatida %d%%", g_toon_aw, g_toon_ah, cfg.toon_contact,
           cfg.toon_contact_r, cfg.toon_sun, cfg.toon_bounce);
+    if (cfg.toon_bounce && !fx.on) logf_("luz rebatida: precisa do pos-processamento ([postfx] enabled=1); sem ele fica desligada");
 }
 static int toon_setup(HGLRC rc, int w, int h) {
     toon_free();
@@ -3342,13 +3354,6 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     float K = toon_keff();
     if (!(K > 0) || !nvr) return;
     glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND);
-    if (cfg.toon_bounce && g_fx_ok && !g_fx_bypass && g_fx_fb[FX_FULL] && g_toon_bfb && g_toon_view < 3) {
-        // cor da imagem do quadro anterior (já resolvida para o pós-processamento), reduzida; nas vistas de diagnóstico
-        // fica a última, senão a rebatida leria a própria vista
-        x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_bfb);
-        x_BlitFramebuffer(0, 0, g_fx_w[FX_FULL], g_fx_h[FX_FULL], 0, 0, g_toon_aw, g_toon_ah, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        g_toon_bnc_ok = 1;
-    }
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_aofb[0]);
     glViewport(0, 0, g_toon_aw, g_toon_ah);
     y_UseProgram(g_toon_aop);
@@ -3360,7 +3365,7 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "zfar"), zfar);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "R"), (GLfloat)cfg.toon_contact_r);
     y_Uniform1f(y_GetUniformLocation(g_toon_aop, "nvr"), (GLfloat)nvr);
-    int usecol = cfg.toon_bounce && g_toon_bnc_ok;   // cor do quadro anterior (cópia reduzida)
+    int usecol = cfg.toon_bounce && g_toon_bnc_ok && !g_fx_bypass;   // cor da cena deste quadro (toon_snap)
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, usecol ? TOON_TEX_BNC : 0);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
     y_ActiveTexture(GL_TEXTURE0_);
@@ -3393,7 +3398,7 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
     glViewport(0, 0, g_fbo_w, g_fbo_h);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
-    if (g_toon_view >= 3) glDisable(GL_BLEND); else { glEnable(GL_BLEND); glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR); }   // modulação 2×
+    if (g_toon_view >= 3) glDisable(GL_BLEND); else { glEnable(GL_BLEND); glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR); glColorMask(1, 1, 1, 0); }   // modulação 2×
     y_UseProgram(g_toon_comp);
     y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
     y_Uniform1i(y_GetUniformLocation(g_toon_comp, "mtex"), 3);
@@ -3412,6 +3417,7 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
 }
 static void toon_frame(int interp) {
     int scene = g_toon_snap_ok; g_toon_snap_ok = 0;   // cópia da profundidade da cena feita neste quadro (toon_snap)
+    int bnc = g_toon_bnc_ok; g_toon_bnc_ok = 0;       // e a da cor (luz rebatida)
     if (!toon_pre_on() || !g_toon_ok || g_fx_bypass || !g_rec_on || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
     if (!g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
@@ -3480,7 +3486,7 @@ static void toon_frame(int interp) {
     float aoms = 0;
     if (do_ao) {                                     // passes 2 a 5: sombras de contato, antes do traço
         LARGE_INTEGER a0, a1; QueryPerformanceCounter(&a0);
-        toon_ao_pass(vr, vo, nvr, zfar, scene && g_toon_scn_ok);
+        g_toon_bnc_ok = bnc; toon_ao_pass(vr, vo, nvr, zfar, scene && g_toon_scn_ok); g_toon_bnc_ok = 0;
         QueryPerformanceCounter(&a1);
         LARGE_INTEGER fq; QueryPerformanceFrequency(&fq); aoms = (float)((a1.QuadPart - a0.QuadPart) * 1000.0 / fq.QuadPart);
     }
@@ -4090,6 +4096,7 @@ static void menu_font_init(void) {
     logf_("menus: fonte %s %s", p, g_lilita ? "carregada (texto do menu principal e da Configuracao)" : "nao carregou");
 }
 static struct { HFONT src, dst; double k; int dy[3]; float cap, inkb; } g_fc[32]; static int g_fcn;   // cap/inkb: px da Lilita
+static struct { HFONT src; double k, s; HFONT dst; } g_ff[8]; static int g_ffn;   // linhas de lista: Lilita menor (fit_font)
 static HFONT scaled_font(HFONT f) {
     if (!f || (g_k == 1.0 && !g_lilita)) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
@@ -4148,7 +4155,10 @@ static HFONT scaled_font(HFONT f) {
                                                  dy[0], cap[1], cap[0], cell[1], cell[0]);
     }
     int slot = g_fcn < 32 ? g_fcn++ : 0;
-    if (slot == 0 && g_fcn == 32 && g_fc[0].dst) DeleteObject(g_fc[0].dst);
+    if (slot == 0 && g_fcn == 32 && g_fc[0].dst) {
+        for (int k = 0; k < g_ffn; k++) if (g_ff[k].src == g_fc[0].dst) { if (g_ff[k].dst) DeleteObject(g_ff[k].dst); g_ff[k].src = NULL; g_ff[k].dst = NULL; }
+        DeleteObject(g_fc[0].dst);
+    }
     g_fc[slot].src = f; g_fc[slot].dst = n; g_fc[slot].k = g_k; memcpy(g_fc[slot].dy, dy, sizeof dy);
     g_fc[slot].cap = capn; g_fc[slot].inkb = inkbn;
     return n;
@@ -4978,7 +4988,6 @@ static int in_list_item(const RECT *rc) {
     }
     return 0;
 }
-static struct { HFONT src; double k, s; HFONT dst; } g_ff[8]; static int g_ffn;
 static HFONT fit_font(HFONT f, double s) {              // fonte já ampliada, menor por igual (altura e largura)
     for (int i = 0; i < g_ffn; i++) if (g_ff[i].src == f && g_ff[i].k == g_k && fabs(g_ff[i].s - s) < 1e-3) return g_ff[i].dst;
     LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return NULL;
@@ -4996,14 +5005,17 @@ static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
         HDC v = vdc();
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
         HFONT vf = (HFONT)GetCurrentObject(v, OBJ_FONT), ff = NULL; int dyl = 0;
+        char tb[28] = ""; { int tl = !t ? 0 : n < 0 ? (int)strlen(t) : n; if (tl > 24) tl = 24; if (tl > 0) memcpy(tb, t, (size_t)tl); tb[tl > 0 ? tl : 0] = 0; }   // para o log
         for (int i = 0; i < g_fcn; i++) if (g_fc[i].dst == vf) {       // Lilita: topo das letras onde o jogo esperava
             int m = (f & DT_SINGLELINE) ? ((f & DT_VCENTER) ? MN_DT_VCENTER : (f & DT_BOTTOM) ? MN_DT_BOTTOM : MN_DT_TOP) : MN_DT_TOP;   // VCENTER vence
             dyl = g_fc[i].dy[m];
-            if (m == MN_DT_TOP && g_fc[i].inkb > 0 && in_list_item(rc)) {   // linha de lista: cabe na linha
+            long rh = rc->bottom - rc->top;
+            if (m == MN_DT_TOP && !(f & (DT_WORDBREAK | DT_SINGLELINE)) && rh >= 12 && rh <= 40 && g_fc[i].inkb > g_fc[i].cap &&
+                in_list_item(rc)) {                                            // linha de lista: cabe na linha
                 float fdy, sc; menu_fit_row((float)(r2.bottom - r2.top), g_fc[i].cap, g_fc[i].inkb, &fdy, &sc);
-                dyl = (int)floorf(fdy + 0.5f);
                 if (sc < 0.999f) ff = fit_font(vf, sc);
-                static int nl; if (nl++ < 4) logf_("menu: linha de lista '%.20s' cabe na altura %ld px (desce %d, tamanho %.0f%%)", t, (long)(r2.bottom - r2.top), dyl, sc * 100);
+                if (sc >= 0.999f || ff) dyl = (int)floorf(fdy + 0.5f);       // sem a fonte menor: fica como as outras
+                static int nl; if (nl++ < 4) logf_("menu: linha de lista '%.20s' cabe na altura %ld px (desce %d, tamanho %.0f%%)", tb, (long)(r2.bottom - r2.top), dyl, sc * 100);
             }
             r2.top += dyl; r2.bottom += dyl; break;
         }
@@ -5015,7 +5027,7 @@ static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
             if (k == ns && ns < 96) {
                 seen[ns++] = h; TEXTMETRICA tm = { 0 }; GetTextMetricsA(v, &tm);
                 logf_("texto '%.24s' ret %ld,%ld-%ld,%ld (alt %ld) flags %04x desce %d | celula %ld px, recorte %s %ld,%ld-%ld,%ld",
-                      t ? t : "", (long)rc->left, (long)rc->top, (long)rc->right, (long)rc->bottom, (long)(rc->bottom - rc->top), f, dyl,
+                      tb, (long)rc->left, (long)rc->top, (long)rc->right, (long)rc->bottom, (long)(rc->bottom - rc->top), f, dyl,
                       (long)tm.tmHeight, g_paint_dc == d ? "pintura" : "nenhum", (long)g_paint_rc.left, (long)g_paint_rc.top,
                       (long)g_paint_rc.right, (long)g_paint_rc.bottom);
             }
@@ -6374,7 +6386,8 @@ static void debug_keys(void) {
     static int prev11;
     int d11 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
     if (d11 && !prev11) {
-        if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {  // Ctrl+F11: luz do sol e rebatida do ini -> desligadas -> em dobro
+        if ((GetAsyncKeyState(VK_CONTROL) & 0x8000) && !g_toon_ao_ok) logf_("Ctrl+F11: passe da luz indisponivel");
+        else if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {  // Ctrl+F11: luz do sol e rebatida do ini -> desligadas -> em dobro
             static int keep_sun = -1, keep_bounce, step;
             if (keep_sun < 0) { keep_sun = cfg.toon_sun; keep_bounce = cfg.toon_bounce; }
             step = (step + 1) % 3;
