@@ -31,6 +31,10 @@ ITEMS = [
 CONTENT = [(560, 90, 2120, 745), (870, 470, 2190, 1470)]
 GLOW_ITEM = 1                  # o item que a imagem mostra marcado (brilho em volta do ícone): o brilho sai do fundo
 GOLD = (255, 214, 92)
+# tela de ícones com nome (build_screen): referência, itens, o que não é anel, item marcado na imagem, pasta do pacote,
+# título redesenhado (None ou text, box, colors), ampliação 2x antes de tudo, prefixo das mensagens
+MENU = {'ref': (REF_W, REF_H), 'items': ITEMS, 'content': CONTENT, 'glow_item': GLOW_ITEM, 'out': 'menu16x9',
+        'title': None, 'upscale': False, 'log': 'menu 16:9'}
 
 
 def _scale_box(b, sx, sy):
@@ -290,21 +294,29 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
 
 # ---------------------------------------------------------------- pacote
 def build_menu16x9(ref_path, bin_dir, font_path, log=print):
+    return build_screen(MENU, ref_path, bin_dir, font_path, log=log)
+
+
+def build_screen(spec, ref_path, bin_dir, font_path, log=print, cache=None):
+    """pacote de uma tela de ícones com nome (menu principal, Configuração) em bin/hd/<spec['out']>"""
+    if spec.get('upscale') or spec.get('title'):
+        raise NotImplementedError('ampliação e título')
     img = np.asarray(Image.open(ref_path).convert('RGB'))
     h, w = img.shape[:2]
     if abs(w / h - 16 / 9) > 0.02:
         raise ValueError('a imagem precisa ser 16:9 (%dx%d)' % (w, h))
-    sx, sy = w / REF_W, h / REF_H
-    items = [(n, t, _scale_box(ib, sx, sy), _scale_box(lb, sx, sy)) for n, t, ib, lb in ITEMS]
+    sx, sy = w / spec['ref'][0], h / spec['ref'][1]
+    GLOW_ITEM, tag = spec['glow_item'], spec['log']
+    items = [(n, t, _scale_box(ib, sx, sy), _scale_box(lb, sx, sy)) for n, t, ib, lb in spec['items']]
     content = np.zeros((h, w), bool)
-    for b in CONTENT:
+    for b in spec['content']:
         x0, y0, x1, y1 = _scale_box(b, sx, sy); content[y0:y1, x0:x1] = True
     art = content.copy()                                 # logo e personagens (a faixa da emenda não passa por eles)
     for _, _, ib, lb in items:
         for b in (ib, lb):
             content[b[1]:b[3], b[0]:b[2]] = True
     center = ring_center(img, content)
-    log('menu 16:9: centro dos anéis em %.0f, %.0f' % center)
+    log('%s: centro dos anéis em %.0f, %.0f' % (tag, center[0], center[1]))
     sprites, rect_t, icons, glow_t = [], np.zeros((h, w), bool), np.zeros((h, w), bool), np.zeros((h, w), bool)
     m = max(4, int(24 * sx))
     for i, (n, t, ib, lb) in enumerate(items):
@@ -325,10 +337,10 @@ def build_menu16x9(ref_path, bin_dir, font_path, log=print):
             target |= glow_mask(img, (ib[0] - g, ib[1] - g, ib[2] + g, ib[3] + g), icons, sx)
     source = ~content & ~rect_t & ~glow_t
     plate = erase(img, target, source, center, icons, art, sx)
-    out = os.path.join(bin_dir, 'hd', 'menu16x9')
+    out = os.path.join(bin_dir, 'hd', spec['out'])
     os.makedirs(out, exist_ok=True)
     write_bmp32(os.path.join(out, 'fundo.bmp'), np.concatenate([plate, np.full((h, w, 1), 255, np.uint8)], 2))
-    lines = ['; menu principal 16:9 (tools/hd_menu/menu16x9.py): posições em pixels de fundo.bmp',
+    lines = [spec.get('header', '; menu principal 16:9 (tools/hd_menu/menu16x9.py): posições em pixels de fundo.bmp'),
              '[fundo]', 'w=%d' % w, 'h=%d' % h, 'centro=%.0f,%.0f' % center]
     caps = []
     for i, (n, t, ib, lb) in enumerate(items):
@@ -355,7 +367,7 @@ def build_menu16x9(ref_path, bin_dir, font_path, log=print):
                   'rotulo=%d,%d' % (lx, ly), 'rotulo_hl=%d,%d' % (hx, hy), 'area=%d,%d,%d,%d' % area]
     with open(os.path.join(out, 'layout.ini'), 'w', encoding='latin-1', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
-    log('menu 16:9: %d itens em %s' % (len(items), out))
+    log('%s: %d itens em %s' % (tag, len(items), out))
     return out
 
 

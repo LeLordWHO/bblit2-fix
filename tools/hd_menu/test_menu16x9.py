@@ -3,6 +3,7 @@ import os
 import numpy as np
 import cv2
 import pytest
+from PIL import Image
 
 import menu16x9 as m
 
@@ -215,3 +216,25 @@ def test_highlight_changes_only_the_colors():
     assert np.abs(n[..., 3].astype(int) - h[..., 3].astype(int)).max() <= 2
     core = n[..., 3] > 250                                     # miolo das letras: o realçado é mais claro (amarelo)
     assert h[core][:, :3].astype(int).mean() > n[core][:, :3].astype(int).mean() + 15
+
+
+def _two_item_spec():
+    return {'ref': (1344, 756), 'items': [('A', 'A', (300, 300, 420, 420), (290, 430, 430, 480)),
+                                          ('B', 'BB', (900, 300, 1020, 420), (890, 430, 1030, 480))],
+            'content': [], 'glow_item': None, 'out': 'teste16x9', 'title': None, 'upscale': False, 'log': 'teste 16:9'}
+
+
+@needs_font
+def test_build_screen_writes_the_pack(tmp_path):
+    img = _rings(w=1344, h=756, cx=672.0, cy=378.0, period=120.0)
+    sp = _two_item_spec()
+    for _, _, ib, lb in sp['items']:
+        cx, cy = (ib[0] + ib[2]) // 2, (ib[1] + ib[3]) // 2
+        cv2.circle(img, (cx, cy), 45, (230, 180, 40), -1); cv2.circle(img, (cx, cy), 45, (20, 15, 10), 4)
+        cv2.putText(img, 'Xx', (lb[0] + 20, lb[3] - 10), cv2.FONT_HERSHEY_DUPLEX, 1.2, (250, 150, 40), 3, cv2.LINE_AA)
+    p = os.path.join(str(tmp_path), 'ref.png'); Image.fromarray(img).save(p)
+    out = m.build_screen(sp, p, str(tmp_path), FONT, log=lambda *a: None)
+    lay = open(os.path.join(out, 'layout.ini'), encoding='latin-1').read()
+    assert '[item0]' in lay and '[item1]' in lay and 'nome=A' in lay and 'w=1344' in lay
+    for f in ('fundo.bmp', 'icone_0.bmp', 'brilho_1.bmp', 'rotulo_1_hl.bmp'):
+        assert os.path.exists(os.path.join(out, f))
