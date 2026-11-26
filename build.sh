@@ -28,9 +28,11 @@ gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_menu16 tests/test
 build/test_menu16
 gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_vastate tests/test_vastate.c src/vastate.c
 build/test_vastate
+gcc -std=c11 -O2 -Wall -Wextra -Wredundant-decls -o build/test_fx tests/test_fx.c src/fx.c -lm
+build/test_fx
 i686-w64-mingw32-gcc -std=c11 -O2 -msse2 -mfpmath=sse -Wall -Wextra -Wredundant-decls -Wno-unused-parameter -Wno-cast-function-type -Wno-misleading-indentation \
     -shared -static-libgcc -Wl,--enable-stdcall-fixup \
-    -o build/dinput.dll src/bbfix.c src/hud_math.c src/pad_cursor.c src/pad_icons.c src/menu_center.c src/stick_shape.c src/glrec.c src/pacer.c src/interp.c src/coloradj.c src/toon.c src/menu16.c src/vastate.c src/dinput.def -lopengl32 -lgdi32 -luser32 -ladvapi32
+    -o build/dinput.dll src/bbfix.c src/hud_math.c src/pad_cursor.c src/pad_icons.c src/menu_center.c src/stick_shape.c src/glrec.c src/pacer.c src/interp.c src/coloradj.c src/toon.c src/menu16.c src/fx.c src/vastate.c src/dinput.def -lopengl32 -lgdi32 -luser32 -ladvapi32
 i686-w64-mingw32-strip build/dinput.dll
 cp dist/bblit2fix.ini build/
 ls -la build/

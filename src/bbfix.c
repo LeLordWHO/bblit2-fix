@@ -27,6 +27,7 @@
 #include "vastate.h"
 #include "toon.h"
 #include "menu16.h"
+#include "fx.h"
 #include "glnames.h"
 
 #define FIX_VERSION "0.14"
@@ -325,6 +326,37 @@ static PFN_wglGetProc r_wglGetProcAddress;
 
 static int n_vp, n_sc, n_or, n_fr, n_lm, n_rp, n_ct, n_dp;
 static GLenum g_mode = GL_MODELVIEW;
+// estabilidade (0.16, G0): com debug=1, a saída de depuração do OpenGL (KHR_debug) registra cada erro com o texto do
+// driver e o trecho em que o mod estava (g_where: "jogo" = desenho do próprio jogo)
+static const char *g_where = "jogo";
+static void APIENTRY gl_debug_cb(GLenum src, GLenum type, GLuint id, GLenum sev, GLsizei len, const char *msg, const void *u) {
+    (void)src; (void)len; (void)u;
+    if (type != 0x824C && sev != 0x9146) return;      // GL_DEBUG_TYPE_ERROR ou GL_DEBUG_SEVERITY_HIGH
+    static struct { GLuint id; const char *where; int n; } seen[48]; static int ns, total;
+    int k = 0;
+    for (; k < ns; k++) if (seen[k].id == id && seen[k].where == g_where) break;
+    if (k == ns) { if (ns >= 48) return; seen[ns].id = id; seen[ns].where = g_where; seen[ns].n = 0; ns++; }
+    if (seen[k].n++ >= 3 || total >= 60) return;      // até 3 por (erro, trecho)
+    total++;
+    void *bt[6] = { 0 }; USHORT nb = RtlCaptureStackBackTrace(1, 6, bt, NULL);
+    char st[160] = ""; int o = 0;
+    for (USHORT i = 0; i < nb && o < 140; i++) o += snprintf(st + o, sizeof st - o, " %p", bt[i]);
+    logf_("GL debug [%s] id %u: %s | pilha:%s", g_where, id, msg ? msg : "?", st);
+}
+static HGLRC g_dbg_rc;                               // contexto com a saída de depuração ligada
+static void gl_debug_on(void) {                      // uma vez por contexto, com debug=1
+    HGLRC rc = wglGetCurrentContext();
+    if (!cfg.debug || !rc || rc == g_dbg_rc) return;
+    g_dbg_rc = rc;
+    PROC (WINAPI *gp)(LPCSTR) = r_wglGetProcAddress;
+    if (!gp && g_gl) gp = (void *)GetProcAddress(g_gl, "wglGetProcAddress");
+    void (APIENTRY *cb)(void *, const void *) = gp ? (void *)gp("glDebugMessageCallback") : NULL;
+    if (!cb && gp) cb = (void *)gp("glDebugMessageCallbackARB");
+    if (!cb) { logf_("estabilidade: sem KHR_debug neste driver (so a contagem de erros)"); return; }
+    cb((void *)gl_debug_cb, NULL);
+    glEnable(0x92E0); glEnable(0x8242);               // GL_DEBUG_OUTPUT, GL_DEBUG_OUTPUT_SYNCHRONOUS
+    logf_("estabilidade: saida de depuracao do OpenGL ligada (erros no log, com o trecho do mod)");
+}
 static void fp_add(int type, int mode, DWORD ptr, DWORD ret, const float *f, int nf);
 enum { FP_ORTHO_ = 4, FP_VIEWPORT_ = 5, FP_CLEAR_ = 6, FP_ENABLE_ = 8, FP_DISABLE_ = 9 };   // = FP_* da medição dos 60 fps
 // ---------------------------------------------------------------- 60 fps (etapa 1): instantâneo do desenho do tick
@@ -524,7 +556,9 @@ static void va_frame_end(void);
 static inline void va_mark(float z) { vas_vertex(&g_vas, z); }
 static void APIENTRY h_Clear(GLbitfield mask) {
     rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0);
-    if (mask == GL_DEPTH_BUFFER_BIT) { va_scene_end(); toon_snap(); }   // fim da cena 3D, antes do HUD
+    if (mask == GL_DEPTH_BUFFER_BIT) {                    // fim da cena 3D, antes do HUD
+        const char *w = g_where; g_where = "menu Video"; va_scene_end(); g_where = "copia da cena"; toon_snap(); g_where = w;
+    }
     else if (cfg.debug) { static int nl; if (nl < 6 && (mask & GL_DEPTH_BUFFER_BIT)) { nl++; logf_("menu Video: limpeza %04x (3D antes: %d)", mask, g_vas.dirty); } }
     if (mask & GL_COLOR_BUFFER_BIT) { mn_new_pass(); vas_color_clear(&g_vas); }
     r_Clear(mask);
@@ -580,14 +614,40 @@ static void clear_bars(void) {
     }
 }
 static int g_swap_skipped;   // a troca do jogo não mostrou o quadro (60 fps: quem mostra é o mod)
+// estabilidade (0.16, G0): tempo de cada quadro mostrado, para o "1% pior" do log de fps
+#define FT_CAP 8192
+static float g_ft[FT_CAP]; static int g_ftn; static LONGLONG g_ft_last;
+static void frame_mark(void) {
+    static LARGE_INTEGER f;
+    LARGE_INTEGER t; QueryPerformanceCounter(&t);
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    if (g_ft_last && g_ftn < FT_CAP) g_ft[g_ftn++] = (float)((t.QuadPart - g_ft_last) * 1000.0 / f.QuadPart);
+    g_ft_last = t.QuadPart;
+}
+static void gl_err_watch(void) {                     // debug=1: erros do OpenGL, uma olhada por segundo
+    static DWORD last; static int nl;
+    DWORD now = GetTickCount();
+    if (!cfg.debug || now - last < 1000 || !wglGetCurrentContext()) return;
+    last = now;
+    GLenum e, first = 0; int n = 0;
+    while ((e = glGetError()) != GL_NO_ERROR && n < 16) { if (!n) first = e; n++; }
+    if (n && nl < 30) { nl++; logf_("estabilidade: %d erro(s) do OpenGL no ultimo segundo (primeiro %04x)", n, first); }
+}
 static void after_swap(void) {
-    if (g_swap_skipped) g_swap_skipped = 0; else g_frames++;
+    if (g_swap_skipped) g_swap_skipped = 0; else { g_frames++; frame_mark(); }
+    gl_err_watch();
     pr_tick(); sh_tick(); fp_frame_end();
     mc_frame_end(); mn_frame_end();
     clear_bars();
     static DWORD t0, a0; static long f0, af0; static int slow; DWORD now = GetTickCount();
     if (!t0) { t0 = a0 = now; f0 = af0 = g_frames; }
-    if (now - t0 >= 10000) { logf_("fps: %.1f (jogo %dx%d, janela %dx%d, interno x%d)", (g_frames - f0) * 1000.0 / (now - t0), g_gw, g_gh, g_winw, g_winh, g_S); t0 = now; f0 = g_frames; }
+    if (now - t0 >= 10000) {
+        float avg, low; int stalls; fx_frame_stats(g_ft, g_ftn, &avg, &low, &stalls);
+        char sb[48] = ""; if (stalls) snprintf(sb, sizeof sb, "; %d parada(s) acima de 1 s fora da conta", stalls);
+        logf_("fps: %.1f (jogo %dx%d, janela %dx%d, interno x%d); 1%% pior %.1f em %d quadros%s", (g_frames - f0) * 1000.0 / (now - t0),
+              g_gw, g_gh, g_winw, g_winh, g_S, low, g_ftn, sb);
+        t0 = now; f0 = g_frames; g_ftn = 0;
+    }
     // qualidade automática: com foco no jogo, se não segurar ~30 fps por 5 janelas de 2 s (10 s), reduz o antisserrilhado
     if (now - a0 >= 2000) {
         double fps = (g_frames - af0) * 1000.0 / (now - a0);
@@ -885,7 +945,23 @@ static void fx_quad(void) { glRectf(-1, -1, 1, 1); }
 #define U1(p, n, v) y_Uniform1f(y_GetUniformLocation(p, n), (GLfloat)(v))
 #define U2(p, n, a, b) y_Uniform2f(y_GetUniformLocation(p, n), (GLfloat)(a), (GLfloat)(b))
 // roda com a imagem interna já resolvida em g_fx_tex[FX_FULL]; termina desenhando na janela (framebuffer 0)
+static void fb_state_dump(void) {                  // debug: estado de cada framebuffer do pós-processamento, uma vez
+    static int done; if (done || !cfg.debug || !x_CheckFramebufferStatus) return; done = 1;
+    GLint keep = 0; glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &keep);
+    struct { const char *n; GLuint fb; } l[] = { { "jogo", g_fbo }, { "interna", g_fx_fb[FX_FULL] }, { "tela", g_fx_fb[FX_HALF] },
+                                                 { "bloom A", g_fx_fb[FX_B1] }, { "bloom B", g_fx_fb[FX_B2] }, { "janela", 0 } };
+    for (int i = 0; i < 6; i++) {
+        x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, l[i].fb);
+        GLint db = 0; glGetIntegerv(0x0C01 /* GL_DRAW_BUFFER */, &db);
+        logf_("estabilidade: framebuffer %s (%u): status %04x, draw buffer %04x", l[i].n, l[i].fb, x_CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER_EXT), db);
+    }
+    x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, (GLuint)keep);
+}
 static void fx_run(void) {
+    fb_state_dump();
+    // o glPopAttrib do fim devolve o draw buffer do framebuffer em uso no push (COLOR_ATTACHMENT0 da imagem interna):
+    // aplicado à janela, seria inválido (GL_INVALID_OPERATION a cada quadro até a 0.15). Volta ao de entrada antes.
+    GLint entry_fb = 0; glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &entry_fb);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST); glDisable(GL_CULL_FACE); glDisable(GL_COLOR_LOGIC_OP); glDisable(GL_DITHER);
@@ -894,6 +970,7 @@ static void fx_run(void) {
     y_ActiveTexture(GL_TEXTURE0_);
     GLuint P, src = g_fx_tex[FX_FULL]; int sw = g_fx_w[FX_FULL], sh = g_fx_h[FX_FULL];
     if (g_S > 1) {                                   // supersampling: média SxS até o tamanho da janela
+        g_where = "pos: reducao";
         P = fx_pass(g_fx_down, g_fx_fb[FX_HALF], src, g_winw, g_winh);
         U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "S", g_S);
         fx_quad();
@@ -902,6 +979,7 @@ static void fx_run(void) {
     int bw = g_fx_w[FX_B1], bh = g_fx_h[FX_B1];
     int on = !g_fx_bypass;
     if (fx.bloom > 0 && on) {                        // bloom: claros em 1/4 da tela, desfoque 2x (H+V)
+        g_where = "pos: bloom";
         P = fx_pass(g_fx_bright, g_fx_fb[FX_B1], src, bw, bh);
         U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "thr", fx.threshold / 100.0);
         fx_quad();
@@ -912,6 +990,7 @@ static void fx_run(void) {
     }
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, g_fx_tex[FX_B1]);
     y_ActiveTexture(GL_TEXTURE0_);
+    g_where = "pos: final na janela";
     P = fx_pass(g_fx_final, 0, src, g_winw, g_winh);
     y_Uniform1i(y_GetUniformLocation(P, "btex"), 1);
     U2(P, "px", 1.0 / sw, 1.0 / sh);
@@ -922,7 +1001,9 @@ static void fx_run(void) {
     y_UseProgram(0);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
     y_ActiveTexture(GL_TEXTURE0_);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, (GLuint)entry_fb);
     glPopAttrib();
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);         // sai com a janela ligada, como até a 0.15 (troca, capturas, overlays)
 }
 #undef U1
 #undef U2
@@ -975,6 +1056,7 @@ static void fbo_setup(HGLRC rc) {
             g_fbo_w = w; g_fbo_h = h; g_fbo_ok = 1; g_S = S;
             toon_setup(rc, w, h);
             va_setup(rc, w, h);
+            gl_debug_on();
             x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
             cfg.ssaa = S; cfg.msaa = samples;       // a qualidade automática parte do que está em uso
             logf_("imagem interna %dx%d, MSAA %dx, supersampling %dx (janela %dx%d)%s", w, h, samples, S, g_winw, g_winh,
@@ -1215,8 +1297,8 @@ static int swap_skip(void) {
     return skip;
 }
 static void toon_live(void);
-static BOOL WINAPI h_wglSwapBuffers(HDC dc) { g_swap_dc = dc; g_swap_gdi = 0; if (swap_skip()) return TRUE; toon_live(); toon_frame(0); fbo_present(); shot_check(); BOOL r = r_wglSwapBuffers(dc); fbo_rebind(); after_swap(); return r; }
-static BOOL WINAPI h_SwapBuffersGdi(HDC dc) { g_swap_dc = dc; g_swap_gdi = 1; if (swap_skip()) return TRUE; toon_live(); toon_frame(0); fbo_present(); shot_check(); BOOL r = r_SwapBuffersGdi(dc); fbo_rebind(); after_swap(); return r; }
+static BOOL WINAPI h_wglSwapBuffers(HDC dc) { g_swap_dc = dc; g_swap_gdi = 0; if (swap_skip()) return TRUE; g_where = "volume"; toon_live(); g_where = "contorno e luz"; toon_frame(0); g_where = "pos-processamento"; fbo_present(); g_where = "captura"; shot_check(); g_where = "troca"; BOOL r = r_wglSwapBuffers(dc); fbo_rebind(); after_swap(); g_where = "jogo"; return r; }
+static BOOL WINAPI h_SwapBuffersGdi(HDC dc) { g_swap_dc = dc; g_swap_gdi = 1; if (swap_skip()) return TRUE; g_where = "volume"; toon_live(); g_where = "contorno e luz"; toon_frame(0); g_where = "pos-processamento"; fbo_present(); g_where = "captura"; shot_check(); g_where = "troca"; BOOL r = r_SwapBuffersGdi(dc); fbo_rebind(); after_swap(); g_where = "jogo"; return r; }
 
 // ----- MSAA: escolhe um formato multisample via WGL_ARB_pixel_format com um contexto temporário
 #define WGL_DRAW_TO_WINDOW_ARB 0x2001
@@ -1314,6 +1396,7 @@ static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
     if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
     if (rc && rc == g_va_prog_rc) g_va_prog_rc = NULL;
+    if (rc && rc == g_dbg_rc) g_dbg_rc = NULL;
     if (rc && rc == g_fbo_rc) { toon_forget(); va_forget(); vas_init(&g_vas); }
     if (rc && rc == g_fbo_rc) {
         if (wglGetCurrentContext() == rc) fbo_free();
@@ -3789,14 +3872,15 @@ static void toon_live(void) {
 // deste) em [0x639b10], QPC por tick em [0x639af0], [0x4d07f8] = o jogo vai pular o desenho (atrasado).
 static int g_extra_off;   // debug: F3 desliga os quadros extras
 static void present_extra(void) {
-    toon_frame(g_toon_interp);
-    fbo_present();
+    g_where = "contorno e luz (extra)"; toon_frame(g_toon_interp);
+    g_where = "pos-processamento (extra)"; fbo_present();
     if (g_shot_r) { g_shot_r = 0; shot_save("_r"); }
     else shot_check();
     if (g_swap_gdi) r_SwapBuffersGdi(g_swap_dc); else r_wglSwapBuffers(g_swap_dc);
     fbo_rebind();
     clear_bars();
-    g_frames++;
+    g_frames++; frame_mark();
+    g_where = "jogo";
 }
 static int split_screen(void) {                      // tela dividida: o jogo desenha cada jogador com a própria câmera
     int on = *(volatile BYTE *)0x4d2bd4 > 1;           // jogadores desenhados por quadro (0x40144b)
@@ -3817,12 +3901,12 @@ static void __cdecl bbfix_pacer(void) {
         if (!freq) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); freq = f.QuadPart; period = pacer_period(freq, cfg.fps); }
         LONGLONG start = *(volatile LONGLONG *)0x639b10, end = start + *(volatile LONGLONG *)0x639af0, margin = freq / 500, t;
         if (!g0) g0 = start;
-        replay_ip(ip_alpha_now()); present_extra();
+        g_where = "repeticao (extra)"; replay_ip(ip_alpha_now()); present_extra();
         LARGE_INTEGER now; QueryPerformanceCounter(&now);
         LONGLONG after = now.QuadPart;
         while (!*(volatile DWORD *)0x4d07f8 && (t = pacer_next(g0, period, start, after, end, margin)) >= 0) {
             do { QueryPerformanceCounter(&now); if (now.QuadPart < t) YieldProcessor(); } while (now.QuadPart < t);
-            replay_ip(ip_alpha_now()); present_extra();
+            g_where = "repeticao (extra)"; replay_ip(ip_alpha_now()); present_extra();
             QueryPerformanceCounter(&now);
             after = now.QuadPart > t ? now.QuadPart : t;
         }
@@ -5864,7 +5948,8 @@ static PFN_LoadCfg r_LoadCfg;
 static void apply_config_mem(void) {
     BYTE *c = (BYTE *)0x639f80;
     if (*(DWORD *)c != 0x14) { logf_("config.pc: versao %lu inesperada, nada alterado", *(DWORD *)c); return; }
-    int *renderer = (int *)(c + 0x04);             // 2 = OpenGL (4/5 = a última tentativa falhou, 1 = Direct3D, 0 = software)
+    int *renderer = (int *)(c + 0x04);             // 2 = OpenGL padrão do sistema (4/5 = a última tentativa falhou; 0 e 1 = os
+                                                   // outros drivers OpenGL da lista do jogo, 3dfx e SGI por software: o exe não tem Direct3D)
     if (cfg.force_gl && *renderer != 2) { logf_("config.pc: renderizador %d -> 2 (OpenGL)", *renderer); *renderer = 2; }
     WORD *res = (WORD *)(c + 0x10);
     if (cfg.game_res == 1 && g_nat_w > 0) {
@@ -6775,6 +6860,12 @@ static void init(HMODULE self) {
     g_log = fopen(lp, "w");
     logf_("BBLIT2 Fix %s", FIX_VERSION);
     if (!cfg.enabled) { logf_("desativado no ini (enabled=0)"); return; }
+    // cada efeito com a sua chave (0 = desligado)
+    logf_("efeitos: contorno %d (%d px, %d%%), volume %d, rim %d, sombras de contato (SSAO) %d (raio %d), sol %d, rebatida %d | "
+          "pos: %s, bloom %d (limiar %d), nitidez %d, saturacao %d, contraste %d, vinheta %d, brilho %d",
+          cfg.toon_outline, cfg.toon_width, cfg.toon_strength, cfg.toon_volume, cfg.toon_rim, cfg.toon_contact, cfg.toon_contact_r,
+          cfg.toon_sun, cfg.toon_bounce, fx.on ? "ligado" : "DESLIGADO", fx.bloom, fx.threshold, fx.sharpen, fx.saturation,
+          fx.contrast, fx.vignette, fx.brightness);
     host_ok = check_host();
     if (!host_ok) return;
 

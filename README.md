@@ -83,7 +83,7 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 - Escala do Windows acima de 100% (notebooks costumam vir com 125% ou 150%) não reduz mais a resolução.
 - Monitores 16:9, 16:10 e 21:9 em widescreen; monitores 5:4 ficam em 4:3 com faixas em cima e embaixo.
 - Se a placa recusar alguma coisa (memória, limite de tamanho, falta de shaders), o mod tenta uma configuração mais leve, até desligar o recurso, e registra o que fez no log. Em monitores 4K o supersampling fica desligado (a imagem já é nítida e seria pesado demais).
-- Se uma execução travar na abertura, o jogo cai sozinho para Direct3D/software na vez seguinte; o mod devolve o OpenGL (`force_opengl`), de que as melhorias dependem.
+- Se uma execução travar na abertura, o jogo cai sozinho para outro driver da lista dele (3dfx ou SGI por software) na vez seguinte; o mod devolve o OpenGL padrão do sistema (`force_opengl`), de que as melhorias dependem. O jogo só desenha em OpenGL 1.1: não tem DirectDraw nem Direct3D.
 
 ## Requisitos
 
@@ -120,7 +120,7 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `object_distance` | `[video]` | 200 | Distância em que itens e personagens aparecem, % da original (100–400) |
 | `lod_distance` | `[video]` | 400 | Distância até a troca pelos modelos simplificados, % da original (100–1000) |
 | `auto_quality` | `[video]` | 1 | Reduz o antisserrilhado se o PC não segurar 30 fps |
-| `force_opengl` | `[video]` | 1 | Volta para OpenGL se o jogo tiver caído para Direct3D/software |
+| `force_opengl` | `[video]` | 1 | Volta para o OpenGL padrão se o jogo tiver caído para outro driver (3dfx, SGI por software) |
 | `background` | `[video]` | 1 | Continua rodando sem foco (0 = comportamento original) |
 | `native_res` | `[video]` | 1 | Grava no `config.pc` a resolução certa para o monitor |
 | `vsync` | `[video]` | 1 | Sincronia vertical |
@@ -151,10 +151,16 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `contrast` | `[postfx]` | 105 | Contraste, % |
 | `vignette` | `[postfx]` | 20 | Cantos levemente escurecidos (0–100) |
 | `brightness` | `[postfx]` | 100 | Brilho por gama, % (50–200): acima de 100 clareia os tons médios sem manchar as cores; abaixo escurece |
+| `outline` / `outline_width` / `outline_strength` | `[toon]` | 1 / 2 / 85 | **Toon Outline**: traço de desenho animado nos personagens e objetos (liga, espessura em px, força %) |
+| `volume` | `[toon]` | 60 | Volume nos personagens e objetos: luz de cima e da esquerda (0–100) |
+| `rim` | `[toon]` | 30 | **Rim Light**: brilho na borda do lado da sombra (0–100) |
+| `contact_shadows` / `contact_radius` | `[toon]` | 60 / 120 | **SSAO** (sombras de contato): cantos, junções e bases mais escuros (força 0–100, raio em unidades do jogo) |
+| `sun_light` | `[toon]` | 50 | Luz do sol no cenário (0–100) |
+| `bounce_light` | `[toon]` | 40 | Luz rebatida: a cor de uma superfície tinge o que está perto (0–100; precisa de `[postfx] enabled=1`) |
 
 **F12** salva uma captura da tela do jogo, na resolução do monitor e sem perdas, em `bin\capturas\`.
 
-Com `debug=1` (seção `[fix]`), algumas teclas ajudam a comparar: **F9** passa pelas combinações de alcance dos objetos e LOD do mod e originais, **F6** liga/desliga o alcance original dos objetos de lógica, **F7** devolve o alcance original a um tipo de objeto de cada vez, **F11** liga e desliga os efeitos de imagem, **F2** pinta o que não está sendo interpolado (por cor, conforme o motivo), **F3** desliga os quadros intermediários (volta aos 30 do jogo, para comparar), **F5** grava uma medição do desenho em `fps_probe_N.bin` e **F8** finge que o controle foi desconectado/conectado (para testar as dicas). Com `debug=1`, o F12 também grava uma cópia pequena em `capturas\ultima.bmp`. Com `debug=1`, as teclas Esc, Enter, setas, F4, Q, W, E, R, A, S, D e F apertadas no Windows também chegam ao jogo (para testar a distância, por acesso remoto). `dump_textures=1` grava as texturas carregadas em `texdump.bin`, com a assinatura usada pela lista HD; uma lista extra pode ir em `bin\bblit2fix_hd.txt` (uma assinatura hexadecimal por linha).
+Com `debug=1` (seção `[fix]`), algumas teclas ajudam a comparar: **F9** passa pelas combinações de alcance dos objetos e LOD do mod e originais, **F6** liga/desliga o alcance original dos objetos de lógica, **F7** devolve o alcance original a um tipo de objeto de cada vez, **F11** liga e desliga os efeitos de imagem, **F2** pinta o que não está sendo interpolado (por cor, conforme o motivo), **F3** desliga os quadros intermediários (volta aos 30 do jogo, para comparar), **F5** grava uma medição do desenho em `fps_probe_N.bin` e **F8** finge que o controle foi desconectado/conectado (para testar as dicas). Com `debug=1`, o F12 também grava uma cópia pequena em `capturas\ultima.bmp`; e o log registra os erros do OpenGL com o texto do driver e o trecho do mod em que apareceram. O log de fps traz também o "1% pior" (fps médio do 1% de quadros mais lentos). Com `debug=1`, as teclas Esc, Enter, setas, F4, Q, W, E, R, A, S, D e F apertadas no Windows também chegam ao jogo (para testar a distância, por acesso remoto). `dump_textures=1` grava as texturas carregadas em `texdump.bin`, com a assinatura usada pela lista HD; uma lista extra pode ir em `bin\bblit2fix_hd.txt` (uma assinatura hexadecimal por linha).
 
 ## Limitações conhecidas
 
