@@ -5632,13 +5632,21 @@ static int fe_collect(BYTE *d, FEITEM *o, int max) {
 // ícones recortados, o brilho de cada um, os rótulos normal e realçado e o layout.ini. Com o menu principal na tela
 // (os itens de imagem com esses nomes), a janela inteira sai daqui; o jogo continua com os itens dele: o mouse e o
 // controle são traduzidos da área de cada item na imagem para o centro do item no jogo.
-static M16_LAYOUT g_m16; static int g_m16_state;     // 0 = não lido, 1 = pronto, -1 = sem pacote
-static M16_IMG g_m16_src[1 + 4 * M16_ITEMS];          // 0 = fundo; 1+4i: ícone, brilho, rótulo, rótulo realçado
-static struct { int W, H; M16_FIT f; M16_IMG base, img[4 * M16_ITEMS]; int pos[4 * M16_ITEMS][2]; } g_m16c;
+// Um pacote por tela desse tipo (ícones com nome): o menu principal e a Configuração. Vale o pacote cujos itens são
+// os únicos clicáveis visíveis da tela (m16_pick); cada um guarda as imagens já no tamanho da janela.
+typedef struct {
+    const char *dir;                                    // pasta em bin\hd
+    M16_LAYOUT L; int state;                            // 0 = não lido, 1 = pronto, -1 = sem pacote
+    M16_IMG src[1 + 4 * M16_ITEMS];                     // 0 = fundo; 1+4i: ícone, brilho, rótulo, rótulo realçado
+    struct { int W, H; M16_FIT f; M16_IMG base, img[4 * M16_ITEMS]; int pos[4 * M16_ITEMS][2]; } c;
+} M16_PACK;
+enum { M16_PACKS = 2 };
+static M16_PACK g_m16p[M16_PACKS] = { { .dir = "menu16x9" }, { .dir = "config16x9" } };
+static int g_m16_cur;                                   // pacote da tela atual (m16_scan)
 static HDC g_m16_dc; static HBITMAP g_m16_bm; static HGDIOBJ g_m16_old; static unsigned char *g_m16_bits; static int g_m16_bw, g_m16_bh;
 static struct { BYTE *it; int x, y, w, h; } g_m16_map[M16_ITEMS]; static int g_m16_hover = -1;
-static int m16_read(const char *name, unsigned char **buf, long *size) {
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\menu16x9\\%s", g_dir, name);
+static int m16_read(const M16_PACK *P, const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\%s\\%s", g_dir, P->dir, name);
     FILE *f = fopen(p, "rb"); if (!f) return 0;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
@@ -5646,30 +5654,35 @@ static int m16_read(const char *name, unsigned char **buf, long *size) {
     if (!ok) { free(b); return 0; }
     b[n] = 0; *buf = b; *size = n; return 1;
 }
-static int m16_load(void) {
-    if (g_m16_state) return g_m16_state > 0;
-    g_m16_state = -1;
+static int m16_load_pack(M16_PACK *P) {
+    if (P->state) return P->state > 0;
+    P->state = -1;
     if (!cfg.menu_hd) return 0;
     unsigned char *b; long n;
-    if (!m16_read("layout.ini", &b, &n)) return 0;
-    int items = m16_parse((const char *)b, &g_m16); free(b);
-    if (!items) { logf_("menu 16:9: layout.ini invalido"); return 0; }
-    int ok = m16_read("fundo.bmp", &b, &n) && m16_bmp_any(b, n, &g_m16_src[0]);
+    if (!m16_read(P, "layout.ini", &b, &n)) return 0;
+    int items = m16_parse((const char *)b, &P->L); free(b);
+    if (!items) { logf_("%s: layout.ini invalido", P->dir); return 0; }
+    int ok = m16_read(P, "fundo.bmp", &b, &n) && m16_bmp_any(b, n, &P->src[0]);
     if (ok) free(b);
     static const char *fmt[4] = { "icone_%d.bmp", "brilho_%d.bmp", "rotulo_%d.bmp", "rotulo_%d_hl.bmp" };
-    for (int i = 0; ok && i < g_m16.n; i++)
+    for (int i = 0; ok && i < P->L.n; i++)
         for (int k = 0; ok && k < 4; k++) {
             char nm[32]; snprintf(nm, sizeof nm, fmt[k], i);
-            ok = m16_read(nm, &b, &n) && m16_bmp32(b, n, &g_m16_src[1 + 4 * i + k]);
+            ok = m16_read(P, nm, &b, &n) && m16_bmp32(b, n, &P->src[1 + 4 * i + k]);
             if (ok) free(b);
-            else logf_("menu 16:9: falta %s", nm);
+            else logf_("%s: falta %s", P->dir, nm);
         }
-    if (!ok) { for (int i = 0; i < 1 + 4 * M16_ITEMS; i++) m16_free(&g_m16_src[i]); return 0; }
-    g_m16_state = 1;
-    logf_("menu 16:9: pacote com %d itens, fundo %dx%d", g_m16.n, g_m16.w, g_m16.h);
+    if (!ok) { for (int i = 0; i < 1 + 4 * M16_ITEMS; i++) m16_free(&P->src[i]); return 0; }
+    P->state = 1;
+    logf_("%s: pacote com %d itens, fundo %dx%d", P->dir, P->L.n, P->L.w, P->L.h);
     return 1;
 }
-static int m16_scan(void) {                           // o menu principal está na tela? (itens e realce do jogo)
+static int m16_load(void) {                            // algum pacote pronto?
+    int any = 0;
+    for (int k = 0; k < M16_PACKS; k++) any |= m16_load_pack(&g_m16p[k]);
+    return any;
+}
+static int m16_scan(void) {                           // uma tela com pacote está na tela? (itens e realce do jogo)
     if (g_gl_on || !g_hwnd || !m16_load()) return 0;
     BYTE *d = fe_menu(); if (!d) return 0;
     enum { GMAX = 160 };
@@ -5685,13 +5698,21 @@ static int m16_scan(void) {                           // o menu principal está 
             its[n] = it; hov[n] = h == it; n++;
         }
     }
-    if (!m16_match(&g_m16, gi, n, map)) {
-        static int nl; int named = 0;                           // os itens do pacote estão lá, mas há outro clicável
-        for (int j = 0; j < n; j++) for (int i = 0; i < g_m16.n; i++) if (gi[j].type == 4 && !strcmp(gi[j].name, g_m16.it[i].name)) named++;
-        if (named >= g_m16.n && nl++ < 5) logf_("menu 16:9: menu com os itens do pacote e outro item clicavel visivel (%d itens): desenho normal", n);
+    const M16_LAYOUT *packs[M16_PACKS];
+    for (int k = 0; k < M16_PACKS; k++) packs[k] = g_m16p[k].state > 0 ? &g_m16p[k].L : NULL;
+    int cur = m16_pick(packs, M16_PACKS, gi, n, map);
+    if (cur < 0) {
+        static int nl;                                          // os itens de um pacote estão lá, mas há outro clicável
+        for (int k = 0; k < M16_PACKS; k++) {
+            if (!packs[k]) continue;
+            int named = 0;
+            for (int j = 0; j < n; j++) for (int i = 0; i < packs[k]->n; i++) if (gi[j].type == 4 && !strcmp(gi[j].name, packs[k]->it[i].name)) named++;
+            if (named >= packs[k]->n && nl++ < 5) logf_("%s: menu com os itens do pacote e outro item clicavel visivel (%d itens): desenho normal", g_m16p[k].dir, n);
+        }
         return 0;
     }
-    for (int i = 0; i < g_m16.n; i++) {
+    g_m16_cur = cur;
+    for (int i = 0; i < g_m16p[cur].L.n; i++) {
         BYTE *it = its[map[i]];
         g_m16_map[i].it = it; g_m16_map[i].x = *(int *)(it + 0x70); g_m16_map[i].y = *(int *)(it + 0x74);
         g_m16_map[i].w = *(int *)(it + 0x78); g_m16_map[i].h = *(int *)(it + 0x7c);
@@ -5699,10 +5720,10 @@ static int m16_scan(void) {                           // o menu principal está 
     }
     return 1;
 }
-static void m16_uncache(void) {
-    m16_free(&g_m16c.base);
-    for (int i = 0; i < 4 * M16_ITEMS; i++) m16_free(&g_m16c.img[i]);
-    g_m16c.W = g_m16c.H = 0;
+static void m16_uncache(M16_PACK *P) {
+    m16_free(&P->c.base);
+    for (int i = 0; i < 4 * M16_ITEMS; i++) m16_free(&P->c.img[i]);
+    P->c.W = P->c.H = 0;
 }
 static int m16_scaled(const M16_IMG *s, double k, M16_IMG *d) {
     d->w = (int)(s->w * k + 0.5); d->h = (int)(s->h * k + 0.5);
@@ -5712,32 +5733,34 @@ static int m16_scaled(const M16_IMG *s, double k, M16_IMG *d) {
     m16_scale(s, d); return 1;
 }
 static int m16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
-    if (g_m16c.W == W && g_m16c.H == H && g_m16c.base.px) return 1;
-    m16_uncache();
-    M16_FIT f = m16_fit(g_m16.w, g_m16.h, W, H); double s = f.s;
-    M16_IMG pl; if (!m16_scaled(&g_m16_src[0], s, &pl)) return 0;
-    g_m16c.base.w = W; g_m16c.base.h = H;
-    if (!(g_m16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
-    for (int i = 0; i < W * H; i++) g_m16c.base.px[i * 4 + 3] = 255;
-    m16_over(&g_m16c.base, &pl, f.ox, f.oy); m16_free(&pl);
-    for (int i = 0; i < g_m16.n; i++) {
-        const M16_ITEM *it = &g_m16.it[i];
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    if (P->c.W == W && P->c.H == H && P->c.base.px) return 1;
+    m16_uncache(P);
+    M16_FIT f = m16_fit(P->L.w, P->L.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&P->src[0], s, &pl)) return 0;
+    P->c.base.w = W; P->c.base.h = H;
+    if (!(P->c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) P->c.base.px[i * 4 + 3] = 255;
+    m16_over(&P->c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 0; i < P->L.n; i++) {
+        const M16_ITEM *it = &P->L.it[i];
         int px[4][2] = { { it->icon_x, it->icon_y }, { it->glow_x, it->glow_y }, { it->lbl_x, it->lbl_y }, { it->hl_x, it->hl_y } };
         for (int k = 0; k < 4; k++) {
-            const M16_IMG *src = &g_m16_src[1 + 4 * i + k];
+            const M16_IMG *src = &P->src[1 + 4 * i + k];
             double kk = k == 0 ? s * 1.06 : s;        // ícone realçado: 6% maior, no mesmo centro
-            if (!m16_scaled(src, kk, &g_m16c.img[4 * i + k])) { m16_uncache(); return 0; }
+            if (!m16_scaled(src, kk, &P->c.img[4 * i + k])) { m16_uncache(P); return 0; }
             double cx = px[k][0] + src->w / 2.0, cy = px[k][1] + src->h / 2.0;
-            g_m16c.pos[4 * i + k][0] = f.ox + (int)(cx * s - g_m16c.img[4 * i + k].w / 2.0 + 0.5);
-            g_m16c.pos[4 * i + k][1] = f.oy + (int)(cy * s - g_m16c.img[4 * i + k].h / 2.0 + 0.5);
+            P->c.pos[4 * i + k][0] = f.ox + (int)(cx * s - P->c.img[4 * i + k].w / 2.0 + 0.5);
+            P->c.pos[4 * i + k][1] = f.oy + (int)(cy * s - P->c.img[4 * i + k].h / 2.0 + 0.5);
         }
     }
-    g_m16c.W = W; g_m16c.H = H; g_m16c.f = f;
-    logf_("menu 16:9: imagens prontas para %dx%d (escala %.3f)", W, H, s);
+    P->c.W = W; P->c.H = H; P->c.f = f;
+    logf_("%s: imagens prontas para %dx%d (escala %.3f)", P->dir, W, H, s);
     return 1;
 }
 static int m16_present(HDC dc) {
     if (!m16_scan() || g_winw <= 0 || g_winh <= 0 || !m16_cache(g_winw, g_winh)) return 0;
+    M16_PACK *P = &g_m16p[g_m16_cur];
     if (!g_m16_dc || g_m16_bw != g_winw || g_m16_bh != g_winh) {
         if (g_m16_dc) { SelectObject(g_m16_dc, g_m16_old); DeleteObject(g_m16_bm); DeleteDC(g_m16_dc); g_m16_dc = NULL; }
         BITMAPINFO bi; memset(&bi, 0, sizeof bi);
@@ -5749,25 +5772,27 @@ static int m16_present(HDC dc) {
         g_m16_old = SelectObject(g_m16_dc, g_m16_bm); g_m16_bw = g_winw; g_m16_bh = g_winh;
     }
     M16_IMG out = { g_winw, g_winh, g_m16_bits };
-    memcpy(out.px, g_m16c.base.px, (size_t)g_winw * g_winh * 4);
-    for (int i = 0; i < g_m16.n; i++) {
+    memcpy(out.px, P->c.base.px, (size_t)g_winw * g_winh * 4);
+    for (int i = 0; i < P->L.n; i++) {
         if (i == g_m16_hover) {
-            m16_over(&out, &g_m16c.img[4 * i + 1], g_m16c.pos[4 * i + 1][0], g_m16c.pos[4 * i + 1][1]);   // brilho
-            m16_over(&out, &g_m16c.img[4 * i + 0], g_m16c.pos[4 * i + 0][0], g_m16c.pos[4 * i + 0][1]);   // ícone maior
-            m16_over(&out, &g_m16c.img[4 * i + 3], g_m16c.pos[4 * i + 3][0], g_m16c.pos[4 * i + 3][1]);   // rótulo realçado
-        } else m16_over(&out, &g_m16c.img[4 * i + 2], g_m16c.pos[4 * i + 2][0], g_m16c.pos[4 * i + 2][1]);
+            m16_over(&out, &P->c.img[4 * i + 1], P->c.pos[4 * i + 1][0], P->c.pos[4 * i + 1][1]);   // brilho
+            m16_over(&out, &P->c.img[4 * i + 0], P->c.pos[4 * i + 0][0], P->c.pos[4 * i + 0][1]);   // ícone maior
+            m16_over(&out, &P->c.img[4 * i + 3], P->c.pos[4 * i + 3][0], P->c.pos[4 * i + 3][1]);   // rótulo realçado
+        } else m16_over(&out, &P->c.img[4 * i + 2], P->c.pos[4 * i + 2][0], P->c.pos[4 * i + 2][1]);
     }
     GdiFlush();
     BitBlt(dc, 0, 0, g_winw, g_winh, g_m16_dc, 0, 0, SRCCOPY);
-    static int last = -2; if (g_m16_hover != last) { last = g_m16_hover; static int nl; if (nl++ < 12) logf_("menu 16:9: realce no item %d", g_m16_hover); }
+    static int last = -2, lastp = -1;                  // troca de realce ou de tela
+    if (g_m16_hover != last || g_m16_cur != lastp) { last = g_m16_hover; lastp = g_m16_cur; static int nl; if (nl++ < 24) logf_("%s: realce no item %d", P->dir, g_m16_hover); }
     return 1;
 }
 // ponto da janela -> ponto do jogo no menu principal: dentro da área de um item, o centro do item no jogo; fora, um
 // canto vazio (nada é realçado)
 static int m16_map(int *x, int *y) {
     if (!m16_scan()) return 0;
-    M16_FIT f = m16_fit(g_m16.w, g_m16.h, g_winw, g_winh);
-    int i = m16_hit(&g_m16, f, *x, *y);
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    M16_FIT f = m16_fit(P->L.w, P->L.h, g_winw, g_winh);
+    int i = m16_hit(&P->L, f, *x, *y);
     if (i >= 0) { *x = g_m16_map[i].x + g_m16_map[i].w / 2; *y = g_m16_map[i].y + g_m16_map[i].h / 2; }
     else { *x = 4; *y = 4; }
     return 1;
@@ -5778,10 +5803,11 @@ static int m16_map(int *x, int *y) {
 static int fe_at(const FEITEM *v, int x, int y) { return *(int *)(v->it + 0x70) == x && *(int *)(v->it + 0x74) == y; }
 static void m16_fe_fix(FEITEM *v, int n) {
     if (!m16_scan() || !g_vw || !g_vh) return;
-    M16_FIT f = m16_fit(g_m16.w, g_m16.h, g_winw, g_winh);
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    M16_FIT f = m16_fit(P->L.w, P->L.h, g_winw, g_winh);
     for (int k = 0; k < n; k++)
-        for (int i = 0; i < g_m16.n; i++) if (v[k].it == g_m16_map[i].it && v[k].row < 0) {
-            const M16_RECT *a = &g_m16.it[i].area;
+        for (int i = 0; i < P->L.n; i++) if (v[k].it == g_m16_map[i].it && v[k].row < 0) {
+            const M16_RECT *a = &P->L.it[i].area;
             double wx0 = f.ox + a->x0 * f.s, wy0 = f.oy + a->y0 * f.s, wx1 = f.ox + a->x1 * f.s, wy1 = f.oy + a->y1 * f.s;
             v[k].x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v[k].y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
             v[k].w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v[k].h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
