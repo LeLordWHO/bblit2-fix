@@ -132,6 +132,8 @@ python tools/hd_menu/carregar16x9.py minha_tela.png C:\BBLIT2\bin
 - Recorta os ícones e a cenoura e desenha título, rótulos (normal, realçado e o "Suprimir" apagado), setas (normais e
   apagadas) e a faixa da linha escolhida.
 - Tudo vai para `bin\hd\carregar16x9` com um `layout.ini` (posições em pixels do fundo). As linhas da lista são do
-  próprio jogo; o mod as escreve em Lilita One no painel.
+  próprio jogo; o mod as escreve em Lilita One no painel. O painel tem as 10 linhas que a lista do jogo mostra
+  (`LIST_ROWS`); a letra, a faixa e a cenoura seguem a altura da linha. Com um pacote de menos linhas que a lista do
+  jogo, o mod fica no desenho normal e pede no log para gerar o pacote de novo.
 - Para voltar à tela original, apague ou renomeie a pasta.
 

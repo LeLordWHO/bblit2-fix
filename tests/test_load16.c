@@ -78,26 +78,26 @@ static void test_hit_matches_drawn_rects_at_several_sizes(void) {
 static void test_rows_follow_top_and_count(void) {   // 12 jogos, 7 linhas: a lista rola e o jogo reescreve tudo
     L16_ROWSET s; memset(&s, 0, sizeof s);
     char t[16];
-    for (int r = 0; r < 7; r++) { snprintf(t, sizeof t, "jogo %d", 3 + r); l16_rows_set(&s, 3, 12, r, t, -1, r == 1); }
+    for (int r = 0; r < 7; r++) { snprintf(t, sizeof t, "jogo %d", 3 + r); l16_rows_set(&s, 3, 12, r, t, -1); }
     l16_rows_view(&s, 3, 12, 7);
-    CHECK(s.has[0] && s.has[6] && !strcmp(s.text[2], "jogo 5") && s.sel[1] && !s.sel[2]);
+    CHECK(s.has[0] && s.has[6] && !strcmp(s.text[2], "jogo 5"));
     l16_rows_view(&s, 5, 12, 7);                     // rolou e o jogo ainda não reescreveu
     int any = 0; for (int r = 0; r < L16_ROWS; r++) any |= s.has[r];
     CHECK(!any);
-    l16_rows_set(&s, 5, 12, 0, "jogo 5", -1, 0);
+    l16_rows_set(&s, 5, 12, 0, "jogo 5", -1);
     CHECK(s.has[0] && !s.has[1] && s.top == 5);
-    l16_rows_set(&s, 5, 12, 1, "jogo 6 com um nome maior", 6, 0);   // n limita o texto
+    l16_rows_set(&s, 5, 12, 1, "jogo 6 com um nome maior", 6);   // n limita o texto
     CHECK(!strcmp(s.text[1], "jogo 6"));
 }
 
 static void test_rows_trim_after_delete(void) {      // Suprimir: a lista encolhe; a linha que sobrou some
     L16_ROWSET s; memset(&s, 0, sizeof s);
-    l16_rows_set(&s, 0, 2, 0, "granwich, 0%", -1, 1);
-    l16_rows_set(&s, 0, 2, 1, "granwich, 0%", -1, 0);
+    l16_rows_set(&s, 0, 2, 0, "granwich, 0%", -1);
+    l16_rows_set(&s, 0, 2, 1, "granwich, 0%", -1);
     l16_rows_view(&s, 0, 1, 7);
     CHECK(!s.has[1]);
-    l16_rows_set(&s, 0, 1, 0, "granwich, 0%", -1, 0);
-    l16_rows_set(&s, 0, 1, 3, "lixo", -1, 0);        // além do fim da lista (o jogo só apaga a linha)
+    l16_rows_set(&s, 0, 1, 0, "granwich, 0%", -1);
+    l16_rows_set(&s, 0, 1, 3, "lixo", -1);        // além do fim da lista (o jogo só apaga a linha)
     l16_rows_view(&s, 0, 1, 7);
     CHECK(s.has[0] && !s.has[3]);
 }
@@ -107,11 +107,16 @@ static void test_row_text_scale_fits_width(void) {
     CHECK(l16_text_scale(800, 1000) == 1.0 && l16_text_scale(1000, 1000) == 1.0 && l16_text_scale(0, 1000) == 1.0);
 }
 
-static void test_selected_color_and_pct(void) {
-    CHECK(l16_is_selected(0x00FFFFFFul) == 1 && l16_is_selected(0x00F0F0F0ul) == 1);
-    CHECK(l16_is_selected(0x00FDEEAFul) == 1);       // cores do jogo (log de 26/11): escolhida, azul claro quase branco
-    CHECK(l16_is_selected(0x00ED8009ul) == 0);       // normal, azul
-    CHECK(l16_is_selected(0x00F1AE31ul) == 0);       // no meio da passagem de uma para a outra
+static void test_scroll_at_the_edges(void) {        // controle: passar da linha de cima ou de baixo rola a lista
+    CHECK(l16_scroll_dir(3, 3, 10, 12, -1) == -1);   // na de cima, com mais em cima: seta de cima
+    CHECK(l16_scroll_dir(0, 0, 10, 12, -1) == 0);    // já no começo
+    CHECK(l16_scroll_dir(12, 3, 10, 14, 1) == 1);    // na de baixo (3 + 10 - 1), com mais embaixo: seta de baixo
+    CHECK(l16_scroll_dir(11, 2, 10, 12, 1) == 0);    // na última da lista
+    CHECK(l16_scroll_dir(5, 3, 10, 14, 1) == 0 && l16_scroll_dir(5, 3, 10, 14, -1) == 0);   // no meio: só anda
+    CHECK(l16_scroll_dir(4, 3, 10, 14, 0) == 0);
+}
+
+static void test_pct(void) {
     const char *row = "granwich, 11/25/26, 09:57:06, 0%";
     CHECK(l16_split_pct(row) == (int)strlen(row) - 2);
     CHECK(l16_split_pct("a, 100%") == 3 && l16_split_pct("sem porcentagem") == -1 && l16_split_pct("a, b") == -1);
@@ -120,7 +125,7 @@ static void test_selected_color_and_pct(void) {
 int main(void) {
     test_parse_reference_layout(); test_match_rejects_other_menus(); test_hit_matches_drawn_rects_at_several_sizes();
     test_rows_follow_top_and_count(); test_rows_trim_after_delete(); test_row_text_scale_fits_width();
-    test_selected_color_and_pct();
+    test_scroll_at_the_edges(); test_pct();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

@@ -33,14 +33,16 @@ int l16_hit(const L16_LAYOUT *L, M16_FIT f, int sw, int sh, int x, int y, int *i
 void l16_row_rect(const L16_LAYOUT *L, M16_FIT f, int r, M16_RECT *out);
 
 // linhas que o jogo escreveu, pela posição no painel. O jogo reescreve todas quando a lista rola ou muda de tamanho
-typedef struct { char text[L16_ROWS][96]; unsigned char sel[L16_ROWS], has[L16_ROWS]; int top, count; } L16_ROWSET;
+typedef struct { char text[L16_ROWS][96]; unsigned char has[L16_ROWS]; int top, count; } L16_ROWSET;
 // linha visível r escrita pelo jogo (n = tamanho do texto, -1 = até o zero); top e count são os da lista nessa hora
-void l16_rows_set(L16_ROWSET *s, int top, int count, int r, const char *text, int n, int selected);
+void l16_rows_set(L16_ROWSET *s, int top, int count, int r, const char *text, int n);
 // antes de desenhar: se a lista rolou ou mudou de tamanho e o jogo ainda não reescreveu, nada do que estava vale;
 // linhas além do fim da lista somem
 void l16_rows_view(L16_ROWSET *s, int top, int count, int visible);
 
-int l16_is_selected(unsigned long colorref);   // a escolhida vem quase branca (COLORREF 0x00BBGGRR)
+// controle na lista: na linha row (índice na lista) andando dy (-1 cima, 1 baixo), com a de cima em top, vis linhas à
+// vista e count jogos: -1 = clicar a seta de cima, 1 = a de baixo (a lista rola), 0 = só andar
+int l16_scroll_dir(int row, int top, int vis, int count, int dy);
 int l16_split_pct(const char *s);              // início do "NN%" depois da última ", ", ou -1
 double l16_text_scale(int text_w, int avail_w);   // 1, ou menos para o texto caber
 #endif

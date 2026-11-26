@@ -125,7 +125,7 @@ def test_layout_has_every_key_and_rows_fit_the_panel(tmp_path):
     assert x0 < L['linhas']['x'] < L['linhas']['fim'] < L['linhas']['cenoura'][0] < x1
     assert y0 < L['linhas']['y'] - L['linhas']['passo'] // 2
     assert L['linhas']['y'] + (L['linhas']['n'] - 0.5) * L['linhas']['passo'] <= y1
-    assert L['linhas']['n'] >= 6
+    assert L['linhas']['n'] == c.LIST_ROWS == 10           # as linhas que a lista do jogo mostra (222 px / 22)
     assert [L['botao%d' % k]['nome'] for k in range(3)] == ['Voltar', 'Suprimir', 'Carregar']
     assert 'rotulo_off' in L['botao1']
 

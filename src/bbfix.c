@@ -5706,14 +5706,15 @@ static void m16_fe_fix(FEITEM *v, int n) {
 // Como o menu principal: o mod desenha a tela inteira a partir do pacote e traduz mouse e controle para os itens do
 // jogo. As linhas da lista são as do jogo: o texto que ele escreve em cada linha (a escolhida em branco).
 enum { L16I_FUNDO, L16I_TITULO, L16I_FAIXA, L16I_CENOURA, L16I_UP, L16I_UP_OFF, L16I_DOWN, L16I_DOWN_OFF, L16I_OFF1,
-       L16I_BTN, L16I_N = L16I_BTN + 4 * L16_BUTTONS };   // botão k: ícone, brilho, rótulo, rótulo realçado
+       L16I_BTN, L16I_NSRC = L16I_BTN + 4 * L16_BUTTONS,   // botão k: ícone, brilho, rótulo, rótulo realçado
+       L16I_FAIXA_H = L16I_NSRC, L16I_UP_H, L16I_DOWN_H, L16I_N };   // feitas no cache: linha e setas sob o cursor
 static L16_LAYOUT g_l16; static int g_l16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
 static M16_IMG g_l16_src[L16I_N];
 static struct { int W, H; M16_FIT f; M16_IMG base, img[L16I_N]; int cap_px; HFONT font; int asc, cap_top; } g_l16c;
 static HDC g_l16_dc; static HBITMAP g_l16_bm; static HGDIOBJ g_l16_old; static unsigned char *g_l16_bits; static int g_l16_bw, g_l16_bh;
 static L16_ROWSET g_l16_rows;
 static struct { BYTE *it; int x, y, w, h; } g_l16_btn[L16_BUTTONS], g_l16_arr[2], g_l16_lst;
-static int g_l16_hover = -1, g_l16_sup_on, g_l16_top, g_l16_count, g_l16_vis;
+static int g_l16_hover = -1, g_l16_sup_on, g_l16_top, g_l16_count, g_l16_vis, g_l16_sel = -1, g_l16_hrow = -1, g_l16_harr = -1;
 static int l16_read(const char *name, unsigned char **buf, long *size) {
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\carregar16x9\\%s", g_dir, name);
     FILE *f = fopen(p, "rb"); if (!f) return 0;
@@ -5734,13 +5735,13 @@ static int l16_load(void) {
     static const char *nm[L16I_BTN] = { "fundo.bmp", "titulo.bmp", "faixa.bmp", "cenoura.bmp", "seta_cima.bmp",
                                         "seta_cima_off.bmp", "seta_baixo.bmp", "seta_baixo_off.bmp", "rotulo_1_off.bmp" };
     static const char *bf[4] = { "icone_%d.bmp", "brilho_%d.bmp", "rotulo_%d.bmp", "rotulo_%d_hl.bmp" };
-    for (int i = 0; ok && i < L16I_N; i++) {
+    for (int i = 0; ok && i < L16I_NSRC; i++) {
         char f[32];
         if (i < L16I_BTN) snprintf(f, sizeof f, "%s", nm[i]); else snprintf(f, sizeof f, bf[(i - L16I_BTN) % 4], (i - L16I_BTN) / 4);
         ok = l16_read(f, &b, &n) && (i == L16I_FUNDO ? m16_bmp_any(b, n, &g_l16_src[i]) : m16_bmp32(b, n, &g_l16_src[i]));
         if (ok) free(b); else logf_("tela de carregar 16:9: falta %s", f);
     }
-    if (!ok) { for (int i = 0; i < L16I_N; i++) m16_free(&g_l16_src[i]); return 0; }
+    if (!ok) { for (int i = 0; i < L16I_NSRC; i++) m16_free(&g_l16_src[i]); return 0; }
     g_l16_state = 1;
     logf_("tela de carregar 16:9: pacote com %d linhas, fundo %dx%d", g_l16.row_n, g_l16.w, g_l16.h);
     return 1;
@@ -5763,14 +5764,8 @@ static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc) {
     BYTE *it = l16_list_at(rc); if (!it) return;
     int y = *(int *)(it + 0x74), top = *(int *)(it + 0xec), cnt = *(volatile int *)0x4d226c;
     if (top < 0) top = 0;
-    int r = (rc->top - y) / 22;
-    COLORREF c = GetTextColor(d);
-    l16_rows_set(&g_l16_rows, top, cnt, r, t, n, l16_is_selected(c));
-    if (cfg.debug) {                                     // cores com que o jogo escreve as linhas (uma vez cada)
-        static COLORREF seen[8]; static int ns; int k = 0;
-        while (k < ns && seen[k] != c) k++;
-        if (k == ns && ns < 8) { seen[ns++] = c; logf_("tela de carregar 16:9: linha %d escrita na cor %06lx (%s)", r, (unsigned long)c, l16_is_selected(c) ? "escolhida" : "normal"); }
-    }
+    (void)d;
+    l16_rows_set(&g_l16_rows, top, cnt, (rc->top - y) / 22, t, n);
 }
 static int l16_scan(void) {                           // a tela de carregar está na tela? (itens, lista, realce)
     if (g_gl_on || !g_hwnd || !l16_load()) return 0;
@@ -5791,14 +5786,20 @@ static int l16_scan(void) {                           // a tela de carregar est�
     if (!l16_match(&g_l16, gi, n, map, &lst, arr)) return 0;
 #define L16_SET(dst, p_) do { (dst).it = (p_); (dst).x = *(int *)((p_) + 0x70); (dst).y = *(int *)((p_) + 0x74); \
                               (dst).w = *(int *)((p_) + 0x78); (dst).h = *(int *)((p_) + 0x7c); } while (0)
-    g_l16_hover = -1;
+    g_l16_hover = -1; g_l16_harr = -1;
     for (int k = 0; k < L16_BUTTONS; k++) { L16_SET(g_l16_btn[k], its[map[k]]); if (hov[map[k]] == its[map[k]]) g_l16_hover = k; }
-    for (int k = 0; k < 2; k++) L16_SET(g_l16_arr[k], its[arr[k]]);
+    for (int k = 0; k < 2; k++) { L16_SET(g_l16_arr[k], its[arr[k]]); if (hov[arr[k]] == its[arr[k]]) g_l16_harr = k; }
     L16_SET(g_l16_lst, its[lst]);
 #undef L16_SET
     g_l16_top = *(int *)(its[lst] + 0xec); if (g_l16_top < 0) g_l16_top = 0;
     g_l16_count = *(volatile int *)0x4d226c;
-    g_l16_vis = g_l16_lst.h / 22; if (g_l16_vis > g_l16.row_n) g_l16_vis = g_l16.row_n;
+    g_l16_vis = g_l16_lst.h / 22;
+    if (g_l16_vis > g_l16.row_n) {                     // a lista do jogo mostra mais linhas que o painel: tela normal
+        static int nl; if (!nl++) logf_("tela de carregar 16:9: a lista do jogo tem %d linhas e o pacote %d: desenho normal (gere o pacote de novo)", g_l16_vis, g_l16.row_n);
+        return 0;
+    }
+    // o item da lista guarda a linha escolhida em +0xfc e a que está sob o cursor em +0xf4 (-1 = nenhuma; log de 26/11)
+    g_l16_sel = *(int *)(its[lst] + 0xfc); g_l16_hrow = *(int *)(its[lst] + 0xf4);
     return 1;
 }
 static void l16_uncache(void) {
@@ -5816,10 +5817,14 @@ static int l16_cache(int W, int H) {                  // tudo já no tamanho da 
     if (!(g_l16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
     for (int i = 0; i < W * H; i++) g_l16c.base.px[i * 4 + 3] = 255;
     m16_over(&g_l16c.base, &pl, f.ox, f.oy); m16_free(&pl);
-    for (int i = 1; i < L16I_N; i++) {
+    for (int i = 1; i < L16I_NSRC; i++) {
         double k = (i >= L16I_BTN && (i - L16I_BTN) % 4 == 0) ? s * 1.06 : s;   // ícone realçado: 6% maior
         if (!m16_scaled(&g_l16_src[i], k, &g_l16c.img[i])) { l16_uncache(); return 0; }
     }
+    // linha sob o cursor: a faixa mais fraca; setas sob o cursor: acesas e 15% maiores
+    if (!m16_scaled(&g_l16_src[L16I_FAIXA], s, &g_l16c.img[L16I_FAIXA_H]) || !m16_scaled(&g_l16_src[L16I_UP], s * 1.15, &g_l16c.img[L16I_UP_H]) ||
+        !m16_scaled(&g_l16_src[L16I_DOWN], s * 1.15, &g_l16c.img[L16I_DOWN_H])) { l16_uncache(); return 0; }
+    { M16_IMG *h = &g_l16c.img[L16I_FAIXA_H]; for (int i = 0; i < h->w * h->h * 4; i++) h->px[i] = (unsigned char)(h->px[i] * 45 / 100); }
     // Lilita One com as maiúsculas na altura do pacote: tamanho medido pelo H numa fonte de prova
     int cap = (int)(g_l16.row_cap * s + 0.5); if (cap < 6) cap = 6;
     HDC sc = GetDC(NULL), m = CreateCompatibleDC(sc); ReleaseDC(NULL, sc);
@@ -5852,7 +5857,9 @@ static void l16_text_row(HDC m, int r, const char *t, int sel) {   // linha r do
     double k = l16_text_scale(sz.cx, avail);
     HFONT small = NULL; HGDIOBJ o = NULL; int cap_top = g_l16c.cap_top, capp = g_l16c.cap_px;
     if (k < 0.999) {                                 // nome comprido: letra menor para caber antes da cenoura
-        LOGFONTA lf; GetObjectA(g_l16c.font, sizeof lf, &lf); lf.lfHeight = (LONG)(lf.lfHeight * k - 0.5);
+        LOGFONTA lf; GetObjectA(g_l16c.font, sizeof lf, &lf); LONG h0 = lf.lfHeight; lf.lfHeight = (LONG)(lf.lfHeight * k - 0.5);
+        if (lf.lfHeight > -6) lf.lfHeight = -6;     // nome enorme: letra mínima legível (a ponta passa da cenoura)
+        if (h0 < 0) k = (double)lf.lfHeight / h0;
         if ((small = CreateFontIndirectA(&lf)) != NULL) { o = SelectObject(m, small); cap_top = (int)(cap_top * k + 0.5); capp = (int)(capp * k + 0.5); }
     }
     int top = cy - capp / 2 - cap_top, sh = f.s * 3 < 1 ? 1 : (int)(f.s * 3 + 0.5);
@@ -5884,9 +5891,24 @@ static void l16_fe_rect(FEITEM *v, double wx0, double wy0, double wx1, double wy
     v->x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v->y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
     v->w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v->h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
 }
-static void l16_fe_fix(FEITEM *v, int n) {
-    if (!l16_scan() || !g_vw || !g_vh) return;
+static void fe_hover(const FEITEM *f);
+static void fe_click(const FEITEM *f);
+// item de controle da seta a (0 cima, 1 baixo) no lugar do desenho
+static void l16_arrow_fe(int a, FEITEM *o) {
     M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh);
+    double ax = a ? g_l16.down_x : g_l16.up_x, ay = a ? g_l16.down_y : g_l16.up_y;
+    o->it = g_l16_arr[a].it; o->row = -1;
+    const M16_IMG *im = &g_l16_src[a ? L16I_DOWN : L16I_UP];
+    l16_fe_rect(o, f.ox + ax * f.s, f.oy + ay * f.s, f.ox + (ax + im->w) * f.s, f.oy + (ay + im->h) * f.s);
+}
+// as setas saem da navegação do controle (passar da linha de cima ou de baixo rola a lista: l16_pad_scroll); devolve
+// o novo número de itens
+static int l16_fe_fix(FEITEM *v, int n) {
+    if (!l16_scan() || !g_vw || !g_vh) return n;
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh);
+    int m = 0;
+    for (int k = 0; k < n; k++) if (v[k].it != g_l16_arr[0].it && v[k].it != g_l16_arr[1].it) v[m++] = v[k];
+    n = m;
     for (int k = 0; k < n; k++) {
         if (v[k].it == g_l16_lst.it && v[k].row >= 0) {
             int r = v[k].row - g_l16_top; if (r < 0 || r >= g_l16.row_n) continue;
@@ -5894,15 +5916,23 @@ static void l16_fe_fix(FEITEM *v, int n) {
             l16_fe_rect(&v[k], rc.x0, rc.y0, rc.x1, rc.y1);
             continue;
         }
-        for (int a = 0; a < 2; a++) if (v[k].it == g_l16_arr[a].it && v[k].row < 0) {
-            double ax = a ? g_l16.down_x : g_l16.up_x, ay = a ? g_l16.down_y : g_l16.up_y;
-            l16_fe_rect(&v[k], f.ox + ax * f.s, f.oy + ay * f.s, f.ox + (ax + g_l16_src[L16I_UP].w) * f.s, f.oy + (ay + g_l16_src[L16I_UP].h) * f.s);
-        }
         for (int b = 0; b < L16_BUTTONS; b++) if (v[k].it == g_l16_btn[b].it && v[k].row < 0) {
             const M16_RECT *a = &g_l16.b[b].area;
             l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
         }
     }
+    return n;
+}
+// controle numa linha da lista andando para cima ou para baixo: na ponta, clica a seta (a lista rola) e o foco fica
+// na mesma posição da tela, que passa a mostrar o jogo seguinte. 1 = rolou (*row = novo índice do foco)
+static int l16_pad_scroll(const FEITEM *cur, int dy, int *row) {
+    if (!cur || cur->row < 0 || cur->it != g_l16_lst.it || !l16_scan()) return 0;
+    int d = l16_scroll_dir(cur->row, g_l16_top, g_l16_vis, g_l16_count, dy);
+    if (!d) return 0;
+    FEITEM a; l16_arrow_fe(d < 0 ? 0 : 1, &a);
+    fe_click(&a); fe_hover(cur);
+    *row = cur->row + d;
+    return 1;
 }
 static int l16_present(HDC dc) {
     if (!l16_scan() || g_winw <= 0 || g_winh <= 0 || !l16_cache(g_winw, g_winh)) return 0;
@@ -5913,20 +5943,26 @@ static int l16_present(HDC dc) {
         bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
         HDC scr = GetDC(NULL); g_l16_dc = CreateCompatibleDC(scr);
         g_l16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_l16_bits, NULL, 0); ReleaseDC(NULL, scr);
-        if (!g_l16_dc || !g_l16_bm) { if (g_l16_bm) DeleteObject(g_l16_bm); if (g_l16_dc) DeleteDC(g_l16_dc); g_l16_dc = NULL; return 0; }
+        if (!g_l16_dc || !g_l16_bm) { if (g_l16_bm) DeleteObject(g_l16_bm); if (g_l16_dc) DeleteDC(g_l16_dc); g_l16_dc = NULL; g_l16_bm = NULL; return 0; }
         g_l16_old = SelectObject(g_l16_dc, g_l16_bm); g_l16_bw = g_winw; g_l16_bh = g_winh;
     }
     l16_rows_view(&g_l16_rows, g_l16_top, g_l16_count, g_l16_vis);
-    g_l16_sup_on = 0;                                  // Suprimir aceso com um jogo escolhido (o jogo não o apaga)
-    for (int r = 0; r < L16_ROWS; r++) g_l16_sup_on |= g_l16_rows.has[r] && g_l16_rows.sel[r];
+    g_l16_sup_on = g_l16_sel >= 0 && g_l16_sel < g_l16_count;   // Suprimir aceso com um jogo escolhido (o jogo não o apaga)
     M16_IMG out = { g_winw, g_winh, g_l16_bits };
     memcpy(out.px, g_l16c.base.px, (size_t)g_winw * g_winh * 4);
     l16_put(&out, L16I_TITULO, g_l16.title_x, g_l16.title_y, 0);
-    l16_put(&out, g_l16_top > 0 ? L16I_UP : L16I_UP_OFF, g_l16.up_x, g_l16.up_y, 0);
-    l16_put(&out, g_l16_top + g_l16_vis < g_l16_count ? L16I_DOWN : L16I_DOWN_OFF, g_l16.down_x, g_l16.down_y, 0);
-    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) if (g_l16_rows.has[r] && g_l16_rows.sel[r]) {
-        l16_put(&out, L16I_FAIXA, g_l16.bar_x, g_l16.bar_y + r * (double)g_l16.row_pitch, 0);
-        l16_put(&out, L16I_CENOURA, g_l16.carrot_x, g_l16.carrot_y + r * (double)g_l16.row_pitch, 0);
+    const M16_IMG *au = &g_l16_src[L16I_UP], *ad = &g_l16_src[L16I_DOWN];
+    if (g_l16_harr == 0 && g_l16_top > 0) l16_put(&out, L16I_UP_H, g_l16.up_x + au->w / 2.0, g_l16.up_y + au->h / 2.0, 1);
+    else l16_put(&out, g_l16_top > 0 ? L16I_UP : L16I_UP_OFF, g_l16.up_x, g_l16.up_y, 0);
+    if (g_l16_harr == 1 && g_l16_top + g_l16_vis < g_l16_count) l16_put(&out, L16I_DOWN_H, g_l16.down_x + ad->w / 2.0, g_l16.down_y + ad->h / 2.0, 1);
+    else l16_put(&out, g_l16_top + g_l16_vis < g_l16_count ? L16I_DOWN : L16I_DOWN_OFF, g_l16.down_x, g_l16.down_y, 0);
+    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) {
+        if (!g_l16_rows.has[r]) continue;
+        double dy = r * (double)g_l16.row_pitch;
+        if (g_l16_top + r == g_l16_sel) {
+            l16_put(&out, L16I_FAIXA, g_l16.bar_x, g_l16.bar_y + dy, 0);
+            l16_put(&out, L16I_CENOURA, g_l16.carrot_x, g_l16.carrot_y + dy, 0);
+        } else if (g_l16_top + r == g_l16_hrow) l16_put(&out, L16I_FAIXA_H, g_l16.bar_x, g_l16.bar_y + dy, 0);
     }
     for (int k = 0; k < L16_BUTTONS; k++) {
         int b = L16I_BTN + 4 * k;
@@ -5940,7 +5976,7 @@ static int l16_present(HDC dc) {
     }
     GdiFlush();
     HGDIOBJ o = SelectObject(g_l16_dc, g_l16c.font); SetBkMode(g_l16_dc, TRANSPARENT);
-    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) if (g_l16_rows.has[r]) l16_text_row(g_l16_dc, r, g_l16_rows.text[r], g_l16_rows.sel[r]);
+    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) if (g_l16_rows.has[r]) l16_text_row(g_l16_dc, r, g_l16_rows.text[r], g_l16_top + r == g_l16_sel);
     SelectObject(g_l16_dc, o); GdiFlush();
     BitBlt(dc, 0, 0, g_winw, g_winh, g_l16_dc, 0, 0, SRCCOPY);
     static int last = -2; if (g_l16_hover != last) { last = g_l16_hover; static int nl; if (nl++ < 12) logf_("tela de carregar 16:9: realce no botao %d", g_l16_hover); }
@@ -6019,7 +6055,7 @@ static void fe_pad(void) {
     FEITEM v[96]; int n = fe_collect(d, v, 96);
     if (!n) return;
     m16_fe_fix(v, n);
-    l16_fe_fix(v, n);
+    n = l16_fe_fix(v, n);
     int cur = have_focus ? fe_find(v, n, f_it, f_row) : -1;
     int fire = 0;
     if (dir && dir != dir_prev) { fire = 1; dir_next = now + 380; }
@@ -6029,6 +6065,9 @@ static void fe_pad(void) {
         int u = fe_under_cursor(v, n);
         if (u >= 0 && u != cur && !have_focus) cur = u;   // começa de onde o mouse estava
         int nx;
+        if (cur >= 0 && (dir == 1 || dir == 2)) {         // tela de carregar 16:9: rola a lista nas pontas
+            int row; if (l16_pad_scroll(&v[cur], dir == 1 ? -1 : 1, &row)) { f_it = v[cur].it; f_row = row; have_focus = 1; return; }
+        }
         if (cur < 0) nx = u >= 0 ? u : fe_first(v, n);
         else nx = fe_step(v, n, cur, dir == 3 ? -1 : dir == 4 ? 1 : 0, dir == 1 ? -1 : dir == 2 ? 1 : 0);
         if (nx < 0) nx = cur;

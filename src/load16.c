@@ -123,16 +123,16 @@ int l16_hit(const L16_LAYOUT *L, M16_FIT f, int sw, int sh, int x, int y, int *i
 
 // ---------------------------------------------------------------- linhas
 static void rows_clear(L16_ROWSET *s, int top, int count) {
-    memset(s->has, 0, sizeof s->has); memset(s->sel, 0, sizeof s->sel);
+    memset(s->has, 0, sizeof s->has);
     s->top = top; s->count = count;
 }
-void l16_rows_set(L16_ROWSET *s, int top, int count, int r, const char *text, int n, int selected) {
+void l16_rows_set(L16_ROWSET *s, int top, int count, int r, const char *text, int n) {
     if (top != s->top || count != s->count) rows_clear(s, top, count);
     if (r < 0 || r >= L16_ROWS || !text) return;
     size_t len = n < 0 ? strlen(text) : (size_t)n;
     if (len > sizeof s->text[r] - 1) len = sizeof s->text[r] - 1;
     memcpy(s->text[r], text, len); s->text[r][len] = 0;
-    s->has[r] = 1; s->sel[r] = selected != 0;
+    s->has[r] = 1;
 }
 void l16_rows_view(L16_ROWSET *s, int top, int count, int visible) {
     if (top != s->top || count != s->count) { rows_clear(s, top, count); return; }
@@ -140,9 +140,11 @@ void l16_rows_view(L16_ROWSET *s, int top, int count, int visible) {
 }
 
 // ---------------------------------------------------------------- texto
-// o jogo escreve a linha normal em azul (0xED8009) e a escolhida em azul claro quase branco (0xFDEEAF), passando
-// por tons do meio ao trocar: conta como escolhida quando o vermelho também já subiu
-int l16_is_selected(unsigned long c) { return (c & 0xFF) >= 0x80 && ((c >> 8) & 0xFF) >= 0xC0 && ((c >> 16) & 0xFF) >= 0xC0; }
+int l16_scroll_dir(int row, int top, int vis, int count, int dy) {
+    if (dy < 0 && row == top && top > 0) return -1;
+    if (dy > 0 && row == top + vis - 1 && row + 1 < count) return 1;
+    return 0;
+}
 int l16_split_pct(const char *s) {
     const char *p = NULL, *q = s;
     while ((q = strstr(q, ", ")) != NULL) { p = q; q += 2; }

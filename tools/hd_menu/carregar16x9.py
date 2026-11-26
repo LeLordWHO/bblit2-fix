@@ -30,7 +30,8 @@ BOXES = {
     'icone_carregar': (950, 564, 1072, 692), 'rotulo_carregar': (932, 690, 1088, 742),
     'cenoura': (896, 180, 962, 250),
 }
-ROWS = {'x': 372, 'y': 198, 'passo': 46, 'letra': 22}      # 1ª linha: início do texto, centro, distância, maiúsculas
+ROWS = {'x': 372, 'margem': 11}       # início do texto; folga em cima e embaixo dentro do painel (pixels da referência)
+LIST_ROWS = 10                          # linhas que a lista do jogo mostra (222 px / 22): o painel mostra todas
 TITLE = 'Selecione o jogo salvo e clique em Carregar'
 BUTTONS = [   # nome no jogo, caixa do ícone, caixa do rótulo, cores (None = laranja do menu principal)
     ('Voltar', 'icone_voltar', 'rotulo_voltar', None),
@@ -223,15 +224,20 @@ def build_carregar16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     H2, W2 = plate.shape[:2]
     write_bmp32(os.path.join(out, 'fundo.bmp'), np.concatenate([plate, np.full((H2, W2, 1), 255, np.uint8)], 2))
     R = lambda v, k: int(round(v * k))                          # noqa: E731
-    rx, ry, pas, cap = R(ROWS['x'], X), R(ROWS['y'], Y), R(ROWS['passo'], Y), R(ROWS['letra'], Y)
+    # as 10 linhas do jogo cabem no painel (na imagem cabiam 2, com 46 px entre elas: a letra fica um pouco menor)
+    mg = R(ROWS['margem'], Y)
+    pas = (pan2[3] - pan2[1] - 2 * mg) // LIST_ROWS
+    rx, ry, cap, n = R(ROWS['x'], X), pan2[1] + mg + pas // 2, int(round(pas * 22 / 46)), LIST_ROWS
     cb = scaled('cenoura', sx, sy)
     fim = R(cb[0] - 14 * sx, 2)
-    inset = R(10, Y)
-    n = int((pan2[3] - inset - (ry - pas // 2)) // pas)
     margin = R(30, X)
     bar = bar_sprite(fim - rx + 2 * margin, pas, edge=max(2, R(3, Y)))
     write_bmp32(os.path.join(out, 'faixa.bmp'), bar)
     car, _ = cut_sprite(img, cb, sess, bright=True)
+    k = pas / (2 * 46 * sy)                                     # a cenoura acompanha a altura da linha
+    if k < 0.999:
+        car = np.asarray(Image.fromarray(car, 'RGBA').resize((max(1, int(car.shape[1] * k)), max(1, int(car.shape[0] * k))), Image.LANCZOS)).copy()
+        car[..., :3] = np.minimum(car[..., :3], car[..., 3:4])
     write_bmp32(os.path.join(out, 'cenoura.bmp'), car)
     cx, cy = R(cb[0], 2), ry - car.shape[0] // 2
     tb = scaled('titulo', sx, sy)
