@@ -3386,14 +3386,30 @@ static const char *toon_fs_ao =
     "  }\n"
     "  return got;\n"
     "}\n"
-    // normal do sol (toon_sun_normal, toon.c): pontos a ±s texels que estejam a até 30° do plano local; com os dois, a
-    // corda entre eles: a luz passa de um triângulo do terreno ao outro sem degrau
+    // normal do sol (toon_sun_normal, toon.c): pontos a ±s texels pesados pela superfície deles (normal a até 25° da
+    // local conta, some até 30°) e pela corda até eles (até 30° do plano local, some até 45°): a luz passa de um
+    // triângulo do terreno ao outro sem degrau, e não entorta perto de paredes e cantos
+    "bool lnorm(vec2 q, out vec3 Q, out vec3 nq) {\n"
+    "  float dq = dep(q); vec3 a, b; Q = vec3(0.0); nq = vec3(0.0);\n"
+    "  if (dq >= 0.9999) return false;\n"
+    "  Q = viewp(q, dq);\n"
+    "  if (!tang(q, vec2(1.0, 0.0), dq, Q, a) || !tang(q, vec2(0.0, 1.0), dq, Q, b)) return false;\n"
+    "  nq = cross(a, b); float l = length(nq);\n"
+    "  if (!(l > 0.0)) return false;\n"
+    "  nq = (dot(nq, Q) > 0.0 ? -nq : nq) / l; return true;\n"
+    "}\n"
     "vec3 sunt(vec2 p, vec2 dir, float s, vec3 P, vec3 nl, vec3 tl) {\n"
-    "  vec3 Q0 = vec3(0.0), Q1 = vec3(0.0); bool o0 = false, o1 = false; vec2 q = p + dir * s; float dq;\n"
-    "  if (inside(q)) { dq = dep(q); if (dq < 0.9999) { Q0 = viewp(q, dq); vec3 v = Q0 - P; o0 = abs(dot(v, nl)) <= 0.5 * length(v); } }\n"
-    "  q = p - dir * s;\n"
-    "  if (inside(q)) { dq = dep(q); if (dq < 0.9999) { Q1 = viewp(q, dq); vec3 v = Q1 - P; o1 = abs(dot(v, nl)) <= 0.5 * length(v); } }\n"
-    "  return o0 && o1 ? Q0 - Q1 : o0 ? Q0 - P : o1 ? P - Q1 : tl;\n"
+    "  vec3 acc = vec3(0.0), Q, nq; float W = 0.0;\n"
+    "  for (int k = 0; k < 2; k++) {\n"
+    "    float sg = k == 0 ? 1.0 : -1.0; vec2 q = p + dir * s * sg;\n"
+    "    if (!inside(q) || !lnorm(q, Q, nq)) continue;\n"
+    "    vec3 v = (Q - P) * sg; float lv = length(v);\n"
+    "    if (!(lv > 0.0)) continue;\n"
+    "    float wk = clamp((dot(nq, nl) - 0.8660) / 0.0403, 0.0, 1.0) * clamp((0.7071 - abs(dot(v, nl)) / lv) / 0.2071, 0.0, 1.0);\n"
+    "    acc += wk * v; W += wk;\n"
+    "  }\n"
+    "  float la = length(acc), m = min(W, 1.0), lt = length(tl);\n"
+    "  return (la > 0.0 ? acc / la * m : vec3(0.0)) + (lt > 0.0 ? tl / lt : vec3(0.0)) * (1.0 - m);\n"
     "}\n"
     // saída: r = oclusão, g = meio do sol (0,5 + 0,5·n·L; 0,75 = neutro), b e a = proporção r e g da luz rebatida
     // (1/3 = neutro); mesmas regras de toon_ao_ref, toon_sun_factor e toon_bounce_chroma (toon.c)

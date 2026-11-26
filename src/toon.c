@@ -333,22 +333,6 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
     return occ > 1 ? 1 : occ;
 }
 
-// tangente larga no eixo (dx, dy): pontos a ±s pixels que estejam a até 30° do plano local (normal nl)
-static void sun_tangent(const float *d, int w, int h, int x, int y, int dx, int dy, int s, const TOON_CAM *c,
-                        const float P[3], const float nl[3], const float tl[3], float t[3]) {
-    float Q[2][3]; int ok[2] = { 0, 0 };
-    for (int k = 0; k < 2; k++) {
-        int sg = k ? -1 : 1, qx = x + sg * s * dx, qy = y + sg * s * dy;
-        if (!ao_inside(c, w, h, qx, qy)) continue;
-        float dq = d[qy * w + qx];
-        if (dq >= TOON_SKY01) continue;
-        toon_cam_view(c, qx + 0.5f, qy + 0.5f, dq, Q[k]);
-        float v[3] = { Q[k][0] - P[0], Q[k][1] - P[1], Q[k][2] - P[2] };
-        ok[k] = fabsf(dot3(v, nl)) <= 0.5f * sqrtf(dot3(v, v));   // sin 30°
-    }
-    for (int k = 0; k < 3; k++)
-        t[k] = ok[0] && ok[1] ? Q[0][k] - Q[1][k] : ok[0] ? Q[0][k] - P[k] : ok[1] ? P[k] - Q[1][k] : tl[k];
-}
 static int cross_cam(const float tx[3], const float ty[3], const float P[3], float n[3]) {   // normal virada para a câmera
     n[0] = tx[1] * ty[2] - tx[2] * ty[1]; n[1] = tx[2] * ty[0] - tx[0] * ty[2]; n[2] = tx[0] * ty[1] - tx[1] * ty[0];
     float ln = sqrtf(dot3(n, n));
@@ -357,14 +341,41 @@ static int cross_cam(const float tx[3], const float ty[3], const float P[3], flo
     for (int k = 0; k < 3; k++) n[k] *= side / ln;
     return 1;
 }
+static int local_normal(const float *d, int w, int h, int x, int y, const TOON_CAM *c, float P[3], float n[3], float tx[3], float ty[3]) {
+    float dc = d[y * w + x];
+    if (dc >= TOON_SKY01) return 0;
+    toon_cam_view(c, x + 0.5f, y + 0.5f, dc, P);
+    return ao_tangent(d, w, h, x, y, 1, 0, c, P, tx) && ao_tangent(d, w, h, x, y, 0, 1, c, P, ty) && cross_cam(tx, ty, P, n);
+}
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+// tangente larga no eixo (dx, dy): pontos a ±s pixels pesados pela superfície deles: normal a até 25° da local (nl)
+// conta inteira, some até 30° (dobra rasa do terreno sim; parede, canto, outro objeto não, a qualquer distância, então
+// a normal não entorta ao chegar perto de um canto); e a corda até eles a até 30° do plano local, some até 45° (degrau
+// de um objeto baixo no chão). Os dois inteiros: a corda entre eles; um: a corda até ele; o peso que faltar vem da
+// tangente local tl (direções unitárias, misturadas)
+static void sun_tangent(const float *d, int w, int h, int x, int y, int dx, int dy, int s, const TOON_CAM *c,
+                        const float P[3], const float nl[3], const float tl[3], float t[3]) {
+    float acc[3] = { 0, 0, 0 }, W = 0;
+    for (int k = 0; k < 2; k++) {
+        int sg = k ? -1 : 1, qx = x + sg * s * dx, qy = y + sg * s * dy;
+        if (!ao_inside(c, w, h, qx, qy)) continue;
+        float Q[3], nq[3], a[3], b[3];
+        if (!local_normal(d, w, h, qx, qy, c, Q, nq, a, b)) continue;
+        float v[3] = { (Q[0] - P[0]) * sg, (Q[1] - P[1]) * sg, (Q[2] - P[2]) * sg }, lv = sqrtf(dot3(v, v));
+        if (!(lv > 0)) continue;
+        float wn = clamp01((dot3(nq, nl) - 0.8660f) / 0.0403f);          // cos 30° .. cos 25°
+        float wc = clamp01((0.7071f - fabsf(dot3(v, nl)) / lv) / 0.2071f);   // sen 45° .. sen 30°
+        float wk = wn * wc;
+        for (int j = 0; j < 3; j++) acc[j] += wk * v[j];
+        W += wk;
+    }
+    float lt = sqrtf(dot3(tl, tl)), la = sqrtf(dot3(acc, acc)), m = W < 1 ? W : 1;
+    for (int j = 0; j < 3; j++) t[j] = (la > 0 ? acc[j] / la * m : 0) + (lt > 0 ? tl[j] / lt : 0) * (1 - m);
+}
 int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]) {
     if (!ao_inside(c, w, h, x, y)) return 0;
-    float dc = depth01[y * w + x];
-    if (dc >= TOON_SKY01) return 0;
     float P[3], tx[3], ty[3], nl[3], wx[3], wy[3];
-    toon_cam_view(c, x + 0.5f, y + 0.5f, dc, P);
-    if (!ao_tangent(depth01, w, h, x, y, 1, 0, c, P, tx) || !ao_tangent(depth01, w, h, x, y, 0, 1, c, P, ty)) return 0;
-    if (!cross_cam(tx, ty, P, nl)) return 0;
+    if (!local_normal(depth01, w, h, x, y, c, P, nl, tx, ty)) return 0;
     float D = -P[2], r = D > 0 ? Rs * c->K / D * (c->vw / (c->r - c->l)) : 24;
     int s = r < 1 ? 1 : r > 24 ? 24 : (int)(r + 0.5f);
     sun_tangent(depth01, w, h, x, y, 1, 0, s, c, P, nl, tx, wx);

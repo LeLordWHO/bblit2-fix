@@ -502,6 +502,17 @@ static void test_sun_normal_corner(void) {   // canto de verdade (parede, ~69°)
     ad_fill(d_concave);
     float f[3], ff[3]; CHECK(sunn(32, 35, 20, f) && sunn(32, 50, 20, ff) && ang3(f, ff) < 1);
 }
+static float d_fold45(int x, int y) { (void)x; return y >= 32 ? 1000 : 1000 - 1.5625f * (32 - y); }   // dobra de 45°
+static float sun_sweep_step(float (*D)(int, int), int y0, int y1) {   // maior salto da normal do sol entre dois pixels
+    ad_fill(D); float prev[3], cur[3], worst = 0;
+    sunn(32, y0, 20, prev);
+    for (int y = y0 - 1; y >= y1; y--) { sunn(32, y, 20, cur); float d = ang3(prev, cur); if (d > worst) worst = d; memcpy(prev, cur, sizeof cur); }
+    return worst;
+}
+static void test_sun_normal_no_step(void) {   // perto de um canto acima de 30°: a normal não pula (revisão de 26/11)
+    CHECK(sun_sweep_step(d_fold45, 52, 33) < 3);           // chão chegando na dobra de 45°, sem atravessar
+    CHECK(sun_sweep_step(d_concave, 52, 33) < 3);          // chão chegando na parede de ~69°
+}
 static void test_sun_normal_silhouette(void) {   // fundo colado num objeto: a normal do fundo não entorta
     ad_fill(d_halo);
     float n[3]; CHECK(sunn(41, 32, 20, n) && near3(n, 0, 0, 1, 1e-2f));
@@ -571,7 +582,7 @@ int main(void) {
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
-    test_ao_shallow_crease(); test_sun_normal_flat(); test_sun_normal_fold(); test_sun_normal_corner(); test_sun_normal_silhouette();
+    test_ao_shallow_crease(); test_sun_normal_flat(); test_sun_normal_fold(); test_sun_normal_corner(); test_sun_normal_silhouette(); test_sun_normal_no_step();
     test_sun_factor(); test_bounce_chroma(); test_bounce_same_color(); test_light_factor();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

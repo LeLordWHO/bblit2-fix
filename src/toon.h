@@ -104,10 +104,11 @@ float toon_ao_radius_px(const TOON_CAM *c, float R, float D);
 // max(0, dot(v/|v|, n) - 0,42)/0,58·1,3·(1 - (|v|/R)²) (dobras de até 25° não escurecem); oclusão = min(1, 1,5·2·soma/12)
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot);
 // normal para a luz do sol no pixel (x, y): o plano em volta, num raio Rs (unidades do mundo, em pixels como o raio das
-// sombras, cortado entre 1 e 24). Em cada eixo, os pontos a ±s pixels entram se estiverem a até 30° do plano local
-// (dobra rasa do terreno: sim; parede, objeto na frente: não); com os dois, a corda entre eles (a normal passa de uma
-// face à outra sem degrau); com um, a corda até ele; com nenhum, o vizinho como nas sombras. Virada para a câmera;
-// 0 = céu, fora da viewport ou sem vizinhos
+// sombras, cortado entre 1 e 24). Em cada eixo, os pontos a ±s pixels pesam pela superfície deles (normal a até 25° da
+// local: peso 1; some até 30°: dobra rasa do terreno conta, parede e canto nunca) e pela corda até eles (até 30° do
+// plano local; some até 45°: degrau de objeto baixo). Os dois inteiros: a corda entre eles (a normal passa de uma face
+// à outra sem degrau); o peso que faltar vem do vizinho, como nas sombras. Virada para a câmera; 0 = céu, fora da
+// viewport ou sem vizinhos
 int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]);
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
