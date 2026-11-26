@@ -22,7 +22,7 @@ from hud import write_bmp32   # noqa: E402
 REF_W, REF_H = 1344, 756       # tamanho da imagem de referência (as caixas abaixo estão nessa escala)
 BOXES = {
     'titulo': (330, 60, 970, 121),           # embaixo até a borda do painel: sombra das pernas do j, g e q
-    'painel': (295, 122, 990, 545),          # borda clara de ~3 px, cantos arredondados (raio ~12)
+    'painel': (295, 122, 990, 545),          # borda clara de ~3,5 px, cantos arredondados (raio ~17)
     'linhas': (340, 168, 960, 270),          # texto, faixa dourada e cenoura
     'seta_cima': (998, 120, 1048, 158), 'seta_baixo': (998, 511, 1048, 548),
     'icone_voltar': (222, 588, 338, 684), 'rotulo_voltar': (220, 688, 334, 732),
@@ -219,7 +219,7 @@ def build_carregar16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     bcol = tuple(int(v) for v in np.median(edge[np.arange(lum.shape[0]), lum.argmax(1)], 0))
     plate = upscale2(clean_background(img), sess)
     pan2 = tuple(2 * v for v in pan)
-    plate = redraw_panel_border(plate, pan2, bcol, int(round(24 * sx)), max(2, int(round(5 * sx))))
+    plate = redraw_panel_border(plate, pan2, bcol, int(round(34 * sx)), max(2, int(round(7 * sx))))   # medidos: raio 17, linha 3,5
     H2, W2 = plate.shape[:2]
     write_bmp32(os.path.join(out, 'fundo.bmp'), np.concatenate([plate, np.full((H2, W2, 1), 255, np.uint8)], 2))
     R = lambda v, k: int(round(v * k))                          # noqa: E731
