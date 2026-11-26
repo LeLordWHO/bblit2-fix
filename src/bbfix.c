@@ -4145,8 +4145,10 @@ static PFN_DW r_DestroyWindow;
 static WNDPROC g_orig_proc;
 
 static int m16_map(int *x, int *y);
+static int l16_map(int *x, int *y);
 static LPARAM map_mouse(LPARAM lp) {
     { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (m16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // menu 16:9
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (l16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // carregar 16:9
     if (!scaling_active() || !g_vw || !g_vh) return lp;
     int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
     int gx = (int)((double)(x - g_vx) * g_gw / g_vw), gy = (int)((double)(y - g_vy) * g_gh / g_vh);
@@ -5686,6 +5688,8 @@ static int m16_map(int *x, int *y) {
 }
 // controle: os itens do menu principal ganham a posição da imagem (em pixels do jogo, podem sair do 640x480), para
 // as setas seguirem o desenho e o cursor ir para o centro visual de cada um
+// item na posição original do jogo (x, y): as telas 16:9 trocam a posição em v para a do desenho
+static int fe_at(const FEITEM *v, int x, int y) { return *(int *)(v->it + 0x70) == x && *(int *)(v->it + 0x74) == y; }
 static void m16_fe_fix(FEITEM *v, int n) {
     if (!m16_scan() || !g_vw || !g_vh) return;
     M16_FIT f = m16_fit(g_m16.w, g_m16.h, g_winw, g_winh);
@@ -5861,6 +5865,45 @@ static void l16_text_row(HDC m, int r, const char *t, int sel) {   // linha r do
     }
     if (small) { SelectObject(m, o); DeleteObject(small); }
 }
+// ponto da janela -> ponto do jogo na tela de carregar: linha do painel -> centro da linha da lista do jogo; setas e
+// botões -> centro do item; fora deles, um canto vazio
+static int l16_map(int *x, int *y) {
+    if (!l16_scan()) return 0;
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh); int idx = -1;
+    int k = l16_hit(&g_l16, f, g_l16_src[L16I_UP].w, g_l16_src[L16I_UP].h, *x, *y, &idx);
+    int gx = 4, gy = 4;
+    if (k == L16_ROW && idx < g_l16_vis && g_l16_top + idx < g_l16_count) { gx = g_l16_lst.x + g_l16_lst.w / 2; gy = g_l16_lst.y + idx * 22 + 11; }
+    else if (k == L16_UP || k == L16_DOWN) { int a = k == L16_DOWN; gx = g_l16_arr[a].x + g_l16_arr[a].w / 2; gy = g_l16_arr[a].y + g_l16_arr[a].h / 2; }
+    else if (k == L16_BUTTON) { gx = g_l16_btn[idx].x + g_l16_btn[idx].w / 2; gy = g_l16_btn[idx].y + g_l16_btn[idx].h / 2; }
+    *x = gx; *y = gy;
+    return 1;
+}
+// controle: linhas, setas e botões ganham a posição do desenho (em pixels do jogo, podem sair do 640x480), para as
+// setas seguirem a tela e o cursor ir ao centro visual de cada um
+static void l16_fe_rect(FEITEM *v, double wx0, double wy0, double wx1, double wy1) {
+    v->x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v->y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
+    v->w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v->h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
+}
+static void l16_fe_fix(FEITEM *v, int n) {
+    if (!l16_scan() || !g_vw || !g_vh) return;
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++) {
+        if (v[k].it == g_l16_lst.it && v[k].row >= 0) {
+            int r = v[k].row - g_l16_top; if (r < 0 || r >= g_l16.row_n) continue;
+            M16_RECT rc; l16_row_rect(&g_l16, f, r, &rc);
+            l16_fe_rect(&v[k], rc.x0, rc.y0, rc.x1, rc.y1);
+            continue;
+        }
+        for (int a = 0; a < 2; a++) if (v[k].it == g_l16_arr[a].it && v[k].row < 0) {
+            double ax = a ? g_l16.down_x : g_l16.up_x, ay = a ? g_l16.down_y : g_l16.up_y;
+            l16_fe_rect(&v[k], f.ox + ax * f.s, f.oy + ay * f.s, f.ox + (ax + g_l16_src[L16I_UP].w) * f.s, f.oy + (ay + g_l16_src[L16I_UP].h) * f.s);
+        }
+        for (int b = 0; b < L16_BUTTONS; b++) if (v[k].it == g_l16_btn[b].it && v[k].row < 0) {
+            const M16_RECT *a = &g_l16.b[b].area;
+            l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
+        }
+    }
+}
 static int l16_present(HDC dc) {
     if (!l16_scan() || g_winw <= 0 || g_winh <= 0 || !l16_cache(g_winw, g_winh)) return 0;
     if (!g_l16_dc || g_l16_bw != g_winw || g_l16_bh != g_winh) {
@@ -5976,6 +6019,7 @@ static void fe_pad(void) {
     FEITEM v[96]; int n = fe_collect(d, v, 96);
     if (!n) return;
     m16_fe_fix(v, n);
+    l16_fe_fix(v, n);
     int cur = have_focus ? fe_find(v, n, f_it, f_row) : -1;
     int fire = 0;
     if (dir && dir != dir_prev) { fire = 1; dir_next = now + 380; }
@@ -5997,12 +6041,12 @@ static void fe_pad(void) {
         f_it = v[cur].it; f_row = v[cur].row; have_focus = 1;
         fe_click(&v[cur]);
         if (v[cur].row >= 0)                              // escolheu um jogo salvo: o foco vai para "Carregar"
-            for (int i = 0; i < n; i++) if (v[i].row < 0 && v[i].x == 539 && v[i].y == 355) { f_it = v[i].it; f_row = -1; fe_hover(&v[i]); break; }
+            for (int i = 0; i < n; i++) if (v[i].row < 0 && fe_at(&v[i], 539, 355)) { f_it = v[i].it; f_row = -1; fe_hover(&v[i]); break; }
         static int nlog; if (nlog++ < 20) { char t[24]; int j = 0; BYTE *tx = v[cur].it + 0x2c; for (; j < 23 && tx[j] >= 32; j++) t[j] = (char)tx[j]; t[j] = 0; logf_("controle no menu: clique em '%s'", t); }
         return;
     }
     if (pressed & XB_B) {                                 // "Voltar": a mãozinha em (35,375) de cada tela
-        for (int i = 0; i < n; i++) if (v[i].row < 0 && v[i].x == 35 && v[i].y == 375) { have_focus = 0; fe_click(&v[i]); return; }
+        for (int i = 0; i < n; i++) if (v[i].row < 0 && fe_at(&v[i], 35, 375)) { have_focus = 0; fe_click(&v[i]); return; }
     }
 }
 
