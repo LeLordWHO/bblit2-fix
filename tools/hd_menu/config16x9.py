@@ -16,13 +16,17 @@ from menu16x9 import build_screen   # noqa: E402
 CONFIG = {
     'ref': (1344, 756),
     'items': [
-        ('Controles', 'Controles', (298, 316, 442, 500), (270, 528, 444, 584)),
-        ('Vídeo', 'Vídeo', (598, 303, 750, 502), (616, 526, 747, 584)),
-        ('Som', 'Som', (870, 348, 1087, 492), (932, 530, 1020, 580)),
-        ('Voltar', 'Voltar', (226, 601, 334, 687), (212, 700, 332, 752)),
+        ('Controles', 'Controles', (292, 310, 448, 504), (270, 528, 444, 584)),
+        ('Vídeo', 'Vídeo', (592, 297, 756, 506), (616, 526, 747, 584)),
+        ('Som', 'Som', (866, 344, 1092, 498), (932, 530, 1020, 580)),
+        ('Voltar', 'Voltar', (220, 596, 340, 692), (212, 700, 332, 752)),
     ],
+    # o fundo é azul escuro (mais escuro que o contorno que o menu principal usa para recortar): os ícones claros saem
+    # pelo que não é azul; a TV, com o brilho amarelo em volta, pelo contorno escuro que não é azul
+    'cuts': {0: ('nonblue', 40), 1: ('wall', 90, 45), 2: ('nonblue', 40), 3: ('nonblue', 40)},
     'content': [],                 # fora das caixas, tudo é anel
     'glow_item': 1,                # a imagem mostra o Vídeo marcado: o brilho colado na TV sai do fundo
+    'core': 154,                   # e o disco escuro do meio (até a linha clara em r = 158) é refeito sem a luz dela
     'title': {'text': 'Configurações', 'box': (385, 65, 960, 182), 'colors': ((255, 236, 150), (245, 190, 55))},
     'upscale': True,
     'out': 'config16x9',

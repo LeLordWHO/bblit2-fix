@@ -238,3 +238,49 @@ def test_build_screen_writes_the_pack(tmp_path):
     assert '[item0]' in lay and '[item1]' in lay and 'nome=A' in lay and 'w=1344' in lay
     for f in ('fundo.bmp', 'icone_0.bmp', 'brilho_1.bmp', 'rotulo_1_hl.bmp'):
         assert os.path.exists(os.path.join(out, f))
+
+
+def _blue_bg(h=200, w=240):
+    img = np.zeros((h, w, 3), np.uint8); img[...] = (20, 45, 110)       # anel escuro: azul, mais escuro que 70
+    return img
+
+
+def test_nonblue_sprite_takes_a_light_icon_with_a_broken_outline():
+    img = _blue_bg()
+    cv2.circle(img, (110, 100), 60, (245, 245, 245), -1)                # mão branca
+    cv2.circle(img, (110, 100), 60, (120, 120, 120), 3)                  # contorno cinza claro, com falhas
+    img[40:60, 105:115] = (245, 245, 245)
+    cv2.circle(img, (200, 40), 12, (230, 180, 40), -1)                  # pedaço dourado separado, pequeno
+    a = m.nonblue_sprite(img, (0, 0, 240, 200), 40)
+    assert a[100, 110] > 0.9 and a[100, 60] > 0.9                        # o miolo inteiro, também junto da falha
+    assert a[10, 10] < 0.1 and a[190, 230] < 0.1                         # o fundo azul fica fora
+    assert a[40, 200] > 0.5                                              # um pedaço do ícone separado continua
+
+
+def test_wall_sprite_takes_the_icon_not_its_glow():
+    img = _blue_bg()
+    cv2.circle(img, (120, 100), 85, (200, 170, 70), -1)                 # brilho amarelo em volta
+    cv2.rectangle(img, (80, 60), (160, 140), (170, 175, 180), -1)       # TV prateada
+    cv2.rectangle(img, (80, 60), (160, 140), (55, 55, 50), 3)           # contorno escuro
+    a = m.wall_sprite(img, (0, 0, 240, 200), 90, 45)
+    assert a[100, 120] > 0.9                                             # a TV
+    assert a[100, 50] < 0.1 and a[30, 120] < 0.1                         # o brilho e o fundo, fora
+
+
+def test_rebuild_core_takes_the_glow_and_keeps_the_icon():
+    clean = _rings(w=480, h=270, cx=240.0, cy=135.0, period=90.0)
+    y, x = np.mgrid[0:270, 0:480]
+    r = np.hypot(x - 240, y - 135)
+    disk = r < 100                                                      # disco do meio, liso (como na arte)
+    clean[disk] = (np.array([30, 60, 140]) + (r[disk] / 100.0)[:, None] * np.array([6, 10, 20])).astype(np.uint8)
+    img = clean.copy()
+    keep = np.zeros(img.shape[:2], bool)
+    cv2.circle(img, (240, 135), 70, (230, 200, 120), -1)               # brilho em volta do ícone marcado
+    img[105:165, 210:270] = (170, 175, 180); keep[105:165, 210:270] = True   # o ícone
+    img[190:205, 215:265] = (250, 150, 40)                              # um rótulo abaixo, dentro do disco
+    out = m.rebuild_core(img, (240.0, 135.0), 90, keep, feather=6)
+    assert (out[keep] == img[keep]).all()                               # o ícone fica como está
+    inner = (r < 84) & ~cv2.dilate(keep.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    assert np.abs(out[inner].astype(int) - clean[inner].astype(int)).max(1).mean() < 8   # volta aos anéis
+    far = r > 100
+    assert (out[far] == img[far]).all()                                 # fora do disco, nada muda

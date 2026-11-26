@@ -158,6 +158,38 @@ def glow_mask(img, box, keep, sx=1.0):
     return mask & lim & ~keep
 
 
+def rebuild_core(img, center, radius, keep, feather=8):
+    """disco do meio dos anéis (raio radius) refeito pelo perfil do centro para fora: em cada raio, a mediana dos
+    pixels azuis (o brilho amarelo do item marcado e os nomes não contam) fora de keep; perto do centro, onde o ícone
+    cobre todos os ângulos, vale o raio mais próximo com amostras. keep (o ícone) fica como está; a borda do disco se
+    mistura em feather pixels"""
+    h, w = img.shape[:2]
+    y, x = np.mgrid[0:h, 0:w]
+    r = np.hypot(x - center[0], y - center[1])
+    rgb = img.astype(np.int16)
+    near = cv2.dilate(keep.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    ok = (r < radius) & ~near & (rgb[..., 2] > rgb[..., 0] + 10)
+    n = int(np.ceil(radius)) + 1
+    ri = np.clip(r.astype(np.int32), 0, n - 1)
+    prof = np.full((n, 3), np.nan, np.float32)
+    for k in range(n):
+        sel = ok & (ri == k)
+        if sel.sum() >= 8:
+            prof[k] = np.median(img[sel].astype(np.float32), axis=0)
+    have = ~np.isnan(prof[:, 0])
+    if not have.any():
+        return img
+    idx = np.arange(n)
+    for c in range(3):                                   # sem amostras: o raio com amostras mais próximo
+        prof[:, c] = np.interp(idx, idx[have], prof[have, c])
+    prof = cv2.blur(prof[:, None, :], (1, 5))[:, 0, :]   # liso ao longo do raio
+    disk = prof[ri]
+    a = np.clip((radius - r) / max(1.0, feather), 0, 1)[..., None]
+    a[keep] = 0
+    out = img.astype(np.float32) * (1 - a) + disk * a
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
 def erase(img, target, source, center, keep, art, sx=1.0):
     """img com target trocado pelo fundo: os anéis (polar_fill a partir de source) mais a diferença entre a imagem e
     os anéis (as faixas claras da ilustração), completada para dentro a partir da borda de target (inpaint). Na borda
@@ -204,6 +236,60 @@ def outline_sprite(img, box, dark=70):
     a = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 0.7)
     a[keep] = np.maximum(a[keep], 0.5)
     return np.clip(a * 1.6, 0, 1).astype(np.float32)
+
+
+def _soft(keep):
+    """máscara -> alfa com borda suave (a mesma do outline_sprite)"""
+    a = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 0.7)
+    a[keep] = np.maximum(a[keep], 0.5)
+    return np.clip(a * 1.6, 0, 1).astype(np.float32)
+
+
+def _outside(free, step=1):
+    """o que se alcança a partir da borda andando só por free (4-vizinhos)"""
+    h, w = free.shape
+    work = free.astype(np.uint8)
+    ext = np.zeros((h, w), bool)
+    seeds = [(x, 0) for x in range(0, w, step)] + [(x, h - 1) for x in range(0, w, step)] + \
+            [(0, y) for y in range(0, h, step)] + [(w - 1, y) for y in range(0, h, step)]
+    for (x, y) in seeds:
+        if work[y, x] == 1 and not ext[y, x]:
+            m = np.zeros((h + 2, w + 2), np.uint8)
+            cv2.floodFill(work, m, (x, y), 2, flags=4 | (255 << 8))
+            ext |= m[1:-1, 1:-1] > 0
+    return ext
+
+
+def nonblue_sprite(img, box, thr=40):
+    """alfa do ícone dentro de box num fundo de anéis azuis escuros: o que não é azul (azul − vermelho < thr), com os
+    buracos preenchidos; ficam as partes com pelo menos 2% da maior (pedaços separados do mesmo ícone)"""
+    x0, y0, x1, y1 = box
+    crop = img[y0:y1, x0:x1, :3].astype(np.int16)
+    m = ((crop[..., 2] - crop[..., 0]) < thr).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+    full = ~_outside(~m)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(full.astype(np.uint8), 8)
+    if n <= 1:
+        return np.zeros(full.shape, np.float32)
+    big = stats[1:, cv2.CC_STAT_AREA].max()
+    keep = np.zeros(full.shape, bool)
+    for k in range(1, n):
+        if stats[k, cv2.CC_STAT_AREA] >= 0.02 * big:
+            keep |= lab == k
+    return _soft(keep)
+
+
+def wall_sprite(img, box, dark=90, blue=45):
+    """como o outline_sprite, mas o contorno é escuro e não azul (lum < dark e azul − vermelho < blue): o fundo azul
+    escuro e o brilho em volta do ícone marcado ficam do lado de fora"""
+    x0, y0, x1, y1 = box
+    crop = img[y0:y1, x0:x1, :3].astype(np.float32)
+    wall = (crop.mean(2) < dark) & ((crop[..., 2] - crop[..., 0]) < blue)
+    inner = ~_outside(~wall)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(inner.astype(np.uint8), 8)
+    if n <= 1:
+        return np.zeros(inner.shape, np.float32)
+    return _soft(lab == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA])))
 
 
 def premul(rgb, a):
@@ -344,8 +430,11 @@ def build_screen(spec, ref_path, bin_dir, font_path, log=print, cache=None):
     log('%s: centro dos anéis em %.0f, %.0f' % (tag, center[0], center[1]))
     sprites, rect_t, icons, glow_t = [], np.zeros((h, w), bool), np.zeros((h, w), bool), np.zeros((h, w), bool)
     m = max(4, int(24 * sx))
+    cuts = spec.get('cuts', {})                          # como recortar cada ícone (padrão: pelo contorno escuro)
     for i, (n, t, ib, lb) in enumerate(items):
-        a = outline_sprite(img, ib)
+        cut = cuts.get(i)
+        a = outline_sprite(img, ib) if cut is None else nonblue_sprite(img, ib, cut[1]) if cut[0] == 'nonblue' else \
+            wall_sprite(img, ib, cut[1], cut[2])
         sprites.append(a)
         icon = np.zeros((h, w), bool); icon[ib[1]:ib[3], ib[0]:ib[2]] = a > (0.5 if i == GLOW_ITEM else 0.05)
         d = 1 if i == GLOW_ITEM else 5                   # no item com brilho, a borda colorida em volta também sai
@@ -365,6 +454,8 @@ def build_screen(spec, ref_path, bin_dir, font_path, log=print, cache=None):
             target |= glow_mask(img, (ib[0] - g, ib[1] - g, ib[2] + g, ib[3] + g), icons, sx)
     source = ~content & ~rect_t & ~glow_t
     plate = erase(img, target, source, center, icons, art, sx)
+    if spec.get('core'):                                 # disco do meio sem o brilho do item marcado (perfil radial)
+        plate = rebuild_core(plate, center, spec['core'] * bx, icons, feather=max(4, int(round(12 * sx))))
     if tbox:
         tw = tbox[2] - tbox[0]
         lab, _ = render_label(title['text'], (tbox[3] - tbox[1]) * 0.62, font_path, False, max_w=tw, colors=title.get('colors'))
