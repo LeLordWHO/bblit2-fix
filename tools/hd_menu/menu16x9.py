@@ -293,28 +293,53 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
 
 
 # ---------------------------------------------------------------- pacote
+def _over(rgb, pm, x, y):
+    """RGBA pré-multiplicado (uint8) por cima de rgb (uint8) com o canto em (x, y), cortando nas bordas"""
+    out = rgb.astype(np.float32)
+    h, w = rgb.shape[:2]
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(w, x + pm.shape[1]), min(h, y + pm.shape[0])
+    if x1 <= x0 or y1 <= y0:
+        return rgb
+    p = pm[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32)
+    out[y0:y1, x0:x1] = p[..., :3] + out[y0:y1, x0:x1] * (1 - p[..., 3:4] / 255)
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
 def build_menu16x9(ref_path, bin_dir, font_path, log=print):
     return build_screen(MENU, ref_path, bin_dir, font_path, log=log)
 
 
 def build_screen(spec, ref_path, bin_dir, font_path, log=print, cache=None):
     """pacote de uma tela de ícones com nome (menu principal, Configuração) em bin/hd/<spec['out']>"""
-    if spec.get('upscale') or spec.get('title'):
-        raise NotImplementedError('ampliação e título')
     img = np.asarray(Image.open(ref_path).convert('RGB'))
     h, w = img.shape[:2]
     if abs(w / h - 16 / 9) > 0.02:
         raise ValueError('a imagem precisa ser 16:9 (%dx%d)' % (w, h))
-    sx, sy = w / spec['ref'][0], h / spec['ref'][1]
-    GLOW_ITEM, tag = spec['glow_item'], spec['log']
-    items = [(n, t, _scale_box(ib, sx, sy), _scale_box(lb, sx, sy)) for n, t, ib, lb in spec['items']]
+    tag = spec['log']
+    if spec.get('upscale'):                              # imagem pequena (1344x756): 2x antes de tudo
+        from carregar16x9 import upscale2
+        sess = None
+        if cache:
+            from make_pack import get_session
+            sess = get_session(cache)
+        img = upscale2(img, sess)
+        h, w = img.shape[:2]
+        log('%s: imagem ampliada para %dx%d' % (tag, w, h))
+    bx, by = w / spec['ref'][0], h / spec['ref'][1]      # caixas da referência -> pixels da imagem
+    sx = w / REF_W                                       # medidas em pixels (margens, desfoques): ajustadas a 2730
+    GLOW_ITEM = spec['glow_item']
+    items = [(n, t, _scale_box(ib, bx, by), _scale_box(lb, bx, by)) for n, t, ib, lb in spec['items']]
+    title = spec.get('title')
+    tbox = _scale_box(title['box'], bx, by) if title else None
     content = np.zeros((h, w), bool)
     for b in spec['content']:
-        x0, y0, x1, y1 = _scale_box(b, sx, sy); content[y0:y1, x0:x1] = True
+        x0, y0, x1, y1 = _scale_box(b, bx, by); content[y0:y1, x0:x1] = True
     art = content.copy()                                 # logo e personagens (a faixa da emenda não passa por eles)
     for _, _, ib, lb in items:
         for b in (ib, lb):
             content[b[1]:b[3], b[0]:b[2]] = True
+    if tbox:
+        content[tbox[1]:tbox[3], tbox[0]:tbox[2]] = True
     center = ring_center(img, content)
     log('%s: centro dos anéis em %.0f, %.0f' % (tag, center[0], center[1]))
     sprites, rect_t, icons, glow_t = [], np.zeros((h, w), bool), np.zeros((h, w), bool), np.zeros((h, w), bool)
@@ -330,6 +355,9 @@ def build_screen(spec, ref_path, bin_dir, font_path, log=print, cache=None):
             g = max(4, int(30 * sx))
             glow_t[max(0, ib[1] - g):ib[3] + g, max(0, ib[0] - g):ib[2] + g] = True
     target = np.zeros((h, w), bool)
+    if tbox:                                             # título da imagem: sai e volta redesenhado
+        rect_t[max(0, tbox[1] - m):tbox[3] + m, max(0, tbox[0] - m):tbox[2] + m] = True
+        target |= label_mask(img, tbox, icons, sx)
     for i, (n, t, ib, lb) in enumerate(items):
         target |= label_mask(img, lb, icons, sx)
         if i == GLOW_ITEM:
@@ -337,6 +365,11 @@ def build_screen(spec, ref_path, bin_dir, font_path, log=print, cache=None):
             target |= glow_mask(img, (ib[0] - g, ib[1] - g, ib[2] + g, ib[3] + g), icons, sx)
     source = ~content & ~rect_t & ~glow_t
     plate = erase(img, target, source, center, icons, art, sx)
+    if tbox:
+        tw = tbox[2] - tbox[0]
+        lab, _ = render_label(title['text'], (tbox[3] - tbox[1]) * 0.62, font_path, False, max_w=tw, colors=title.get('colors'))
+        lx = int(round((tbox[0] + tbox[2]) / 2 - lab.shape[1] / 2)); ly = int(round((tbox[1] + tbox[3]) / 2 - lab.shape[0] / 2))
+        plate = _over(plate, lab, lx, ly)
     out = os.path.join(bin_dir, 'hd', spec['out'])
     os.makedirs(out, exist_ok=True)
     write_bmp32(os.path.join(out, 'fundo.bmp'), np.concatenate([plate, np.full((h, w, 1), 255, np.uint8)], 2))
