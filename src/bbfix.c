@@ -502,6 +502,10 @@ static void pr_tick(void);
 static void sh_tick(void);
 static int g_scissor_on;
 static long g_frames;
+// o fim da cena deste quadro (limpeza só da profundidade com cena nova) já fez o bloom da cena (fx_scene_bloom) e
+// zerou o alfa do alvo, que guarda a cobertura do HUD desenhado depois (hud_mark); valem até o fim do quadro
+static int g_fx_bloom_scene, g_hud_cov;
+static void frame_flags_reset(void) { g_fx_bloom_scene = g_hud_cov = 0; }
 #define LOGN(counter, lim, ...) do { if (cfg.log_gl && (counter)++ < (lim)) logf_(__VA_ARGS__); } while (0)
 
 static VA_STATE g_vas;                               // 0.15: desenho 3D (|z| >= 50) e viewports desde o último ajuste (vastate.c)
@@ -551,17 +555,22 @@ static void APIENTRY h_LoadMatrixd(const GLdouble *m) {
     r_LoadMatrixd(m);
 }
 static void toon_snap(void);
+static void fx_scene_bloom(void);
+static void hud_mark(void);
 static void mn_new_pass(void);
-static void va_scene_end(void);
+static int va_scene_end(void);
 static void va_frame_end(void);
 static inline void va_mark(float z) { vas_vertex(&g_vas, z); }
 static void APIENTRY h_Clear(GLbitfield mask) {
     rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0);
     if (mask == GL_DEPTH_BUFFER_BIT) {                    // fim da cena 3D, antes do HUD
-        const char *w = g_where; g_where = "menu Video"; va_scene_end(); g_where = "copia da cena"; toon_snap(); g_where = w;
+        // na pausa há uma 2ª limpeza depois do HUD (medalhões, relógio) e da claquete: o bloom fica o da 1ª, só da cena
+        const char *w = g_where; g_where = "menu Video"; int fresh = va_scene_end(); g_where = "copia da cena"; toon_snap();
+        if (fresh) { fx_scene_bloom(); hud_mark(); }
+        g_where = w;
     }
     else if (cfg.debug) { static int nl; if (nl < 6 && (mask & GL_DEPTH_BUFFER_BIT)) { nl++; logf_("menu Video: limpeza %04x (3D antes: %d)", mask, g_vas.dirty); } }
-    if (mask & GL_COLOR_BUFFER_BIT) { mn_new_pass(); vas_color_clear(&g_vas); }
+    if (mask & GL_COLOR_BUFFER_BIT) { mn_new_pass(); vas_color_clear(&g_vas); frame_flags_reset(); }
     r_Clear(mask);
 }
 static void APIENTRY h_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p) {
@@ -828,7 +837,7 @@ static const char *fx_fs_blur =                    // gaussiana de 9 amostras em
 static const char *fx_fs_final =
     "#version 110\n"
     "uniform sampler2D tex; uniform sampler2D btex; uniform vec2 px;\n"
-    "uniform float sharp, bloom, con, sat, vig, gam; varying vec2 uv;\n"
+    "uniform float sharp, bloom, con, sat, vig, gam, hud; varying vec2 uv;\n"
     "vec3 T(float x, float y) { return texture2D(tex, uv + px * vec2(x, y)).rgb; }\n"
     "void main() {\n"
     "  vec3 e = T(0.0, 0.0), c = e;\n"
@@ -841,7 +850,8 @@ static const char *fx_fs_final =
     "    vec3 w = amp * (-1.0 / mix(8.0, 5.0, sharp));\n"
     "    c = clamp(((b + d + f + h) * w + e) / (1.0 + 4.0 * w), 0.0, 1.0);\n"
     "  }\n"
-    "  c += bloom * texture2D(btex, uv).rgb;\n"
+    "  float cov = hud > 0.5 ? sqrt(clamp(texture2D(tex, uv).a, 0.0, 1.0)) : 0.0;\n"   // o HUD fica fora do bloom da cena
+    "  c += bloom * (1.0 - cov) * texture2D(btex, uv).rgb;\n"
     "  c = pow(clamp(c, 0.0, 1.0), vec3(gam));\n"            // brilho: gama, clareia os tons médios sem estourar o branco
     "  c = (c - 0.5) * con + 0.5;\n"
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -958,6 +968,50 @@ static void fb_state_dump(void) {                  // debug: estado de cada fram
     }
     x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, (GLuint)keep);
 }
+// bloom: claros em 1/4 da tela, desfoque 2x (H+V), em g_fx_tex[FX_B1]
+static void fx_bloom(GLuint src, int sw, int sh) {
+    int bw = g_fx_w[FX_B1], bh = g_fx_h[FX_B1];
+    g_where = "pos: bloom";
+    GLuint P = fx_pass(g_fx_bright, g_fx_fb[FX_B1], src, bw, bh);
+    U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "thr", fx.threshold / 100.0);
+    fx_quad();
+    for (int k = 0; k < 2; k++) {
+        P = fx_pass(g_fx_blur, g_fx_fb[FX_B2], g_fx_tex[FX_B1], bw, bh); U2(P, "dir", 1.0 / bw, 0); fx_quad();
+        P = fx_pass(g_fx_blur, g_fx_fb[FX_B1], g_fx_tex[FX_B2], bw, bh); U2(P, "dir", 0, 1.0 / bh); fx_quad();
+    }
+}
+// fim da cena (limpeza da profundidade, antes do HUD): o bloom sai só da cena, sem o HUD em volta dos ícones
+// (medalhões, relógio, moeda ficavam com uma auréola clara); no fim do quadro ele é só misturado
+static void fx_scene_bloom(void) {
+    if (!g_fx_ok || !fx.on || g_fx_bypass || fx.bloom <= 0 || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    if (g_fx_w[FX_FULL] != g_fbo_w || g_fx_h[FX_FULL] != g_fbo_h) return;
+    GLint fb = 0; glGetIntegerv(0x8CA6 /* GL_FRAMEBUFFER_BINDING */, &fb);
+    if ((GLuint)fb != g_fbo) return;
+    const char *w = g_where;
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    GLint tex0 = 0; y_ActiveTexture(GL_TEXTURE0_); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST);
+    glDisable(GL_CULL_FACE); glDisable(GL_COLOR_LOGIC_OP); glDisable(GL_DITHER); glDisable(GL_FOG);
+    glColorMask(1, 1, 1, 1); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]);
+    x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    GLuint src = g_fx_tex[FX_FULL]; int sw = g_fx_w[FX_FULL], sh = g_fx_h[FX_FULL];
+    if (g_S > 1) {
+        g_where = "pos: reducao da cena";
+        GLuint P = fx_pass(g_fx_down, g_fx_fb[FX_HALF], src, g_winw, g_winh);
+        U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "S", g_S);
+        fx_quad();
+        src = g_fx_tex[FX_HALF]; sw = g_winw; sh = g_winh;
+    }
+    fx_bloom(src, sw, sh);
+    y_UseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    glPopAttrib();
+    g_where = w;
+    g_fx_bloom_scene = 1;
+    static int nl; if (!nl++) logf_("pos-processamento: bloom so da cena (sem o HUD)");
+}
 static void fx_run(void) {
     fb_state_dump();
     // o glPopAttrib do fim devolve o draw buffer do framebuffer em uso no push (COLOR_ATTACHMENT0 da imagem interna):
@@ -977,18 +1031,10 @@ static void fx_run(void) {
         fx_quad();
         src = g_fx_tex[FX_HALF]; sw = g_winw; sh = g_winh;
     }
-    int bw = g_fx_w[FX_B1], bh = g_fx_h[FX_B1];
     int on = !g_fx_bypass;
-    if (fx.bloom > 0 && on) {                        // bloom: claros em 1/4 da tela, desfoque 2x (H+V)
-        g_where = "pos: bloom";
-        P = fx_pass(g_fx_bright, g_fx_fb[FX_B1], src, bw, bh);
-        U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "thr", fx.threshold / 100.0);
-        fx_quad();
-        for (int k = 0; k < 2; k++) {
-            P = fx_pass(g_fx_blur, g_fx_fb[FX_B2], g_fx_tex[FX_B1], bw, bh); U2(P, "dir", 1.0 / bw, 0); fx_quad();
-            P = fx_pass(g_fx_blur, g_fx_fb[FX_B1], g_fx_tex[FX_B2], bw, bh); U2(P, "dir", 0, 1.0 / bh); fx_quad();
-        }
-    }
+    if (fx.bloom > 0 && on && !g_fx_bloom_scene) fx_bloom(src, sw, sh);   // quadro sem a limpeza do HUD: tudo
+    int hud = g_hud_cov && on;
+    frame_flags_reset();
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, g_fx_tex[FX_B1]);
     y_ActiveTexture(GL_TEXTURE0_);
     g_where = "pos: final na janela";
@@ -997,7 +1043,7 @@ static void fx_run(void) {
     U2(P, "px", 1.0 / sw, 1.0 / sh);
     U1(P, "sharp", on ? fx.sharpen / 100.0 : 0); U1(P, "bloom", on ? fx.bloom / 100.0 : 0);
     U1(P, "con", on ? fx.contrast / 100.0 : 1); U1(P, "sat", on ? fx.saturation / 100.0 : 1); U1(P, "vig", on ? fx.vignette / 100.0 : 0);
-    U1(P, "gam", on ? 100.0 / fx.brightness : 1);
+    U1(P, "gam", on ? 100.0 / fx.brightness : 1); U1(P, "hud", hud ? 1 : 0);
     fx_quad();
     y_UseProgram(0);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
@@ -1207,10 +1253,12 @@ static void va_run(VA_RECT r) {
     glPopAttrib();
     if (!g_va_runs++) logf_("menu Video: ajuste na cena ligado (matiz %.0f, saturacao %.2f, brilho %.2f)", hue, sat, val);
 }
-static void va_scene_end(void) {                     // limpeza só da profundidade: fim da cena, antes do HUD
+// limpeza só da profundidade: fim da cena, antes do HUD. 1 = havia cena nova (3D fora do HUD) desde a última
+static int va_scene_end(void) {
     VA_RECT r;
-    if (!vas_scene_end(&g_vas, g_fbo_w, g_fbo_h, &r)) { va_why(0, "sem 3D desde a limpeza"); return; }
+    if (!vas_scene_end(&g_vas, g_fbo_w, g_fbo_h, &r)) { va_why(0, "sem 3D desde a limpeza"); return 0; }
     va_run(r);
+    return 1;
 }
 static void va_frame_end(void) {                     // quadro com 3D e sem aquela limpeza (a cena não foi ajustada)
     VA_RECT r;
@@ -1294,7 +1342,7 @@ static int swap_skip(void) {
     rec_close();
     int skip = g_pacer_ran && ip_active();
     g_pacer_ran = 0;
-    if (skip) { g_swap_skipped = 1; vas_frame_reset(&g_vas); after_swap(); }
+    if (skip) { g_swap_skipped = 1; vas_frame_reset(&g_vas); frame_flags_reset(); after_swap(); }
     return skip;
 }
 static void toon_live(void);
@@ -3403,7 +3451,7 @@ static const char *toon_fs_blur =                  // desfoque que respeita a pr
 static const char *toon_fs_aocomp =
     "#version 110\n"
     "uniform sampler2D atex; uniform sampler2D dtex; uniform sampler2D stex; uniform sampler2D mtex;\n"
-    "uniform float strength, sun, bounce, usescene, view;\n"
+    "uniform sampler2D htex; uniform float strength, sun, bounce, usescene, view, hud;\n"
     "varying vec2 uv;\n"
     "void main() {\n"
     "  float dz = texture2D(dtex, uv).r; vec4 a = texture2D(atex, uv);\n"
@@ -3417,6 +3465,8 @@ static const char *toon_fs_aocomp =
     "  if (dz >= 0.9999 || dz * 65536.0 <= 30.0) discard;\n"   // colado na câmera: a profundidade do HUD (0) não o separaria
     "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"
     "  vec3 f = clamp(fs * (1.0 - strength * occ) * fb, 0.0, 2.0);\n"
+    // HUD por cima: a luz só no que a cena ainda mostra (o alfa guarda a cobertura; a mistura comum deixa a²)
+    "  if (hud > 0.5) f = mix(f, vec3(1.0), sqrt(clamp(texture2D(htex, uv).a, 0.0, 1.0)));\n"
     "  if (max(max(abs(f.r - 1.0), abs(f.g - 1.0)), abs(f.b - 1.0)) < 0.002) discard;\n"   // neutro: 128/255 não é 1
     "  gl_FragColor = vec4(0.5 * f, 1.0);\n"
     "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"
@@ -3469,6 +3519,22 @@ static void toon_snap(void) {
         if (e != GL_NO_ERROR) { g_toon_scn_ok = 0; logf_("contorno: copia da profundidade da cena recusada (%04x): efeitos na frente nao cobrem o traco", e); return; }
     }
     g_toon_snap_ok = 1;
+}
+// fim da cena (limpeza da profundidade com cena nova): zera o alfa do alvo; o HUD que vem depois deixa nele a
+// cobertura (a² na mistura comum, 1 no opaco), que a luz do cenário e o bloom usam no fim do quadro para não passar
+// por cima dele. Sem o pós-processamento não há onde ler o alfa: a luz fica com o teste de profundidade de antes
+static void hud_mark(void) {
+    g_hud_cov = 0;
+    if (!g_fx_ok || !fx.on || g_fx_bypass || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    if (!(toon_light_on() && g_toon_ao_ok) && fx.bloom <= 0) return;
+    GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb);
+    if ((GLuint)fb != g_fbo) return;
+    glPushAttrib(GL_COLOR_BUFFER_BIT | GL_SCISSOR_BIT);
+    glDisable(GL_SCISSOR_TEST); glColorMask(0, 0, 0, 1);
+    (r_ClearColor ? r_ClearColor : glClearColor)(0, 0, 0, 0);
+    r_Clear(GL_COLOR_BUFFER_BIT);
+    glPopAttrib();
+    g_hud_cov = 1;
 }
 // sombras de contato: dois alvos RGBA8 em meia resolução da janela (oclusão, e o desfoque em ping-pong)
 static void toon_ao_off(const char *why) {
@@ -3621,11 +3687,24 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
         y_Uniform2f(u_dir, pass ? 0.f : 1.f, pass ? 1.f : 0.f);
         fx_quad();
     }
+    // o HUD que o jogo desenhou depois da cena: a profundidade dele recortava a luz pelo retângulo de cada figura,
+    // com a sombra suave junto (uma auréola sem luz em volta dos medalhões, do relógio, da moeda). Com a cobertura no
+    // alfa, a luz sai na proporção do que o HUD deixa ver, e o teste de profundidade só fica sem ela
+    int hud = g_hud_cov && g_toon_view < 3 && g_fx_ok && g_fx_fb[FX_FULL] && g_fx_w[FX_FULL] == g_fbo_w && g_fx_h[FX_FULL] == g_fbo_h;
+    if (hud) {
+        x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]);
+        x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
     glViewport(0, 0, g_fbo_w, g_fbo_h);
-    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
+    if (hud) glDisable(GL_DEPTH_TEST); else { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); }
+    glDepthMask(GL_FALSE);
     if (g_toon_view >= 3) glDisable(GL_BLEND); else { glEnable(GL_BLEND); glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR); glColorMask(1, 1, 1, 0); }   // modulação 2×
     y_UseProgram(g_toon_comp);
+    y_ActiveTexture(GL_TEXTURE0_ + 4); glBindTexture(GL_TEXTURE_2D, hud ? g_fx_tex[FX_FULL] : 0);
+    y_Uniform1i(y_GetUniformLocation(g_toon_comp, "htex"), 4);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "hud"), hud ? 1.f : 0.f);
+    { static int nl; if (hud && !nl++) logf_("sombras de contato e luz: HUD pela cobertura (alfa), sem aureola em volta"); }
     y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
     y_Uniform1i(y_GetUniformLocation(g_toon_comp, "mtex"), 3);
     y_Uniform1f(y_GetUniformLocation(g_toon_comp, "sun"), cfg.toon_sun / 100.f);
@@ -3663,8 +3742,9 @@ static void toon_frame_run(int interp) {
     int do_ink = cfg.toon_outline && g_toon_edge && g_toon_view < 3 && (nobj || g_toon_view == 1 || g_toon_view == 2);
     int do_ao = toon_light_on() && g_toon_ao_ok && g_toon_view != 1 && g_toon_view != 2;
     if (!do_ink && !do_ao) return;
-    GLint fb = 0, tex0 = 0, tex1 = 0, tex2 = 0, tex3 = 0;
+    GLint fb = 0, tex0 = 0, tex1 = 0, tex2 = 0, tex3 = 0, tex4 = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    y_ActiveTexture(GL_TEXTURE0_ + 4); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex4);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2);
     y_ActiveTexture(GL_TEXTURE0_ + 3); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex3); y_ActiveTexture(GL_TEXTURE0_);
@@ -3729,7 +3809,7 @@ static void toon_frame_run(int interp) {
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
     glViewport(0, 0, g_fbo_w, g_fbo_h);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
-    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glColorMask(1, 1, 1, 0);
     y_UseProgram(g_toon_edge);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
@@ -3752,6 +3832,7 @@ static void toon_frame_run(int interp) {
     fx_quad();
     }
     y_UseProgram(0);
+    y_ActiveTexture(GL_TEXTURE0_ + 4); glBindTexture(GL_TEXTURE_2D, (GLuint)tex4);
     y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, (GLuint)tex3);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, (GLuint)tex2);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
