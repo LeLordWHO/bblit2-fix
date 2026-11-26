@@ -29,6 +29,7 @@
 #include "menu16.h"
 #include "load16.h"
 #include "som16.h"
+#include "gamelog.h"
 #include "fx.h"
 #include "glnames.h"
 
@@ -165,6 +166,36 @@ static int patch_bytes(DWORD va, const char *expect, int n, const char *repl) {
     FlushInstructionCache(GetCurrentProcess(), p, n);
     logf_("patch %08lx aplicado", va);
     return 1;
+}
+
+// ---------------------------------------------------------------- mensagens de depuração do próprio jogo
+// O printf de depuração do jogo (0x40ae00, 164 chamadas: "Last Texture id to high", "Nombre de textures loadees",
+// "SoundFXBuffer too small"...) e o aviso de erro (0x40aca0) foram compilados vazios. Com debug=1 o mod os desvia para
+// o log. O texto só é lido se estiver nos dados do exe; os %s, só se forem texto legível (gamelog.c).
+static const char *gl_str_at(unsigned a) {
+    const char *s = (const char *)(size_t)a;
+    return a >= 0x10000 && !IsBadStringPtrA(s, 512) ? s : NULL;
+}
+static void game_say(const char *tag, const char *fmt, const unsigned *args) {
+    static int n, rep; static char last[256];
+    DWORD a = (DWORD)(size_t)fmt;
+    if (a < 0x481000 || a >= 0x640000 || IsBadStringPtrA(fmt, 512)) return;   // o jogo também chama 0x40ae00 com números
+    char buf[256]; int len = gl_format(buf, sizeof buf, fmt, args, 8, gl_str_at);
+    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ')) buf[--len] = 0;
+    if (!len) return;
+    if (!strcmp(buf, last)) { rep++; return; }
+    if (rep) { if (n < 600) logf_("jogo: (a anterior mais %d vez(es))", rep); rep = 0; }
+    snprintf(last, sizeof last, "%s", buf);
+    if (n++ < 600) logf_("jogo%s: %s", tag, buf);
+}
+static void __cdecl game_dbg(const char *fmt, ...) { game_say("", fmt, (const unsigned *)(&fmt + 1)); }
+static int __cdecl game_err(const char *msg, ...) { game_say(" (erro)", msg, (const unsigned *)(&msg + 1)); return 1; }
+static void game_log_install(void) {
+    char j[5]; DWORD rel;
+    j[0] = (char)0xE9; rel = (DWORD)(ULONG_PTR)game_dbg - (0x40ae00 + 5); memcpy(j + 1, &rel, 4);
+    patch_bytes(0x40ae00, "\xc3\x90\x90\x90\x90", 5, j);
+    j[0] = (char)0xE9; rel = (DWORD)(ULONG_PTR)game_err - (0x40aca0 + 5); memcpy(j + 1, &rel, 4);
+    patch_bytes(0x40aca0, "\xb8\x01\x00\x00\x00", 5, j);
 }
 
 static DWORD crc32_buf(DWORD crc, const BYTE *p, size_t n) {
@@ -657,6 +688,16 @@ static void after_swap(void) {
         char sb[48] = ""; if (stalls) snprintf(sb, sizeof sb, "; %d parada(s) acima de 1 s fora da conta", stalls);
         logf_("fps: %.1f (jogo %dx%d, janela %dx%d, interno x%d); 1%% pior %.1f em %d quadros%s", (g_frames - f0) * 1000.0 / (now - t0),
               g_gw, g_gh, g_winw, g_winh, g_S, low, g_ftn, sb);
+        if (cfg.debug) {                                 // limites internos do jogo (texturas e efeitos sonoros da fase)
+            static int last[5] = { -1, -1, -1, -1, -1 };
+            int v[5] = { *(volatile int *)0x4d07a0, *(volatile int *)0x48838c, *(volatile int *)0x488390, *(volatile int *)0x4d079c,
+                         *(volatile short *)0x63bb7a };
+            if (memcmp(v, last, sizeof v)) {
+                memcpy(last, v, sizeof v);
+                logf_("jogo: ultimo id de textura %d, variantes (desce de 990) em %d, de arquivo (sobe de 991) em %d, texturas %d; efeitos sonoros %d de 162",
+                      v[0], v[1], v[2], v[3], v[4]);
+            }
+        }
         t0 = now; f0 = g_frames; g_ftn = 0;
     }
     // qualidade automática: com foco no jogo, se não segurar ~30 fps por 5 janelas de 2 s (10 s), reduz o antisserrilhado
@@ -7542,6 +7583,7 @@ static void init(HMODULE self) {
     if (!r_GetProcAddress) r_GetProcAddress = GetProcAddress;
     if (!r_LoadLibraryA) r_LoadLibraryA = LoadLibraryA;
 
+    if (cfg.debug) game_log_install();                 // printf de depuração do jogo -> log
     if (cfg.unlock_joy || aj.on)  // jb 0x40f1a0 ("Joystick are not supported in WinNT") -> nops
         patch_bytes(0x40ef48, "\x0f\x82\x52\x02\x00\x00", 6, "\x90\x90\x90\x90\x90\x90");
     if (aj.on) {
