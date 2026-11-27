@@ -16,33 +16,34 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hud import write_bmp32, read_bmp32   # noqa: E402
-from menu16x9 import ring_center, label_mask, erase, nonblue_sprite, glow_sprite, premul, render_label, _over, REF_W   # noqa: E402
+from menu16x9 import (ring_center, label_mask, erase, nonblue_sprite, glow_sprite, premul, render_label, _over,   # noqa: E402
+                      rebuild_core, polar_fill, REF_W)
 
 ACOES = ['Correr', 'Recuar', 'Esquerda', 'Direita', 'Saltar', 'Chutar', 'Ponta dos pés / Careta', 'Chamar Herói',
          'Mudar de Herói', 'Ação', 'Visão Primeira Pessoa', 'Câmera para a esquerda', 'Câmera para a direita']
 OPCOES = ['Jogador 1', 'Jogador 2', 'Teclado', 'Joystick']
 ROTULOS = ['Jogador configurar:', 'Tipo de controle:']
 
-# caixas na imagem de referência (1344x756), medidas na arte; as alturas são as das letras (preenchimento, sem o
+# caixas na imagem de referência (1344x756), medidas na arte; as larguras e os topos são os das letras (preenchimento, sem o
 # contorno escuro)
 CTL = {
     'ref': (1344, 756),
-    'titulo': {'text': 'CONTROLES', 'box': (518, 16, 826, 70), 'topo': 22, 'altura': 41,
+    'titulo': {'text': 'CONTROLES', 'box': (518, 16, 826, 70), 'topo': 22, 'largura': 294,
                'colors': ((248, 204, 112), (226, 152, 70))},
     'joystick': (218, 40, 402, 226),
     'painel': [(136, 172, 1208, 598), (494, 80, 1208, 721)],      # as duas partes do degrau, com a moldura
     'rotulos': [{'nome': ROTULOS[0], 'box': (170, 249, 494, 297), 'x': 176, 'topo': 255},
                 {'nome': ROTULOS[1], 'box': (170, 424, 442, 471), 'x': 176, 'topo': 430}],
-    'rotulo_altura': 35,                                          # "Tipo de controle:" com a perna do p
+    'rotulo_largura': 312,                                        # "Jogador configurar:" 
     'opcoes': [{'nome': OPCOES[0], 'caixa': (208, 282, 262, 336), 'texto': (258, 292, 420, 342), 'quadrado': (225, 299)},
                {'nome': OPCOES[1], 'caixa': (208, 338, 262, 384), 'texto': (258, 343, 424, 392), 'quadrado': (226, 347)},
                {'nome': OPCOES[2], 'caixa': (208, 458, 262, 512), 'texto': (258, 466, 392, 512), 'quadrado': (225, 475)},
                {'nome': OPCOES[3], 'caixa': (208, 514, 262, 560), 'texto': (258, 518, 400, 566), 'quadrado': (226, 522)}],
     'quadrado': 24,                                               # lado da caixinha
-    'opcao_x': 262, 'opcao_altura': 37,                           # "Teclado"
-    'voltar': {'nome': 'Voltar', 'icone': (228, 600, 336, 688), 'rotulo': (218, 706, 332, 748), 'topo': 713, 'altura': 28},
+    'opcao_x': 263, 'opcao_largura': 154, 'opcao_topo': (304, 351, 478, 525),   # "Jogador 2"; topo das letras
+    'voltar': {'nome': 'Voltar', 'icone': (228, 600, 336, 688), 'rotulo': (218, 706, 332, 748), 'topo': 713, 'largura': 99},
     'linhas': {'nome_x': 578, 'y0': 114.0, 'passo': 47.4, 'tecla_fim': 1128, 'tecla_x0': 985, 'faixa': (562, 1150),
-               'area': (568, 94, 1142, 712), 'altura_nome': 29, 'altura_tecla': 28},
+               'area': (568, 94, 1142, 712), 'largura_nome': 380, 'largura_tecla': 104},   # "Câmera para a esquerda", "DOWN"
     'aviso': {'centro': (852, 737), 'largura': 700},
     'cor_nomes': ((248, 202, 120), (240, 188, 104)),
     'cor_nomes_hl': ((255, 240, 140), (255, 196, 50)),
@@ -65,19 +66,31 @@ def _fill_box(pm):
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
-def fit_label(text, fill_h, font_path, colors, hl=False):
-    """rótulo cuja altura das letras (preenchimento) é fill_h px; devolve a imagem, a letra (cap) usada e a caixa das
-    letras na imagem"""
-    cap = fill_h * 0.75
-    for _ in range(2):
+def fit_label(text, target, font_path, colors, hl=False, by='w'):
+    """rótulo cujas letras (o preenchimento, sem o contorno) têm target px de largura (by='w') ou de altura (by='h');
+    devolve a imagem, a letra (cap) usada e a caixa das letras na imagem. A largura medida na arte é a medida mais
+    firme (a altura muda com acento, perna e brilho)"""
+    i = 2 if by == 'w' else 3
+    cap = target * (0.75 if by == 'h' else 0.12)
+    for _ in range(3):
         img, _top = render_label(text, cap, font_path, hl, colors=colors)
         fb = _fill_box(img)
-        h = fb[3] - fb[1]
-        if h <= 0:
+        size = fb[i] - fb[i - 2]
+        if size <= 0:
             break
-        cap *= fill_h / h
+        cap *= target / size
     img, _top = render_label(text, cap, font_path, hl, colors=colors)
     return img, cap, _fill_box(img)
+
+
+def key_cap(font_path, text, width):
+    """altura da maiúscula (H) da fonte em que text tem as letras com width px de largura (as teclas do mod)"""
+    probe = ImageFont.truetype(font_path, 200)
+    l, t, r, b = probe.getbbox(text)
+    size = 200 * width / max(1, r - l)
+    font = ImageFont.truetype(font_path, max(6, int(round(size))))
+    hb = font.getbbox('H')
+    return hb[3] - hb[1]
 
 
 def _band(w, h, rgb, alpha):
@@ -154,11 +167,28 @@ def build_controles16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     near_t = cv2.dilate(in_t.astype(np.uint8), np.ones((2 * m + 1, 2 * m + 1), np.uint8)) > 0
     src = inner & ~near_t & ~keep
     del busy
-    plate = erase(plate, in_t, src, center, keep, np.zeros((h, w), bool), sx)
+    # perto do centro dos anéis o texto cobre todos os ângulos de um raio (sem fonte, o polar deixaria o texto): o
+    # disco do meio é refeito pelo perfil dos anéis (mediana dos pixels azuis de cada raio)
+    yy, xx = np.mgrid[0:h, 0:w]
+    rr = np.hypot(xx - center[0], yy - center[1]).astype(np.int32)
+    rmax = int(min(260 * k, rr[~inner].min() - 10 * k)) if (~inner).any() else int(260 * k)
+    cnt = np.bincount(rr[src], minlength=rmax + 1)[:rmax + 1]
+    circ = np.maximum(1.0, 2 * np.pi * np.arange(rmax + 1))
+    poor = np.where(cnt / circ < 0.05)[0]
+    if len(poor):
+        R = int(poor.max() + 8 * k)
+        plate = rebuild_core(plate, center, R, keep | ~inner, feather=max(4, int(8 * k)))
+        log('controles 16:9: disco do meio refeito até o raio %d' % R)
+    # só os anéis (o polar segue a luz ao longo de cada anel); a diferença completada por inpaint, como no erase,
+    # deixava blocos no painel onde as linhas de texto eram compridas
+    model = polar_fill(plate, in_t, src, center).astype(np.float32)
+    fe = max(1.0, 4.0 * sx)
+    wgt = (np.clip(cv2.distanceTransform(in_t.astype(np.uint8), cv2.DIST_L2, 5) / fe, 0, 1))[..., None]
+    plate = np.clip(plate.astype(np.float32) * (1 - wgt) + model * wgt + 0.5, 0, 255).astype(np.uint8)
 
     # título nítido no fundo
     T = CTL['titulo']
-    lab, _cap, fb = fit_label(T['text'], T['altura'] * k, font_path, T['colors'])
+    lab, _cap, fb = fit_label(T['text'], T['largura'] * k, font_path, T['colors'])
     cx = (tbox[0] + tbox[2]) / 2
     plate = _over(plate, lab, int(round(cx - (fb[0] + fb[2]) / 2)), int(round(T['topo'] * k - fb[1])))
 
@@ -171,8 +201,8 @@ def build_controles16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     y0 = int(round(L['y0'] * k))
     lines = ['; Controles 16:9 (tools/hd_menu/controles16x9.py): posições em pixels de fundo.bmp',
              '[fundo]', 'w=%d' % w, 'h=%d' % h, 'centro=%.0f,%.0f' % center]
-    # nomes das ações: a mesma letra para todos ("Correr" na altura da arte), cap no meio da vaga
-    _i, ncap, _fb = fit_label(ACOES[0], L['altura_nome'] * k, font_path, CTL['cor_nomes'])
+    # nomes das ações: a mesma letra para todos ("Câmera para a esquerda" na largura da arte), cap no meio da vaga
+    _i, ncap, _fb = fit_label(ACOES[11], L['largura_nome'] * k, font_path, CTL['cor_nomes'])
     acts = []
     for a, nome in enumerate(ACOES):
         im, top = render_label(nome, ncap, font_path, False, colors=CTL['cor_nomes'])
@@ -185,15 +215,15 @@ def build_controles16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     bx0, bx1 = int(round(L['faixa'][0] * k)), int(round(L['faixa'][1] * k))
     write_bmp32(os.path.join(out, 'faixa.bmp'), _band(bx1 - bx0, band_h, (255, 255, 255), 0.22))
     write_bmp32(os.path.join(out, 'faixa_dourada.bmp'), _band(bx1 - bx0, band_h, (255, 196, 60), 0.50))
-    key_cap = int(round(L['altura_tecla'] * k * 0.80))            # altura da maiúscula, sem a sobra do contorno
+    kcap = key_cap(font_path, 'DOWN', L['largura_tecla'] * k)     # a mesma largura do "DOWN" da arte
     lines += ['[linhas]', 'nome_x=%d' % name_x, 'tecla_x0=%d' % int(round(L['tecla_x0'] * k)),
               'tecla_fim=%d' % int(round(L['tecla_fim'] * k)), 'y=%d' % y0, 'passo=%d' % int(round(pitch)),
-              'letra=%d' % key_cap, 'faixa=%d,%d,%d' % (bx0, bx1, band_h)]
+              'letra=%d' % kcap, 'faixa=%d,%d,%d' % (bx0, bx1, band_h)]
     for a, (nome, dx, dy) in enumerate(acts):
         lines += ['[acao%d]' % a, 'nome=%s' % nome, 'desloc=%d,%d' % (dx, dy)]
 
     # rótulos (mesma letra para os dois)
-    _i, rcap, _fb = fit_label(ROTULOS[1], CTL['rotulo_altura'] * k, font_path, CTL['cor_rotulos'])
+    _i, rcap, _fb = fit_label(ROTULOS[0], CTL['rotulo_largura'] * k, font_path, CTL['cor_rotulos'])
     for i, r in enumerate(CTL['rotulos']):
         im, top = render_label(r['nome'], rcap, font_path, False, colors=CTL['cor_rotulos'])
         fb = _fill_box(im)
@@ -205,14 +235,16 @@ def build_controles16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     q = CTL['quadrado']
     def box_sprite(o):
         sx0, sy0 = o['quadrado']
-        cb = S((sx0 - 16, sy0 - 16, sx0 + q + 10, sy0 + q + 12))
+        cb = S((sx0 - 6, sy0 - 10, sx0 + q + 10, sy0 + q + 12))   # sem a perna do g do rótulo de cima
         a = nonblue_sprite(img, cb, 40)
+        cut = S((sx0 + 12, sy0 - 4))                              # acima e à esquerda do quadrado: só o rótulo de
+        a[:max(0, cut[1] - cb[1]), :max(0, cut[0] - cb[0])] = 0    # cima (o traço do "✓" sobe à direita)
         return premul(img[cb[1]:cb[3], cb[0]:cb[2]].astype(np.float32), a), cb
     on, _cb = box_sprite(CTL['opcoes'][0])
     off, _cb = box_sprite(CTL['opcoes'][1])
     write_bmp32(os.path.join(out, 'caixa_on.bmp'), on)
     write_bmp32(os.path.join(out, 'caixa.bmp'), off)
-    _i, ocap, _fb = fit_label(OPCOES[2], CTL['opcao_altura'] * k, font_path, CTL['cor_normal'])
+    _i, ocap, _fb = fit_label(OPCOES[1], CTL['opcao_largura'] * k, font_path, CTL['cor_normal'])
     for i, o in enumerate(CTL['opcoes']):
         ims = {}
         for suf, col in (('', CTL['cor_normal']), ('_on', CTL['cor_on']), ('_off', CTL['cor_off'])):
@@ -220,16 +252,16 @@ def build_controles16x9(ref_path, bin_dir, font_path, log=print, cache=None):
             write_bmp32(os.path.join(out, 'opcao%d%s.bmp' % (i, suf)), ims[suf])
         fb = _fill_box(ims[''])
         sx0, sy0 = o['quadrado']
-        ty = int(round((sy0 + q / 2 - 9) * k))                    # topo das letras: 9 px acima do meio da caixinha
+        ty = int(round(CTL['opcao_topo'][i] * k))                 # topo das letras na arte
         tx = int(round(CTL['opcao_x'] * k))
-        box = S((sx0 - 16, sy0 - 16, sx0 + q + 10, sy0 + q + 12))
+        box = S((sx0 - 6, sy0 - 10, sx0 + q + 10, sy0 + q + 12))
         area = (box[0], min(box[1], ty) - 4, tx + (fb[2] - fb[0]) + 8, max(box[3], ty + (fb[3] - fb[1])) + 4)
         lines += ['[opcao%d]' % i, 'nome=%s' % o['nome'], 'caixa=%d,%d' % (box[0], box[1]),
                   'texto=%d,%d' % (tx - fb[0], ty - fb[1]), 'area=%d,%d,%d,%d' % area]
 
     # aviso de espera
     A = CTL['aviso']
-    lines += ['[aviso]', 'centro=%d,%d' % _scale(A['centro'], k), 'letra=%d' % int(round(key_cap * 0.82)),
+    lines += ['[aviso]', 'centro=%d,%d' % _scale(A['centro'], k), 'letra=%d' % int(round(kcap * 0.82)),
               'largura=%d' % int(round(A['largura'] * k))]
 
     # Voltar: como no Som
@@ -238,7 +270,7 @@ def build_controles16x9(ref_path, bin_dir, font_path, log=print, cache=None):
     write_bmp32(os.path.join(out, 'icone.bmp'), premul(img[vi[1]:vi[3], vi[0]:vi[2]].astype(np.float32), a))
     vg, vpad = glow_sprite(a, grow=max(3, int(10 * sx)), blur=max(2, int(14 * sx)), strength=1.0)
     write_bmp32(os.path.join(out, 'brilho.bmp'), vg)
-    lbl, vcap, vfb = fit_label(V['nome'], V['altura'] * k, font_path, CTL['cor_voltar'])
+    lbl, vcap, vfb = fit_label(V['nome'], V['largura'] * k, font_path, CTL['cor_voltar'])
     lhl, _t = render_label(V['nome'], vcap, font_path, True)
     write_bmp32(os.path.join(out, 'rotulo.bmp'), lbl)
     write_bmp32(os.path.join(out, 'rotulo_hl.bmp'), lhl)
