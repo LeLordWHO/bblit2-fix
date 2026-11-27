@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>B4 · escolha das texturas</title>
+<style>
+  :root { color-scheme: dark; --fundo:#1b1c20; --cartao:#26282e; --texto:#e8e6e1; --apagado:#9a978f; --ouro:#e7b43a; --verde:#5fbf7a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:15px/1.4 system-ui, sans-serif; }
+  header { display:flex; gap:16px; align-items:center; padding:10px 16px; background:#121317; position:sticky; top:0; z-index:2; }
+  header b { color:var(--ouro); }
+  select, button, textarea { font:inherit; color:var(--texto); background:#30333a; border:1px solid #444; border-radius:6px; padding:4px 8px; }
+  main { padding:12px 16px; }
+  #info { display:flex; gap:18px; flex-wrap:wrap; align-items:baseline; margin-bottom:8px; }
+  #hash { font-family:ui-monospace, monospace; color:var(--apagado); }
+  .tag { background:#3a3d45; border-radius:4px; padding:1px 6px; font-size:13px; }
+  #desc { width:100%; min-height:44px; margin:6px 0 12px; }
+  #grade { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; }
+  .cand { background:var(--cartao); border-radius:10px; padding:8px; border:2px solid transparent; }
+  .cand.escolhida { border-color:var(--verde); }
+  .cand h3 { margin:0 0 6px; font-size:14px; font-weight:600; }
+  .cand h3 kbd { background:var(--ouro); color:#000; border-radius:4px; padding:0 6px; margin-right:6px; }
+  .quadro { width:100%; aspect-ratio:1; background-repeat:repeat; background-position:center; border-radius:6px;
+            background-size:contain; background-repeat:no-repeat; }
+  .quadro.pix { image-rendering:pixelated; }
+  .quadro.xadrez { background-color:#666; }
+  .xadrez-fundo { background-image:conic-gradient(#777 25%, #555 0 50%, #777 0 75%, #555 0); background-size:24px 24px; border-radius:6px; }
+  .falta { display:flex; align-items:center; justify-content:center; color:var(--apagado); aspect-ratio:1; }
+  #viz { margin-top:14px; display:flex; gap:12px; flex-wrap:wrap; }
+  #viz .par { background:var(--cartao); border-radius:8px; padding:6px; display:flex; gap:6px; align-items:center; }
+  #viz img { height:96px; image-rendering:pixelated; }
+  #ajuda { color:var(--apagado); font-size:13px; margin-top:12px; }
+  #status { margin-left:auto; color:var(--ouro); }
+  .aviso { color:#ff9b6b; }
+</style>
+</head>
+<body>
+<header>
+  <span>Pendentes: <b id="pend">…</b></span>
+  <label>Mostrar <select id="filtro">
+    <option value="pendentes">pendentes</option><option value="escolhidas">escolhidas</option>
+    <option value="aviso">com aviso de emenda</option><option value="tipo:repete">que se repetem</option>
+    <option value="tipo:alfa">com recorte</option><option value="tipo:texto">placas</option>
+    <option value="tipo:personagem">personagens</option><option value="tipo:pequena">pequenas</option>
+  </select></label>
+  <span id="pos"></span>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="info"><span id="hash"></span><span id="tam"></span><span id="tipos"></span><span id="esc"></span><span id="av" class="aviso"></span></div>
+  <textarea id="desc" placeholder="descrição (E para editar; Ctrl+Enter refaz a klein com ela)"></textarea>
+  <div id="grade"></div>
+  <div id="viz"></div>
+  <div id="ajuda">
+    <b>1</b> original · <b>2</b> Fiel · <b>3</b> klein · <b>4</b> klein + cor — escolhe e passa para a próxima ·
+    <b>←/→</b> anda · <b>R</b> nova semente · <b>E</b> editar a descrição · <b>H</b> cores em hex no pedido ·
+    <b>P</b> pular (fica a original) · <b>Z</b> desfazer · <b>T</b> ver repetida 3x3
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let lista = [], i = 0, atual = null, lado = false, timer = null;
+const NOMES = [['original', 'Original', 1], ['fiel', 'Fiel', 2], ['klein', 'klein', 3], ['klein_cor', 'klein + cor', 4]];
+
+async function api(caminho, corpo) {
+  const r = await fetch(caminho, corpo === undefined ? {} :
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((j && j.erro) || ('erro ' + r.status));
+  return j;
+}
+function arquivo(nome, s) {
+  return {original: 'orig.png', fiel: 'fiel.png', klein: `klein_${s}.png`, klein_cor: `klein_${s}_cor.png`}[nome];
+}
+function status(t) { $('status').textContent = t || ''; }
+
+async function carregarLista(manterH) {
+  lista = await api('/api/lista?filtro=' + encodeURIComponent($('filtro').value));
+  i = Math.max(0, manterH ? lista.findIndex(x => x.h === manterH) : 0);
+  if (i < 0) i = 0;
+  await mostrar();
+}
+
+async function mostrar() {
+  clearInterval(timer);
+  if (!lista.length) { $('grade').innerHTML = '<p>Nada nesta lista.</p>'; $('pos').textContent = ''; atual = null; return; }
+  const h = lista[i].h;
+  atual = await api('/api/textura/' + h);
+  const e = atual.entrada;
+  $('pend').textContent = atual.pendentes;
+  $('pos').textContent = `${i + 1} de ${lista.length}`;
+  $('hash').textContent = h;
+  $('tam').textContent = `${e.tam[0]}x${e.tam[1]}`;
+  $('tipos').innerHTML = e.tipo.map(t => `<span class="tag">${t}</span>`).join(' ') + (e.cores ? ' <span class="tag">cores hex</span>' : '');
+  $('esc').textContent = e.escolha ? 'escolhida: ' + e.escolha : '';
+  $('av').textContent = atual.aviso ? 'a klein ficou com mais emenda que a Fiel' : '';
+  $('desc').value = e.descricao;
+  const quadros = atual.grupo.length > 1 && e.grupo && e.grupo.tipo === 'animada' ? atual.grupo : [h];
+  $('grade').innerHTML = '';
+  for (const [nome, titulo, n] of NOMES) {
+    const arq = arquivo(nome, e.semente), tem = atual.candidatas.includes(arq);
+    const c = document.createElement('div');
+    c.className = 'cand' + (e.escolha === nome ? ' escolhida' : '');
+    c.innerHTML = `<h3><kbd>${n}</kbd>${titulo}</h3>`;
+    const fundo = document.createElement('div');
+    if (e.tipo.includes('alfa')) fundo.className = 'xadrez-fundo';
+    if (tem) {
+      const q = document.createElement('div');
+      q.className = 'quadro' + (nome === 'original' ? ' pix' : '');
+      q.dataset.arq = arq;
+      fundo.appendChild(q);
+    } else {
+      fundo.innerHTML = `<div class="falta">sem esta candidata${nome.startsWith('klein') ? ' (R gera)' : ''}</div>`;
+    }
+    c.appendChild(fundo); $('grade').appendChild(c);
+  }
+  let k = 0;
+  const pintar = () => {
+    const hq = quadros[k % quadros.length]; k++;
+    for (const q of document.querySelectorAll('.quadro')) {
+      q.style.backgroundImage = `url(/img/${hq}/${q.dataset.arq})`;
+      q.style.backgroundSize = lado && e.tipo.includes('repete') ? '33.333% 33.333%' : 'contain';
+      q.style.backgroundRepeat = lado && e.tipo.includes('repete') ? 'repeat' : 'no-repeat';
+    }
+  };
+  pintar();
+  if (quadros.length > 1) timer = setInterval(pintar, 160);
+  $('viz').innerHTML = '';
+  for (const [a, b, ladoV] of atual.vizinhas) {
+    const outro = a === h ? b : a, d = document.createElement('div');
+    d.className = 'par';
+    const esq = a === h ? h : outro, dir = a === h ? outro : h;
+    d.innerHTML = `<span>vizinha (${ladoV}):</span><img src="/img/${esq}/orig.png"><img src="/img/${dir}/orig.png">`;
+    const bt = document.createElement('button');
+    bt.textContent = 'são um par';
+    bt.onclick = () => agir(() => api('/api/grupo', {h, outro, tipo: 'vizinhas'}), false);
+    d.appendChild(bt); $('viz').appendChild(d);
+  }
+}
+
+async function agir(f, avancar) {
+  try {
+    status('…'); await f(); status('');
+    const h = lista[i] && lista[i].h;
+    lista = await api('/api/lista?filtro=' + encodeURIComponent($('filtro').value));
+    let j = lista.findIndex(x => x.h === h);
+    if (avancar) j = j < 0 ? i : j + 1;
+    i = Math.min(Math.max(j < 0 ? i : j, 0), Math.max(lista.length - 1, 0));
+    await mostrar();
+  } catch (err) { status(err.message); }
+}
+
+document.addEventListener('keydown', ev => {
+  if (!atual) return;
+  if (document.activeElement === $('desc')) {
+    if (ev.key === 'Enter' && ev.ctrlKey) {
+      ev.preventDefault(); $('desc').blur();
+      status('gerando a klein…');
+      agir(() => api('/api/refazer', {h: atual.h, descricao: $('desc').value}), false);
+    } else if (ev.key === 'Escape') $('desc').blur();
+    return;
+  }
+  const k = ev.key.toLowerCase();
+  if ('1234'.includes(k) && k.length === 1) agir(() => api('/api/escolher', {h: atual.h, escolha: NOMES[+k - 1][0]}), true);
+  else if (ev.key === 'ArrowRight') { i = Math.min(i + 1, lista.length - 1); mostrar(); }
+  else if (ev.key === 'ArrowLeft') { i = Math.max(i - 1, 0); mostrar(); }
+  else if (k === 'r') { status('gerando a klein…'); agir(() => api('/api/refazer', {h: atual.h}), false); }
+  else if (k === 'h') { status('gerando a klein…'); agir(() => api('/api/refazer', {h: atual.h, cores: !atual.entrada.cores}), false); }
+  else if (k === 'e') { ev.preventDefault(); $('desc').focus(); }
+  else if (k === 'p') agir(() => api('/api/pular', {h: atual.h}), true);
+  else if (k === 'z') agir(() => api('/api/desfazer', {}), false);
+  else if (k === 't') { lado = !lado; mostrar(); }
+});
+$('filtro').onchange = () => carregarLista();
+carregarLista();
+</script>
+</body>
+</html>
