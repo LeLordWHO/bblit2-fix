@@ -31,6 +31,6 @@ def test_dump_cortado_no_fim(tmp_path):
 
 def test_mesma_assinatura_pixels_diferentes(tmp_path):
     a1, a2 = ruido(2, 2, 1), ruido(2, 2, 9)
-    out, avisos = ler_dump(_arquivo(tmp_path, [(A, a1), (A, a2)]))
+    out, avisos = ler_dump(_arquivo(tmp_path, [(A, a1), (A, a2), (A, ruido(2, 2, 10)), (A, a2)]))
     assert (out['0000000000000001'] == a1[::-1]).all()
-    assert any('0000000000000001' in x for x in avisos)
+    assert len([x for x in avisos if '0000000000000001' in x]) == 1     # um aviso por assinatura, não um por sessão

@@ -9,7 +9,7 @@ def ler_dump(path):
     """-> ({assinatura: RGBA [h, w, 4] uint8 de pé}, avisos). Cada assinatura entra uma vez (o dump repete as
     texturas a cada sessão); uma entrada cortada no fim (o jogo gravando ou caído no meio) é deixada de fora."""
     d = open(path, 'rb').read()
-    out, avisos, p = {}, [], 0
+    out, avisos, p, mudou = {}, [], 0, set()
     while p < len(d):
         if p + 32 > len(d):
             avisos.append(f'dump cortado no fim: sobram {len(d) - p} bytes de um cabeçalho'); break
@@ -23,7 +23,8 @@ def ler_dump(path):
         a = np.frombuffer(d, np.uint8, n, p + 32).reshape(h, w, 4)[::-1].copy()
         if hs not in out:
             out[hs] = a
-        elif out[hs].shape != a.shape or (out[hs] != a).any():
+        elif hs not in mudou and (out[hs].shape != a.shape or (out[hs] != a).any()):
+            mudou.add(hs)                                  # uma textura que muda de imagem avisa uma vez só
             avisos.append(f'assinatura {hs} repetida com pixels diferentes: fica a primeira')
         p += 32 + n
     return out, avisos
