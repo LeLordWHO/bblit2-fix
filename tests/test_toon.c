@@ -477,7 +477,6 @@ static void test_ao_shallow_crease(void) {
     CHECK(ao_max(d_crease40) < 0.02f);                      // dobras do Reino Babuíno chegam a ~40° (fotos de 26/11, 18:31)
     CHECK(ao_max(d_concave) > 0.3f);                         // parede (~69°): o canto segue escuro como antes (0,38)
 }
-// normal do sol: o plano em volta (raio Rs), não a face do triângulo, para o sol não pintar cada triângulo de um cinza
 static int near1(float a, float b, float e) { return fabsf(a - b) <= e; }
 static void test_bounce_chroma(void) {   // cor rebatida: proporção r:g:b, puxada para o neutro onde há pouco em volta
     float o[3], g[3] = { 0.2f, 0.6f, 0.2f }, z[3] = { 0, 0, 0 }, gray[3] = { 0.4f, 0.4f, 0.4f };

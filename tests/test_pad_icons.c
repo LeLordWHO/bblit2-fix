@@ -26,7 +26,7 @@ static void test_icon_chars_hit_their_glyph(void) {
     }
 }
 
-// Quadro em que o jogo desenha cada glifo (pixels numa tela 2560x1440, medidos com o F10 e nos anéis das capturas):
+// Quadro em que o jogo desenha cada glifo (pixels numa tela 2560x1440, medidos nos anéis das capturas):
 // letra 16x16 -> 56x90, ícone do PS1 32x32 -> ~73x98, Enter/Esc 32x16 -> 101x90, "START" 64x16 -> 176x90. Todos
 // começam no topo das letras; o miolo das maiúsculas ocupa 40 px de altura, centrado a 60 px do topo.
 #define LETTER_H 40.0f

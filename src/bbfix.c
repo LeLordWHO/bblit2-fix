@@ -1736,8 +1736,8 @@ static void tex_dilate(DWORD *p, int w, int h) {
 }
 
 
-// ---- ícones do Xbox desenhados pelo mod, no estilo dos ícones do PS1 que sobraram na fonte (botão escuro com aro e
-// símbolo coloridos). Os do PS1 (✕ ○ □ △ L1 R1 "START") nunca aparecem na versão de PC e viram A B X Y LB RB BACK;
+// ---- ícones do Xbox desenhados pelo mod, no lugar dos ícones do PS1 que sobraram na fonte (disco cheio na cor do
+// botão, com brilho). Os do PS1 (✕ ○ □ △ L1 R1 "START") nunca aparecem na versão de PC e viram A B X Y LB RB BACK;
 // as teclas Enter e Esc viram A e Menu só enquanto o controle está conectado.
 static const char *k_btn_name[BTN_N] = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK" };
 static volatile int g_pad_on;   // há controle XInput conectado
@@ -2298,7 +2298,6 @@ static unsigned long long g_dbg_hash; static int g_dbg_name;
 static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2); }
 // tipo de HUD de cada textura do jogo (HUD_NONE/SPRITE/BAR_FILL/3D), por nome, marcado no envio
 static unsigned char g_hud_kind_by_name[8192];
-static unsigned long long g_tex_hash[8192]; static unsigned short g_tex_w[8192], g_tex_h[8192];   // hash e tamanho por nome (diagnóstico)
 static void hud_mark_tex(GLuint name, int kind) { if (name < sizeof g_hud_kind_by_name) g_hud_kind_by_name[name] = (unsigned char)kind; }
 static int hud_tex_kind(GLuint name) { return name < sizeof g_hud_kind_by_name ? g_hud_kind_by_name[name] : HUD_NONE; }
 static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *px) {
@@ -2320,7 +2319,6 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
         unsigned long long hs = tex_lhash(rgba, w, h);
         g_dbg_hash = hs;
         hud_mark_tex((GLuint)name, hud_kind(hs));
-        if ((GLuint)name < 8192) { g_tex_hash[name] = hs; g_tex_w[name] = (unsigned short)w; g_tex_h[name] = (unsigned short)h; }
         if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, ifmt, rgba);
         done = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
     }
@@ -3219,7 +3217,7 @@ static const char *toon_fs_blur =                  // desfoque que respeita a pr
 // (GL_DST_COLOR, GL_SRC_COLOR: o shader escreve fator/2); o que o jogo desenhou mais perto fica por cima
 static const char *toon_fs_aocomp =
     "#version 110\n"
-    "uniform sampler2D atex; uniform sampler2D dtex; uniform sampler2D stex; uniform sampler2D mtex;\n"
+    "uniform sampler2D atex; uniform sampler2D dtex; uniform sampler2D stex;\n"
     "uniform sampler2D htex; uniform float strength, bounce, usescene, view, hud;\n"
     "varying vec2 uv;\n"
     "void main() {\n"
@@ -3471,8 +3469,6 @@ static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, in
     y_Uniform1i(y_GetUniformLocation(g_toon_comp, "htex"), 4);
     y_Uniform1f(y_GetUniformLocation(g_toon_comp, "hud"), hud ? 1.f : 0.f);
     { static int nl; if (hud && !nl++) logf_("sombras de contato e luz: HUD pela cobertura (alfa), sem aureola em volta"); }
-    y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
-    y_Uniform1i(y_GetUniformLocation(g_toon_comp, "mtex"), 3);
     y_Uniform1f(y_GetUniformLocation(g_toon_comp, "bounce"), cfg.toon_bounce / 100.f);
     y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
@@ -7073,7 +7069,7 @@ static void debug_keys(void) {
     if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {   // Shift+F2: diagnóstico do volume
         g_toon_dbg = (g_toon_dbg + 1) % 3;
         logf_("Shift+F2: volume %s", g_toon_dbg == 1 ? "DESLIGADO (para comparar)" : g_toon_dbg == 2 ? "em ARGILA (so o sombreado, no maximo)" : "normal");
-    } else if (d2 && !prev2 && g_rec_on) {          // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
+    } else if (d2 && !prev2 && g_rec_on && !(GetAsyncKeyState(VK_CONTROL) & 0x8000)) {   // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
         if (!g_ip_tint && !g_cls_tint) { g_ip_tint = 1; logf_("F2: pintura do que nao e interpolado LIGADA"); }
         else if (g_ip_tint) {
             g_ip_tint = 0; g_cls_tint = 1; g_cls_prev_extra = g_extra_off; g_extra_off = 1; cls_reset();
