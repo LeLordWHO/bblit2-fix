@@ -53,13 +53,13 @@
   <div id="viz"></div>
   <div id="ajuda">
     <b>1</b> original · <b>2</b> Fiel · <b>3</b> klein · <b>4</b> klein + cor — escolhe e passa para a próxima ·
-    <b>←/→</b> anda · <b>R</b> nova semente · <b>E</b> editar a descrição · <b>H</b> cores em hex no pedido ·
+    <b>←/→</b> anda · <b>R</b> nova semente · <b>A</b> semente anterior · <b>E</b> editar a descrição · <b>H</b> cores em hex no pedido ·
     <b>P</b> pular (fica a original) · <b>Z</b> desfazer · <b>T</b> ver repetida 3x3
   </div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let lista = [], i = 0, atual = null, lado = false, timer = null;
+let lista = [], i = 0, atual = null, lado = false, timer = null, ocupado = false, geracao = 0;
 const NOMES = [['original', 'Original', 1], ['fiel', 'Fiel', 2], ['klein', 'klein', 3], ['klein_cor', 'klein + cor', 4]];
 
 async function api(caminho, corpo) {
@@ -82,10 +82,14 @@ async function carregarLista(manterH) {
 }
 
 async function mostrar() {
+  const g = ++geracao;                     // só a resposta do último pedido pinta a tela
   clearInterval(timer);
   if (!lista.length) { $('grade').innerHTML = '<p>Nada nesta lista.</p>'; $('pos').textContent = ''; atual = null; return; }
   const h = lista[i].h;
-  atual = await api('/api/textura/' + h);
+  const t = await api('/api/textura/' + h);
+  if (g !== geracao) return;
+  clearInterval(timer);
+  atual = t;
   const e = atual.entrada;
   $('pend').textContent = atual.pendentes;
   $('pos').textContent = `${i + 1} de ${lista.length}`;
@@ -138,9 +142,17 @@ async function mostrar() {
   }
 }
 
-async function agir(f, avancar) {
+function motivo(r) {
+  if (r && r.sem_descricao) return 'sem descrição: aperte E para escrever uma';
+  if (r && r.pulei) return 'textura marcada para pular';
+  return '';
+}
+
+async function agir(f, avancar, aviso) {
+  if (ocupado) return;                     // uma coisa de cada vez: nada de escolher a klein que ainda não apareceu
+  ocupado = true;
   try {
-    status('…'); await f(); status('');
+    status(aviso || '…'); const r = await f(); status(motivo(r));
     const h = lista[i] && lista[i].h;
     lista = await api('/api/lista?filtro=' + encodeURIComponent($('filtro').value));
     let j = lista.findIndex(x => x.h === h);
@@ -148,30 +160,35 @@ async function agir(f, avancar) {
     i = Math.min(Math.max(j < 0 ? i : j, 0), Math.max(lista.length - 1, 0));
     await mostrar();
   } catch (err) { status(err.message); }
+  finally { ocupado = false; }
 }
 
 document.addEventListener('keydown', ev => {
-  if (!atual) return;
+  if (!atual || ocupado) return;
   if (document.activeElement === $('desc')) {
     if (ev.key === 'Enter' && ev.ctrlKey) {
       ev.preventDefault(); $('desc').blur();
-      status('gerando a klein…');
-      agir(() => api('/api/refazer', {h: atual.h, descricao: $('desc').value}), false);
+      agir(() => api('/api/refazer', {h: atual.h, descricao: $('desc').value}), false, 'gerando a klein…');
     } else if (ev.key === 'Escape') $('desc').blur();
     return;
   }
+  // tecla segurada, Ctrl/Alt (Ctrl+R recarrega, Ctrl+P imprime) e foco no filtro ou num botão: não é comando
+  if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  if (['SELECT', 'BUTTON', 'INPUT'].includes(document.activeElement.tagName)) return;
   const k = ev.key.toLowerCase();
   if ('1234'.includes(k) && k.length === 1) agir(() => api('/api/escolher', {h: atual.h, escolha: NOMES[+k - 1][0]}), true);
   else if (ev.key === 'ArrowRight') { i = Math.min(i + 1, lista.length - 1); mostrar(); }
   else if (ev.key === 'ArrowLeft') { i = Math.max(i - 1, 0); mostrar(); }
-  else if (k === 'r') { status('gerando a klein…'); agir(() => api('/api/refazer', {h: atual.h}), false); }
-  else if (k === 'h') { status('gerando a klein…'); agir(() => api('/api/refazer', {h: atual.h, cores: !atual.entrada.cores}), false); }
+  else if (k === 'r') agir(() => api('/api/refazer', {h: atual.h}), false, 'gerando a klein…');
+  else if (k === 'a' && atual.entrada.semente > 0)
+    agir(() => api('/api/refazer', {h: atual.h, semente: atual.entrada.semente - 1}), false, 'semente anterior…');
+  else if (k === 'h') agir(() => api('/api/refazer', {h: atual.h, cores: !atual.entrada.cores}), false, 'gerando a klein…');
   else if (k === 'e') { ev.preventDefault(); $('desc').focus(); }
   else if (k === 'p') agir(() => api('/api/pular', {h: atual.h}), true);
   else if (k === 'z') agir(() => api('/api/desfazer', {}), false);
   else if (k === 't') { lado = !lado; mostrar(); }
 });
-$('filtro').onchange = () => carregarLista();
+$('filtro').onchange = () => { $('filtro').blur(); carregarLista(); };
 carregarLista();
 </script>
 </body>

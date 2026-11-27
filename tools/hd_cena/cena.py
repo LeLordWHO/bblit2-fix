@@ -47,6 +47,18 @@ def pedido(rec, trab, h):
     return rec['pedido'].format(pal=pal, what=e['descricao'])
 
 
+def _gravar_png(img, path):
+    """grava num .tmp e troca de uma vez: uma gravação interrompida (janela fechada) não deixa PNG cortado"""
+    tmp = path + '.tmp'
+    try:
+        (img if isinstance(img, Image.Image) else Image.fromarray(img)).save(tmp, format='PNG')
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
 def _fiel(ger, orig, tps):
     rgb = dilate(orig) if 'alfa' in tps else orig[..., :3]
     out = ger.fiel(rgb, 'repete' in tps)
@@ -57,6 +69,13 @@ def _fiel(ger, orig, tps):
     return np.dstack([out, al])
 
 
+def _garantir_fiel(trab, h, e, ger, cont):
+    fp = os.path.join(trab, h, ARQ['fiel'])
+    if not os.path.exists(fp):
+        _gravar_png(_fiel(ger, _orig(trab, h), e['tipo']), fp); cont['fiel'] += 1
+    return np.asarray(Image.open(fp).convert('RGBA'))
+
+
 def _klein4x(ger, fiel, txt, semente, w, h, dx=0, dy=0):
     """klein da Fiel deslocada (dx, dy) em 4x, já reduzida a 4x e voltada ao lugar"""
     ref = Image.fromarray(np.roll(fiel[..., :3], (dy, dx), axis=(0, 1)))
@@ -64,45 +83,64 @@ def _klein4x(ger, fiel, txt, semente, w, h, dx=0, dy=0):
     return np.roll(np.asarray(k), (-dy, -dx), axis=(0, 1))
 
 
-def gerar(trab, rec, ger, so=None):
-    cont = collections.Counter()
-    for h, e in rec['texturas'].items():
-        if so is not None and h not in so:
-            continue
-        tps = e['tipo']
-        if 'pular' in tps:
-            cont['pulei'] += 1; continue
-        d = os.path.join(trab, h); orig = _orig(trab, h); hh, w = orig.shape[:2]
-        fp = os.path.join(d, ARQ['fiel'])
-        if not os.path.exists(fp):
-            Image.fromarray(_fiel(ger, orig, tps)).save(fp); cont['fiel'] += 1
-        fiel = np.asarray(Image.open(fp).convert('RGBA'))
-        s = e['semente']; kp = os.path.join(d, ARQ['klein'].format(s=s))
-        animada = (e.get('grupo') or {}).get('tipo') == 'animada'
-        quer = (so is not None) or not ('pequena' in tps or animada)
-        if os.path.exists(kp) or not quer:
-            continue
-        if not e['descricao']:
-            cont['sem_descricao'] += 1; continue
-        txt = pedido(rec, trab, h)
-        if 'repete' in tps:
-            hx, hy = 2 * w, 2 * hh                         # meia textura, em 4x
-            partes = [_klein4x(ger, fiel, txt, s, w, hh, dx, dy) for dx, dy in ((0, 0), (hx, 0), (0, hy), (hx, hy))]
-            k = juntar_emenda(*partes)
-        else:
-            k = _klein4x(ger, fiel, txt, s, w, hh)
-        final = acabar(Image.fromarray(k), orig, fiel, tps)
-        Image.fromarray(final).save(kp)
-        cor = corrige(Image.fromarray(final[..., :3]), Image.fromarray(fiel[..., :3]))
-        Image.fromarray(acabar(cor, orig, fiel, tps)).save(os.path.join(d, ARQ['klein_cor'].format(s=s)))
-        if 'repete' in tps:
-            mp = os.path.join(d, 'medidas.json')
-            med = json.load(open(mp)) if os.path.exists(mp) else {}
-            med[str(s)] = {'emenda_klein': emenda(final[..., :3]), 'emenda_fiel': emenda(fiel[..., :3])}
-            with open(mp, 'w') as f:
-                json.dump(med, f)
-        cont['klein'] += 1
-    return dict(cont)
+def _gerar_uma(trab, rec, ger, h, e, forcar, cont):
+    tps = e['tipo']
+    if 'pular' in tps:
+        cont['pulei'] += 1; return 'pulada'
+    d = os.path.join(trab, h); orig = _orig(trab, h); hh, w = orig.shape[:2]
+    fiel = _garantir_fiel(trab, h, e, ger, cont)
+    s = e['semente']
+    kp, cp = os.path.join(d, ARQ['klein'].format(s=s)), os.path.join(d, ARQ['klein_cor'].format(s=s))
+    rep = 'repete' in tps
+    if os.path.exists(kp):
+        if not os.path.exists(cp):                          # a klein existe e a de cor não: refaz só a cor, sem placa
+            final = np.asarray(Image.open(kp).convert('RGBA'))
+            cor = corrige(Image.fromarray(final[..., :3]), Image.fromarray(fiel[..., :3]), wrap=rep)
+            _gravar_png(acabar(cor, orig, fiel, tps), cp); cont['cor'] += 1
+        return 'pronta'
+    animada = (e.get('grupo') or {}).get('tipo') == 'animada'
+    if not forcar and ('pequena' in tps or animada):
+        return 'só Fiel'
+    if not e['descricao']:
+        cont['sem_descricao'] += 1; return 'sem descrição'
+    txt = pedido(rec, trab, h)
+    if rep:
+        hx, hy = 2 * w, 2 * hh                             # meia textura, em 4x
+        partes = [_klein4x(ger, fiel, txt, s, w, hh, dx, dy) for dx, dy in ((0, 0), (hx, 0), (0, hy), (hx, hy))]
+        k = juntar_emenda(*partes)
+    else:
+        k = _klein4x(ger, fiel, txt, s, w, hh)
+    final = acabar(Image.fromarray(k), orig, fiel, tps)
+    cor = acabar(corrige(Image.fromarray(final[..., :3]), Image.fromarray(fiel[..., :3]), wrap=rep), orig, fiel, tps)
+    _gravar_png(cor, cp)                                   # a de cor antes: klein no disco quer dizer as duas prontas
+    _gravar_png(final, kp)
+    if rep:
+        mp = os.path.join(d, 'medidas.json')
+        med = json.load(open(mp)) if os.path.exists(mp) else {}
+        med[str(s)] = {'emenda_klein': emenda(final[..., :3]), 'emenda_cor': emenda(cor[..., :3]),
+                       'emenda_fiel': emenda(fiel[..., :3])}
+        with open(mp + '.tmp', 'w') as f:
+            json.dump(med, f)
+        os.replace(mp + '.tmp', mp)
+    cont['klein'] += 1
+    return 'klein feita'
+
+
+def gerar(trab, rec, ger, so=None, log=lambda *a: None):
+    """uma textura com erro (memória da placa, arquivo ruim) não para o lote: conta em 'erro' e segue"""
+    cont, msgs = collections.Counter(), []
+    hs = [h for h in rec['texturas'] if so is None or h in so]
+    for n, h in enumerate(hs, 1):
+        try:
+            r = _gerar_uma(trab, rec, ger, h, rec['texturas'][h], so is not None, cont)
+            log(f'{n}/{len(hs)} {h} {r}')
+        except Exception as ex:                          # noqa: BLE001 — o lote da noite segue
+            cont['erro'] += 1; msgs.append(f'{h}: {ex}')
+            log(f'{n}/{len(hs)} {h} ERRO {ex}')
+    out = dict(cont)
+    if msgs:
+        out['mensagens'] = msgs
+    return out
 
 
 def escolhida(trab, rec, h):
@@ -124,19 +162,30 @@ def gravar_escolha(bin_dir, trab, rec, h):
             os.remove(dst)
         return
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    write_bmp32(dst, img)
+    write_bmp32(dst + '.tmp', img)
+    os.replace(dst + '.tmp', dst)
 
 
-def aplicar(trab, rec, ger, bin_dir):
-    hs = [h for h, e in rec['texturas'].items() if e['escolha'] in ARQ]
-    gerar(trab, rec, ger, so=hs)
+def aplicar(trab, rec, ger, bin_dir, log=lambda *a: None):
+    """refaz o que faltar das escolhidas (a klein só para quem escolheu klein) e grava os BMPs; devolve quantos"""
+    cont = collections.Counter()
+    klein = [h for h, e in rec['texturas'].items() if e['escolha'] in ('klein', 'klein_cor')]
+    gerar(trab, rec, ger, so=klein, log=log)
+    feitos = 0
     for h, e in rec['texturas'].items():
-        if e['escolha'] is not None:
+        if e['escolha'] is None:
+            continue
+        try:
+            if e['escolha'] == 'fiel':
+                _garantir_fiel(trab, h, e, ger, cont)
             gravar_escolha(bin_dir, trab, rec, h)
-    return len(hs)
+            feitos += e['escolha'] != 'original'
+        except Exception as ex:                          # noqa: BLE001
+            log(f'{h} {e["escolha"]}: sem a candidata ({ex})')
+    return feitos
 
 
-def main(argv=None):
+def main(argv=None, ger=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('comando', choices=['extrair', 'folhas', 'gerar', 'pagina', 'aplicar'])
     ap.add_argument('--dump', default=r'C:\BBLIT2\bin\texdump.bin')
@@ -148,6 +197,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     rec = carregar(a.receita)
     so = [x for x in a.so.split(',') if x] or None
+    log = lambda *m: print(*m, flush=True)                  # noqa: E731
+    if ger is None and a.comando in ('gerar', 'aplicar', 'pagina'):
+        from gerador import GeradorReal
+        ger = GeradorReal(a.onnx, os.environ.get('HF_HOME'))
     if a.comando == 'extrair':
         os.makedirs(a.trab, exist_ok=True)
         r = extrair(a.dump, a.bin, a.trab, rec); salvar(rec, a.receita); print(r)
@@ -156,16 +209,11 @@ def main(argv=None):
         print(folhas.folhas(a.trab, rec, os.path.join(a.trab, 'folhas')))
     elif a.comando == 'pagina':
         import pagina
-        from gerador import GeradorReal
-        pagina.rodar(a.trab, a.receita, a.bin, GeradorReal(a.onnx))
+        pagina.rodar(a.trab, a.receita, a.bin, ger)
+    elif a.comando == 'gerar':                          # gerar e aplicar não mudam a receita: não gravam por cima da
+        print(gerar(a.trab, rec, ger, so, log=log))     # página, que pode estar aberta ao mesmo tempo
     else:
-        from gerador import GeradorReal
-        ger = GeradorReal(a.onnx)
-        if a.comando == 'gerar':
-            r = gerar(a.trab, rec, ger, so)
-        else:
-            r = aplicar(a.trab, rec, ger, a.bin)
-        salvar(rec, a.receita); print(r)
+        print(aplicar(a.trab, rec, ger, a.bin, log=log), 'BMPs gravados')
 
 
 if __name__ == '__main__':

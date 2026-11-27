@@ -331,5 +331,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
   `animada`, e rodo `ler_descricoes`.
 - [ ] **Passo 2:** combinar com o Night uma noite sem jogo nem Steam. Rodar `gerar.bat`. Esperado: no log, todas as
   descrições com Fiel e klein, e as que avisam emenda listadas.
-- [ ] **Passo 3:** trazer a receita e fazer commit "B4: primeira rodada (descrições e sementes)". A curadoria em si é o
+- [ ] **Passo 3:** rodar `aplicar`. Ele grava os BMPs das texturas que já começam com a Fiel (placas, personagens e
+  animações) e não roda o klein para elas. Esperado: no log, quantos BMPs foram gravados e nenhum "sem a candidata".
+- [ ] **Passo 4:** trazer a receita e fazer commit "B4: primeira rodada (descrições e sementes)". A curadoria em si é o
   B5.

@@ -5,14 +5,16 @@ from scipy.ndimage import gaussian_filter
 from skimage import color
 
 
-def corrige(k, ref, sigma=10):
+def corrige(k, ref, sigma=10, wrap=False):
     """luz: média e contraste do original com o detalhe do klein; cor (a, b): a do original, borrada, + metade da
-    variação fina do klein (do B3, b2c_sheet.py)"""
+    variação fina do klein (do B3, b2c_sheet.py). wrap: o borrão dá a volta (texturas que se repetem, sem emenda)"""
+    modo = 'wrap' if wrap else 'reflect'
     K = color.rgb2lab(np.asarray(k.convert('RGB')) / 255.0); R = color.rgb2lab(np.asarray(ref.convert('RGB')) / 255.0)
     o = K.copy()
     o[..., 0] = (K[..., 0] - K[..., 0].mean()) / (K[..., 0].std() + 1e-6) * R[..., 0].std() + R[..., 0].mean()
     for c in (1, 2):
-        o[..., c] = gaussian_filter(R[..., c], sigma) + (K[..., c] - gaussian_filter(K[..., c], sigma)) * 0.5
+        o[..., c] = (gaussian_filter(R[..., c], sigma, mode=modo)
+                     + (K[..., c] - gaussian_filter(K[..., c], sigma, mode=modo)) * 0.5)
     return Image.fromarray((np.clip(color.lab2rgb(o), 0, 1) * 255 + .5).astype(np.uint8))
 
 

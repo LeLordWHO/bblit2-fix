@@ -86,7 +86,7 @@ def test_gerar_repete_usa_quatro_passadas(tmp_path):
     gerar(trab, rec, ger, so=[H[ONDAS]])
     assert ger.chamadas['klein'] == 4
     med = json.load(open(trab / H[ONDAS] / 'medidas.json'))
-    assert set(med[str(rec['texturas'][H[ONDAS]]['semente'])]) == {'emenda_klein', 'emenda_fiel'}
+    assert set(med[str(rec['texturas'][H[ONDAS]]['semente'])]) == {'emenda_klein', 'emenda_cor', 'emenda_fiel'}
 
 
 def test_rodar_de_novo_nao_refaz_nem_apaga(tmp_path):
@@ -132,3 +132,102 @@ def test_aplicar_grava_bmp_4x(tmp_path):
     assert read_bmp32(str(dst / (H[COMUM] + '.bmp'))).shape == (256, 256, 4)
     assert not os.path.exists(dst / (H[ALTA] + '.bmp'))
     assert escolhida(trab, rec, H[ALTA]) is None
+
+
+class _GeradorQueMexeNaReceita(GeradorFalso):
+    """enquanto o lote roda, a página grava uma escolha no disco"""
+    def __init__(self, rp, h):
+        super().__init__(); self.rp, self.h = rp, h
+
+    def klein(self, *a):
+        r = carregar(self.rp); r['texturas'][self.h]['nota'] = 'da pagina'
+        from receita import salvar
+        salvar(r, self.rp)
+        return super().klein(*a)
+
+
+class _GeradorQueFalha(GeradorFalso):
+    def __init__(self, semente_ruim):
+        super().__init__(); self.ruim = semente_ruim
+
+    def klein(self, ref, pedido, semente, tam):
+        if semente == self.ruim:
+            raise RuntimeError('CUDA out of memory')
+        return super().klein(ref, pedido, semente, tam)
+
+
+def test_main_gerar_nao_apaga_escolha_da_pagina(tmp_path):
+    from cena import main
+    from receita import salvar
+    dump, binp, trab, rec, _ = _cenario(tmp_path)
+    extrair(dump, binp, trab, rec); _descrever(rec)
+    rp = tmp_path / 'receita.json'; salvar(rec, rp)
+    main(['gerar', '--dump', str(dump), '--bin', str(binp), '--trab', str(trab), '--receita', str(rp)],
+         ger=_GeradorQueMexeNaReceita(rp, H[ALTA]))
+    assert carregar(rp)['texturas'][H[ALTA]]['nota'] == 'da pagina'
+
+
+def test_gerar_segue_depois_de_erro(tmp_path):
+    dump, binp, trab, rec, _ = _cenario(tmp_path)
+    extrair(dump, binp, trab, rec); _descrever(rec)
+    r = gerar(trab, rec, _GeradorQueFalha(rec['texturas'][H[COMUM]]['semente']))
+    assert r['erro'] == 1
+    assert os.path.exists(trab / H[ALTA] / ('klein_%d.png' % rec['texturas'][H[ALTA]]['semente']))
+
+
+def test_gerar_png_cortado_nao_conta_como_feito(tmp_path, monkeypatch):
+    dump, binp, trab, rec, _ = _cenario(tmp_path)
+    extrair(dump, binp, trab, rec); _descrever(rec)
+    s = rec['texturas'][H[COMUM]]['semente']
+    alvo = f'klein_{s}'
+    salvar_orig = Image.Image.save
+
+    def corta(self, fp, *a, **k):                        # a janela fechada no meio da gravação
+        if alvo in os.path.basename(str(fp)) and '_cor' not in os.path.basename(str(fp)):
+            open(fp, 'wb').write(b'lixo'); raise OSError('interrompido')
+        return salvar_orig(self, fp, *a, **k)
+    monkeypatch.setattr(Image.Image, 'save', corta)
+    gerar(trab, rec, GeradorFalso())
+    assert not os.path.exists(trab / H[COMUM] / f'{alvo}.png')
+    assert not [n for n in os.listdir(trab / H[COMUM]) if 'tmp' in n]
+    monkeypatch.setattr(Image.Image, 'save', salvar_orig)
+    gerar(trab, rec, GeradorFalso())
+    assert Image.open(trab / H[COMUM] / f'{alvo}.png').size == (256, 256)
+
+
+def test_gerar_refaz_cor_que_falta(tmp_path):
+    dump, binp, trab, rec, _ = _cenario(tmp_path)
+    extrair(dump, binp, trab, rec); _descrever(rec)
+    ger = GeradorFalso(); gerar(trab, rec, ger)
+    s = rec['texturas'][H[COMUM]]['semente']; os.remove(trab / H[COMUM] / f'klein_{s}_cor.png')
+    antes = ger.chamadas['klein']
+    gerar(trab, rec, ger)
+    assert os.path.exists(trab / H[COMUM] / f'klein_{s}_cor.png') and ger.chamadas['klein'] == antes
+
+
+def test_aplicar_nao_roda_klein_para_fiel(tmp_path):
+    dump, binp, trab, rec, _ = _cenario(tmp_path)
+    extrair(dump, binp, trab, rec); _descrever(rec)
+    for e in rec['texturas'].values():
+        if 'pular' not in e['tipo']:
+            e['escolha'] = 'fiel'
+    ger = GeradorFalso()
+    assert aplicar(trab, rec, ger, binp) == 3 and ger.chamadas['klein'] == 0
+
+
+def test_aplicar_escolha_sem_candidata_nao_para(tmp_path):
+    dump, binp, trab, rec, _ = _cenario(tmp_path)
+    extrair(dump, binp, trab, rec)
+    rec['texturas'][H[COMUM]]['escolha'] = 'klein'           # sem descrição: a klein não é feita
+    rec['texturas'][H[ALTA]]['escolha'] = 'fiel'
+    assert aplicar(trab, rec, GeradorFalso(), binp) == 1
+    assert os.path.exists(binp / 'hd' / 'cena' / (H[ALTA] + '.bmp'))
+
+
+def test_pastas_de_trabalho_fora_do_git():
+    import subprocess
+    raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+    if subprocess.run(['git', '-C', raiz, 'rev-parse'], capture_output=True).returncode:
+        import pytest; pytest.skip('fora de um repositório git')
+    for p in ('tools/hd_cena/trabalho/0000000000000010/orig.png', 'tools/hd_cena/modelos/anime6b.onnx'):
+        assert subprocess.run(['git', '-C', raiz, 'check-ignore', '-q', p]).returncode == 0, p

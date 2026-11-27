@@ -55,3 +55,12 @@ def test_juntar_emenda_diminui_emenda():
     assert emenda(out) < emenda(a) and emenda(out) < 1.3, (emenda(out), emenda(a))
     assert np.abs(np.diff(out, axis=1)).mean(axis=(0, 2)).max() < 10    # nenhuma emenda nova no meio
     assert np.abs(np.diff(out, axis=0)).mean(axis=(1, 2)).max() < 10
+
+
+def test_corrige_sem_emenda_nas_que_repetem():
+    n = 64; y, x = np.mgrid[0:n, 0:n].astype(float)
+    ref = np.stack([128 + 80 * np.sin(2 * np.pi * x / n), 100 + 60 * np.cos(2 * np.pi * y / n),
+                    90 + 50 * np.sin(2 * np.pi * (x + y) / n)], axis=2).astype(np.uint8)
+    k = np.clip(ref.astype(int) + 20, 0, 255).astype(np.uint8)
+    out = np.asarray(corrige(Image.fromarray(k), Image.fromarray(ref), wrap=True))
+    assert emenda(out) < 1.3, emenda(out)
