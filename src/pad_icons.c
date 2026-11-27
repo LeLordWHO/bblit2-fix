@@ -4,7 +4,7 @@
 // Esc 0x13 e "START" 0x0b. LT e RT não têm símbolo na fonte.
 static const unsigned char k_char[BTN_N] = { 0xac, 0xaf, 0xad, 0xae, 0x12, 0x10, 0, 0, 0x13, 0x0b };
 unsigned char pad_icon_char(int btn) { return btn >= 0 && btn < BTN_N ? k_char[btn] : 0; }
-// Quadros em que o jogo desenha esses glifos na tela (2560x1440; medidos nos anéis das capturas e com o F10):
+// Quadros em que o jogo desenha esses glifos na tela (2560x1440; medidos nos anéis das capturas):
 // ícones do PS1 32x32 -> ~72,8x98 px, Enter/Esc 32x16 -> 101x90 px, "START" 64x16 -> 176x90 px, todos a partir do
 // topo das letras. As letras (16x16 -> 56x90) têm o miolo de 40 px centrado a 60 px do topo. Todo botão sai
 // redondo na tela, com 60 px de diâmetro e centrado na altura das letras.

@@ -257,7 +257,6 @@ int toon_normals(const GR_CMD *cmd, int n, const TOON_SRC *src, float K, float (
     return got;
 }
 
-const float toon_light_front[3] = { -0.352206f, 0.553467f, 0.754727f };   // (-0.35, 0.55, 0.75) normalizado
 const float toon_light_side[3] = { -0.609208f, 0.609208f, 0.507673f };    // (-0.6, 0.6, 0.5) normalizado
 
 void toon_shade(const float c[3], const float n[3], const float v[3], const float L[3], float volume, float rim, float out[3]) {

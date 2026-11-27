@@ -160,12 +160,12 @@ static void test_view(void) {
     CHECK(near3(o, 0.8f, 1.6f, 3, 1e-4f));
 }
 static void test_shade(void) {
-    const float *n = toon_light_front, m[3] = { -n[0], -n[1], -n[2] };
+    const float *n = toon_light_side, m[3] = { -n[0], -n[1], -n[2] };
     const float c[3] = { 0.8f, 0.5f, 0.2f }; float o[3];
-    CHECK(fabsf(len3(toon_light_front) - 1) < 1e-4f && fabsf(len3(toon_light_side) - 1) < 1e-4f);
-    toon_shade(c, n, n, toon_light_front, 0.4f, 0.3f, o);
+    CHECK(fabsf(len3(toon_light_side) - 1) < 1e-4f);
+    toon_shade(c, n, n, toon_light_side, 0.4f, 0.3f, o);
     CHECK(near3(o, 0.8f, 0.5f, 0.2f, 1e-4f));            // de frente para a luz e para a câmera: igual
-    toon_shade(c, m, n, toon_light_front, 1, 0, o);
+    toon_shade(c, m, n, toon_light_side, 1, 0, o);
     CHECK(near3(o, 0.24f, 0.15f, 0.06f, 1e-4f));         // de costas para a luz, volume 1: 30% da cor
     const float right[3] = { 1, 0, 0 }, left[3] = { -1, 0, 0 }, v[3] = { 0, 0, 1 };
     toon_shade(c, right, v, toon_light_side, 0, 0, o);

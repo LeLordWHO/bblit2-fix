@@ -38,8 +38,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30 };
 // pós-processamento [postfx]: valores em %
 static struct { int on, bloom, threshold, sharpen, saturation, contrast, vignette, brightness; } fx = { 1, 25, 70, 40, 110, 105, 20, 100 };
 
@@ -97,7 +97,6 @@ static void load_config(void) {
     cfg.game_res  = ini_int("video", "native_res", 1);
     cfg.background = ini_int("video", "background", 1);
     cfg.debug     = ini_int("fix", "debug", 0);
-    cfg.hud_probe = ini_int("debug", "hud_probe", 0);
     cfg.center_menus = ini_int("game", "center_menus", 1);
     cfg.inv_stick = ini_int("pad", "invert_camera_stick", 1);
     cfg.inv_trig  = ini_int("pad", "invert_camera_triggers", 1);
@@ -411,8 +410,6 @@ static void gl_debug_on(void) {                      // uma vez por contexto, co
     glEnable(0x92E0); glEnable(0x8242);               // GL_DEBUG_OUTPUT, GL_DEBUG_OUTPUT_SYNCHRONOUS
     logf_("estabilidade: saida de depuracao do OpenGL ligada (erros no log, com o trecho do mod)");
 }
-static void fp_add(int type, int mode, DWORD ptr, DWORD ret, const float *f, int nf);
-enum { FP_ORTHO_ = 4, FP_VIEWPORT_ = 5, FP_CLEAR_ = 6, FP_ENABLE_ = 8, FP_DISABLE_ = 9 };   // = FP_* da medição dos 60 fps
 // ---------------------------------------------------------------- 60 fps (etapa 1): instantâneo do desenho do tick
 // Com [video] fps > 30, os ganchos gravam cada comando de desenho do jogo (argumentos crus, antes das camadas do mod).
 // Na espera do jogo, o instantâneo é repetido pelos mesmos ganchos nos quadros extras (Task 4). fps=30: nada disso roda.
@@ -551,7 +548,6 @@ static float g_ortho_h = 1440, g_ortho_cx; static int g_ortho_up = 1;   // altur
 static void sh_reset(void);
 static void medal_reset(void);
 static void hud_mark_tex(GLuint name, int kind);
-static void pr_tick(void);
 static void sh_tick(void);
 static int g_scissor_on;
 static long g_frames;
@@ -566,7 +562,6 @@ static void APIENTRY h_Viewport(GLint x, GLint y, GLsizei w, GLsizei h) {
     { double d[4] = { x, y, w, h }; rec(GR_VIEWPORT, 0, 0, 0, d, 4); }
     update_rect();
     LOGN(n_vp, 40, "glViewport(%d,%d,%d,%d) jogo %dx%d janela %dx%d", x, y, w, h, g_gw, g_gh, g_winw, g_winh);
-    { float f[4] = { (float)x, (float)y, (float)w, (float)h }; fp_add(FP_VIEWPORT_, 0, 0, (DWORD)__builtin_return_address(0), f, 4); }
     map_rect(&x, &y, &w, &h); r_Viewport(x, y, w, h);
     vas_viewport(&g_vas, x, y, w, h);
 }
@@ -575,15 +570,14 @@ static void APIENTRY h_Scissor(GLint x, GLint y, GLsizei w, GLsizei h) {
     LOGN(n_sc, 20, "glScissor(%d,%d,%d,%d)", x, y, w, h);
     map_rect(&x, &y, &w, &h); r_Scissor(x, y, w, h);
 }
-static void APIENTRY h_Enable(GLenum c) { rec(GR_ENABLE, c, 0, 0, NULL, 0); fp_add(FP_ENABLE_, 0, c, (DWORD)__builtin_return_address(0), NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 1; r_Enable(c); }
-static void APIENTRY h_Disable(GLenum c) { rec(GR_DISABLE, c, 0, 0, NULL, 0); fp_add(FP_DISABLE_, 0, c, (DWORD)__builtin_return_address(0), NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 0; r_Disable(c); }
+static void APIENTRY h_Enable(GLenum c) { rec(GR_ENABLE, c, 0, 0, NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 1; r_Enable(c); }
+static void APIENTRY h_Disable(GLenum c) { rec(GR_DISABLE, c, 0, 0, NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 0; r_Disable(c); }
 static void APIENTRY h_Ortho(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f) {
     pr_proj = 1;
     { double d[6] = { l, r, b, t, n, f }; rec(GR_ORTHO, 0, 0, 0, d, 6); }
     if (t != b) { g_ortho_h = (float)fabs(t - b); g_ortho_up = t > b; }
     g_ortho_cx = (float)((l + r) / 2);
     LOGN(n_or, 30, "glOrtho(%g,%g,%g,%g,%g,%g) modo %04x", l, r, b, t, n, f, g_mode);
-    { float fv[6] = { (float)l, (float)r, (float)b, (float)t, (float)n, (float)f }; fp_add(FP_ORTHO_, 0, 0, (DWORD)__builtin_return_address(0), fv, 6); }
     r_Ortho(l, r, b, t, n, f);
 }
 static void APIENTRY h_Frustum(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f) {
@@ -615,7 +609,7 @@ static int va_scene_end(void);
 static void va_frame_end(void);
 static inline void va_mark(float z) { vas_vertex(&g_vas, z); }
 static void APIENTRY h_Clear(GLbitfield mask) {
-    rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0);
+    rec(GR_CLEAR, mask, 0, 0, NULL, 0);
     if (mask == GL_DEPTH_BUFFER_BIT) {                    // fim da cena 3D, antes do HUD
         // na pausa há uma 2ª limpeza depois do HUD (medalhões, relógio) e da claquete: o bloom fica o da 1ª, só da cena
         const char *w = g_where; g_where = "menu Video"; int fresh = va_scene_end(); g_where = "copia da cena"; toon_snap();
@@ -649,7 +643,6 @@ static HGLRC g_fbo_rc; static int g_fbo_ok;
 static void fbo_setup(HGLRC rc);
 static volatile LONG g_kr, g_klod;
 static void debug_keys(void);
-static void fp_frame_end(void);
 static void icons_sync(void);
 static void hd_reset(void);
 static HGLRC g_hd_rc;                               // contexto dono das texturas marcadas como HD
@@ -699,7 +692,7 @@ static void gl_err_watch(void) {                     // debug=1: erros do OpenGL
 static void after_swap(void) {
     if (g_swap_skipped) g_swap_skipped = 0; else { g_frames++; frame_mark(); }
     gl_err_watch();
-    pr_tick(); sh_tick(); fp_frame_end();
+    sh_tick();
     mc_frame_end(); mn_frame_end();
     clear_bars();
     static DWORD t0, a0; static long f0, af0; static int slow; DWORD now = GetTickCount();
@@ -1749,7 +1742,6 @@ static void tex_dilate(DWORD *p, int w, int h) {
 static const char *k_btn_name[BTN_N] = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK" };
 static volatile int g_pad_on;   // há controle XInput conectado
 static volatile DWORD g_f4_prompt_tick;   // última vez que uma dica pediu o nome do F4 ("menu anterior" na tela)
-static volatile LONG g_f4_prompt_n;       // diagnóstico: quantas vezes
 static const struct { unsigned long long hash; int btn; int cond; } k_icon_tex[] = {
     { 0x079f890026d2ae47ULL, BTN_A, 0 }, { 0x72807a011ac598afULL, BTN_B, 0 }, { 0x17d83bb848a1fdbdULL, BTN_X, 0 },
     { 0xa145955d605231e4ULL, BTN_Y, 0 }, { 0xb9e89ce9a01b0e7cULL, BTN_LB, 0 }, { 0x6098e087052818c0ULL, BTN_RB, 0 },
@@ -2250,11 +2242,6 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
             if (g_swap_n < 8 && orig) { g_swap[g_swap_n].name = name; g_swap[g_swap_n].w = W; g_swap[g_swap_n].h = H; g_swap[g_swap_n].ifmt = ifmt; g_swap[g_swap_n].orig = orig; g_swap[g_swap_n].icon = icon; g_swap_n++; g_swap_state = g_pad_on; kept = 1; }
         }
         upload_rgba(t, ifmt, W, H, up);
-        if (cfg.debug) {                            // debug: guarda os ícones gerados para conferência
-            char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\icons_debug.bin", g_dir);
-            static int first = 1; FILE *f = fopen(path, first ? "wb" : "ab"); first = 0;
-            if (f) { DWORD hdr[4] = { 0x314e4349, (DWORD)W, (DWORD)H, (DWORD)btn }; fwrite(hdr, 4, 4, f); fwrite(icon, 4, (size_t)W * H, f); fclose(f); }
-        }
         if (!kept) { free(orig); free(icon); }
         hd_mark(name, 1);
         static int nlog; if (nlog++ < 12) logf_("icone do controle: %s na textura %u", k_icon_tex[ic].btn < 0 ? "Enter" : k_btn_name[k_icon_tex[ic].btn], name);
@@ -2308,7 +2295,7 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
 // glTexImage2D nível 0: decide se vai a versão HD. O nome da textura sempre perde a marca HD antes (nomes são
 // reaproveitados pelo jogo e entre contextos: uma marca velha estragaria texturas atualizadas por pedaços).
 static unsigned long long g_dbg_hash; static int g_dbg_name;
-static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || cfg.hud_probe || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2); }
+static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2); }
 // tipo de HUD de cada textura do jogo (HUD_NONE/SPRITE/BAR_FILL/3D), por nome, marcado no envio
 static unsigned char g_hud_kind_by_name[8192];
 static unsigned long long g_tex_hash[8192]; static unsigned short g_tex_w[8192], g_tex_h[8192];   // hash e tamanho por nome (diagnóstico)
@@ -2437,21 +2424,10 @@ typedef HMODULE (WINAPI *PFN_LLA)(LPCSTR);
 static PFN_GPA r_GetProcAddress;
 static PFN_LLA r_LoadLibraryA;
 
-// ---------------------------------------------------------------- diagnóstico do HUD ([debug] hud_probe=1)
-// Mede por onde o jogo desenha o HUD: conta as funções GL chamadas com uma textura do HUD ligada e registra os
-// vértices. Com hud_probe=0 nenhum destes ganchos é instalado.
-static GLuint pr_tex; static int pr_kind, pr_in, pr_mode, pr_nv;
-static float pr_v[16][4], pr_tc[16][2], pr_cur_tc[2];
-enum { PR_BEGIN, PR_V2F, PR_V2FV, PR_V2I, PR_V2S, PR_V3F, PR_V3FV, PR_V3I, PR_V4F, PR_V4FV, PR_TC2F, PR_TC2FV,
-       PR_DRAWARRAYS, PR_DRAWELEMENTS, PR_CALLLIST, PR_CALLLISTS, PR_RECTF, PR_RECTI, PR_TCX, PR_COLOR, PR_N };
-static const char *const pr_names[PR_N] = { "Begin", "Vertex2f", "Vertex2fv", "Vertex2i", "Vertex2s", "Vertex3f",
-    "Vertex3fv", "Vertex3i", "Vertex4f", "Vertex4fv", "TexCoord2f", "TexCoord2fv", "DrawArrays", "DrawElements",
-    "CallList", "CallLists", "Rectf", "Recti", "TexCoord(outra)", "Color" };
-// F10 (com debug=1): registra todos os desenhos 2D (|z| < 50) do próximo quadro, com textura, hash, cor e retângulo
-static int pr_frame_dump;                            // 1 = armado, 2 = registrando o quadro atual
+// ---------------------------------------------------------------- textura e cor correntes do desenho do jogo
+// pr_tex/pr_kind: textura ligada e o tipo dela no HUD (sombra, medalhões, letras); pr_col: a última cor pedida
+static GLuint pr_tex; static int pr_kind;
 static float pr_col[4] = { 1, 1, 1, 1 };
-static unsigned pr_cnt[PR_N][4];
-static struct { GLint size; GLenum type; GLsizei stride; const void *ptr; } pr_vp, pr_tp;
 static void (APIENTRY *r_BindTexture)(GLenum, GLuint);
 static void (APIENTRY *r_Begin)(GLenum);
 static void (APIENTRY *r_End)(void);
@@ -2466,58 +2442,6 @@ static void (APIENTRY *r_Vertex4f)(GLfloat, GLfloat, GLfloat, GLfloat);
 static void (APIENTRY *r_Vertex4fv)(const GLfloat *);
 static void (APIENTRY *r_TexCoord2f)(GLfloat, GLfloat);
 static void (APIENTRY *r_TexCoord2fv)(const GLfloat *);
-static void (APIENTRY *r_DrawArrays)(GLenum, GLint, GLsizei);
-static void (APIENTRY *r_DrawElements)(GLenum, GLsizei, GLenum, const void *);
-static void (APIENTRY *r_CallList)(GLuint);
-static void (APIENTRY *r_CallLists)(GLsizei, GLenum, const void *);
-static void (APIENTRY *r_Rectf)(GLfloat, GLfloat, GLfloat, GLfloat);
-static void (APIENTRY *r_Recti)(GLint, GLint, GLint, GLint);
-static void (APIENTRY *r_VertexPointer)(GLint, GLenum, GLsizei, const void *);
-static void (APIENTRY *r_TexCoordPointer)(GLint, GLenum, GLsizei, const void *);
-static const char *pr_kind_name(int k) { return k == HUD_SPRITE ? "sprite" : k == HUD_BAR_FILL ? "barra" : k == HUD_3D ? "3D" : "-"; }
-static void pr_count(int f) { if (pr_kind) pr_cnt[f][pr_kind]++; }
-static void pr_vert(float x, float y, float z, float w) {
-    if (!pr_in || (!pr_kind && pr_frame_dump != 2) || pr_nv >= 16) return;
-    pr_v[pr_nv][0] = x; pr_v[pr_nv][1] = y; pr_v[pr_nv][2] = z; pr_v[pr_nv][3] = w;
-    pr_tc[pr_nv][0] = pr_cur_tc[0]; pr_tc[pr_nv][1] = pr_cur_tc[1]; pr_nv++;
-}
-// registra um desenho: barras sempre que a geometria muda; o resto, os 2 primeiros de cada textura a cada 10 s
-static void pr_log_draw(const char *via, int mode, int nv, const float (*v)[4], const float (*tc)[2]) {
-    static int nlog; static DWORD last_t[8192]; static char last_sig[8][160]; static GLuint last_bar[8];
-    if (nlog >= 600) return;
-    char sig[160] = "", buf[1024]; int o = 0;
-    for (int i = 0; i < nv && i < 8; i++) o += snprintf(sig + o, sizeof sig - o > 0 ? sizeof sig - o : 0, "%.0f,%.0f ", v[i][0], v[i][1]);
-    DWORD now = GetTickCount();
-    if (pr_kind == HUD_BAR_FILL) {
-        int slot = (int)(pr_tex % 8);
-        if (last_bar[slot] == pr_tex && !strcmp(last_sig[slot], sig)) return;
-        last_bar[slot] = pr_tex; snprintf(last_sig[slot], sizeof last_sig[slot], "%s", sig);
-    } else {
-        GLuint k = pr_tex < 8192 ? pr_tex : 0;
-        if (last_t[k] && now - last_t[k] < 10000) return;
-        last_t[k] = now;
-    }
-    o = snprintf(buf, sizeof buf, "hud_probe: %s tex %u (%s) modo %u proj %d nv %d:", via, pr_tex, pr_kind_name(pr_kind), mode, pr_proj, nv);
-    for (int i = 0; i < nv && i < 8 && o < (int)sizeof buf - 80; i++)
-        o += snprintf(buf + o, sizeof buf - o, " (%.1f %.1f %.2f %.2f | %.3f %.3f)", v[i][0], v[i][1], v[i][2], v[i][3], tc[i][0], tc[i][1]);
-    logf_("%s", buf); nlog++;
-}
-// lê vértices de arrays do cliente (só float/short/int) para registrar DrawArrays/DrawElements
-static void pr_fetch(int idx, float *v, float *tc) {
-    v[0] = v[1] = v[2] = 0; v[3] = 1; tc[0] = tc[1] = 0;
-    if (pr_vp.ptr) {
-        int sz = pr_vp.type == GL_FLOAT ? 4 : pr_vp.type == GL_SHORT ? 2 : pr_vp.type == GL_INT ? 4 : pr_vp.type == GL_DOUBLE ? 8 : 0;
-        if (sz) {
-            const BYTE *b = (const BYTE *)pr_vp.ptr + (size_t)idx * (pr_vp.stride ? pr_vp.stride : sz * pr_vp.size);
-            for (int c = 0; c < pr_vp.size && c < 4; c++)
-                v[c] = pr_vp.type == GL_FLOAT ? ((const float *)b)[c] : pr_vp.type == GL_SHORT ? ((const short *)b)[c] : pr_vp.type == GL_INT ? (float)((const int *)b)[c] : (float)((const double *)b)[c];
-        }
-    }
-    if (pr_tp.ptr && pr_tp.type == GL_FLOAT) {
-        const BYTE *b = (const BYTE *)pr_tp.ptr + (size_t)idx * (pr_tp.stride ? pr_tp.stride : 4 * pr_tp.size);
-        tc[0] = ((const float *)b)[0]; if (pr_tp.size > 1) tc[1] = ((const float *)b)[1];
-    }
-}
 // sombra do HUD: o glBegin..glEnd de um sprite do HUD em glOrtho fica guardado em vez de ir ao OpenGL; no glEnd a
 // sombra é desenhada e o desenho do jogo vai igual (mesmos vértices, coordenadas, cores e normais, na mesma ordem).
 // Sem o glBegin real, as chamadas de cor/coordenada/normal do jogo (qualquer variante, com gancho ou não) só mudam o
@@ -2850,154 +2774,9 @@ static void mn_frame_end(void) {
     }
     g_mn_n = 0; mn_new_pass();
 }
-// ---------------------------------------------------------------- medição para os 60 fps ([fix] debug=1, F5)
-// Estudo (não vai para a versão normal): grava FP_FRAMES quadros seguidos de todas as chamadas de desenho do jogo,
-// com o ponteiro que o jogo passa ao glVertex3fv, coordenadas de textura (s, t, q), cor, textura, modo e o endereço
-// de quem chamou, em bin\fps_probe_N.bin. Serve para ver se dá para casar cada vértice entre dois ticks.
-#define FP_FRAMES 6
-#define FP_MAX (FP_FRAMES * 150000)
-enum { FP_VTX = 1, FP_BEGIN, FP_END, FP_ORTHO, FP_VIEWPORT, FP_CLEAR, FP_BIND, FP_ENABLE, FP_DISABLE, FP_SWAP };
-#pragma pack(push, 1)
-typedef struct { unsigned char type, mode; unsigned short tex; DWORD frame, ptr, ret; float f[8]; DWORD rgb; } FP_REC;
-#pragma pack(pop)
-static FP_REC *fp_buf;
-static int fp_n, fp_state, fp_frame, fp_lost;           // fp_state: 0 parado, 1 armado (F5), 2 gravando
-static float fp_q = 1;
-static void fp_add(int type, int mode, DWORD ptr, DWORD ret, const float *f, int nf) {
-    if (fp_state != 2 || g_replaying) return;          // só o desenho do jogo, não os quadros extras
-    if (fp_n >= FP_MAX) { fp_lost++; return; }
-    FP_REC *r = &fp_buf[fp_n++];
-    memset(r, 0, sizeof *r);
-    r->type = (unsigned char)type; r->mode = (unsigned char)mode; r->tex = (unsigned short)pr_tex; r->frame = (DWORD)fp_frame;
-    r->ptr = ptr; r->ret = ret;
-    for (int i = 0; i < nf && i < 8; i++) r->f[i] = f[i];
-    int c[3];
-    for (int i = 0; i < 3; i++) { float v = pr_col[i] * 255.f + .5f; c[i] = v < 0 ? 0 : v > 255 ? 255 : (int)v; }
-    r->rgb = (DWORD)c[0] | (DWORD)c[1] << 8 | (DWORD)c[2] << 16;
-}
-static void fp_vtx(const GLfloat *p, float x, float y, float z, void *ret) {
-    if (fp_state != 2) return;
-    float f[6] = { x, y, z, pr_cur_tc[0], pr_cur_tc[1], fp_q };
-    fp_add(FP_VTX, 0, (DWORD)p, (DWORD)ret, f, 6);
-}
-static void gp_plan(void);
-static void fp_write(void) {
-    char path[MAX_PATH]; int k = 1;
-    for (; k < 100; k++) {
-        snprintf(path, sizeof path, "%s\\fps_probe_%d.bin", g_dir, k);
-        if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) break;
-    }
-    FILE *f = fopen(path, "wb");
-    if (!f) { logf_("F5: nao consegui gravar %s", path); return; }
-    DWORD hdr[10] = { 0x31535046 /* FPS1 */, 1, (DWORD)fp_n, sizeof(FP_REC), FP_FRAMES, (DWORD)g_gw, (DWORD)g_gh, (DWORD)g_winw, (DWORD)g_winh, (DWORD)fp_lost };
-    fwrite(hdr, sizeof hdr, 1, f);
-    fwrite(fp_buf, sizeof(FP_REC), (size_t)fp_n, f);
-    fclose(f);
-    logf_("F5: medicao dos 60 fps gravada em %s (%d quadros, %d registros, %d perdidos)", path, FP_FRAMES, fp_n, fp_lost);
-    gp_plan();
-}
-static void gp_frame_end(void);
-static void fp_frame_end(void) {
-    gp_frame_end();
-    if (fp_state == 1) {                                 // começa no próximo quadro inteiro
-        if (!fp_buf) fp_buf = malloc(sizeof(FP_REC) * (size_t)FP_MAX);
-        if (!fp_buf) { fp_state = 0; logf_("F5: sem memoria para a medicao"); return; }
-        fp_n = fp_frame = fp_lost = 0; fp_state = 2;
-        logf_("F5: medicao dos 60 fps: gravando %d quadros", FP_FRAMES);
-        return;
-    }
-    if (fp_state != 2) return;
-    LARGE_INTEGER t; QueryPerformanceCounter(&t);
-    float f[4]; memcpy(f, &t, 8);
-    LARGE_INTEGER fq; QueryPerformanceFrequency(&fq); memcpy(f + 2, &fq, 8);
-    fp_add(FP_SWAP, 0, *(volatile DWORD *)0x4d0708, *(volatile DWORD *)0x4d0710, f, 4);   // contadores de quadros e de pulos do jogo
-    if (++fp_frame >= FP_FRAMES) { fp_state = 0; fp_write(); }
-}
-// ---------------------------------------------------------------- sonda do pool (60 fps, etapa 2; debug=1, F5)
-// Depois da medição do F5, as páginas do pool de vértices (faixa dos ponteiros do último quadro gravado) ficam com
-// PAGE_GUARD durante um quadro do jogo: cada acesso vira uma exceção, o mod anota a instrução (EIP), se leu ou escreveu
-// e a faixa de endereços, e protege a página de novo depois de um passo único. Também procura, na imagem do exe,
-// variáveis que apontam para o pool. Tudo vai para o log ("pool:"). Serve para achar as funções que escrevem os pontos.
-#define GP_MAXE 512
-static volatile int gp_state;                     // 0 parado, 1 armar no próximo quadro, 2 vigiando
-static DWORD gp_lo, gp_hi, gp_plo, gp_phi;         // faixa do pool e páginas
-static volatile DWORD gp_rearm;
-static volatile LONG gp_hits;
-static struct { DWORD eip, nw, nr, alo, ahi; } gp_e[GP_MAXE];
-static int gp_ne, gp_lost;
-static PVOID gp_vh;
-static LONG CALLBACK gp_veh(EXCEPTION_POINTERS *e) {
-    DWORD code = e->ExceptionRecord->ExceptionCode;
-    if (code == STATUS_GUARD_PAGE_VIOLATION && e->ExceptionRecord->NumberParameters >= 2) {
-        DWORD a = (DWORD)e->ExceptionRecord->ExceptionInformation[1];
-        if (a < gp_plo || a >= gp_phi) return EXCEPTION_CONTINUE_SEARCH;
-        if (gp_state == 2 && a >= gp_lo && a < gp_hi) {
-            DWORD eip = e->ContextRecord->Eip; int wr = e->ExceptionRecord->ExceptionInformation[0] == 1;
-            int i = 0;
-            while (i < gp_ne && gp_e[i].eip != eip) i++;
-            if (i == gp_ne) {
-                if (gp_ne < GP_MAXE) { gp_e[i].eip = eip; gp_e[i].nw = gp_e[i].nr = 0; gp_e[i].alo = gp_e[i].ahi = a; gp_ne++; }
-                else { gp_lost++; i = -1; }
-            }
-            if (i >= 0) { if (wr) gp_e[i].nw++; else gp_e[i].nr++; if (a < gp_e[i].alo) gp_e[i].alo = a; if (a > gp_e[i].ahi) gp_e[i].ahi = a; }
-        }
-        if (gp_state == 2 && InterlockedIncrement(&gp_hits) < 400000) { gp_rearm = a & ~0xfffu; e->ContextRecord->EFlags |= 0x100; }
-        return EXCEPTION_CONTINUE_EXECUTION;       // a guarda desta página já saiu sozinha
-    }
-    if (code == EXCEPTION_SINGLE_STEP && gp_rearm) {
-        DWORD old; VirtualProtect((void *)(ULONG_PTR)gp_rearm, 4096, PAGE_READWRITE | PAGE_GUARD, &old); gp_rearm = 0;
-        return EXCEPTION_CONTINUE_EXECUTION;
-    }
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-static void gp_protect(DWORD prot) {
-    DWORD old; int ok = 0;
-    for (DWORD pg = gp_plo; pg < gp_phi; pg += 4096) ok += VirtualProtect((void *)(ULONG_PTR)pg, 4096, prot, &old) != 0;
-    if (prot & PAGE_GUARD) logf_("pool: %d de %lu paginas vigiadas", ok, (gp_phi - gp_plo) / 4096);
-}
-static void gp_report(void) {
-    logf_("pool: faixa %08lx-%08lx, %ld acessos no quadro, %d instrucoes (%d sem lugar)", gp_lo, gp_hi, gp_hits, gp_ne, gp_lost);
-    for (int pass = 0; pass < 2; pass++)            // primeiro as que escrevem, depois as que só leem
-        for (int i = 0; i < gp_ne; i++)
-            if ((pass == 0) == (gp_e[i].nw > 0))
-                logf_("pool: eip %08lx escritas %lu leituras %lu enderecos %08lx-%08lx", gp_e[i].eip, gp_e[i].nw, gp_e[i].nr, gp_e[i].alo, gp_e[i].ahi);
-    HMODULE m = GetModuleHandleA(NULL);               // variáveis do exe que apontam para o pool (ou logo depois dele)
-    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((BYTE *)m + ((IMAGE_DOS_HEADER *)m)->e_lfanew);
-    const DWORD *p = (const DWORD *)m, *end = (const DWORD *)((BYTE *)m + nt->OptionalHeader.SizeOfImage);
-    int n = 0;
-    for (; p < end && n < 60; p++)
-        if (*p >= gp_lo - 0x10000 && *p < gp_hi + 0x10000) { logf_("pool: [%08lx] = %08lx", (DWORD)(ULONG_PTR)p, *p); n++; }
-}
-static void gp_frame_end(void) {
-    if (gp_state == 1) {
-        if (!gp_vh) gp_vh = AddVectoredExceptionHandler(1, gp_veh);
-        gp_ne = gp_lost = 0; gp_hits = 0; gp_state = 2;
-        gp_protect(PAGE_READWRITE | PAGE_GUARD);
-    } else if (gp_state == 2) {
-        gp_state = 0;
-        gp_protect(PAGE_READWRITE);
-        gp_rearm = 0;
-        gp_report();
-    }
-}
-// faixa do pool: ponteiros de vértice (heap) do último quadro gravado pelo F5
-static void gp_plan(void) {
-    DWORD lo = 0xffffffff, hi = 0;
-    for (int i = 0; i < fp_n; i++)
-        if (fp_buf[i].type == FP_VTX && fp_buf[i].frame == FP_FRAMES - 1 && fp_buf[i].ptr >= 0x01000000) {
-            if (fp_buf[i].ptr < lo) lo = fp_buf[i].ptr;
-            if (fp_buf[i].ptr + 16 > hi) hi = fp_buf[i].ptr + 16;
-        }
-    if (hi <= lo) { logf_("pool: nenhum ponteiro de vertice na heap"); return; }
-    gp_lo = lo; gp_hi = hi; gp_plo = lo & ~0xfffu; gp_phi = (hi + 0xfff) & ~0xfffu;
-    if (gp_phi - gp_plo > 0x1000000) { logf_("pool: faixa grande demais (%08lx-%08lx), sonda cancelada", lo, hi); return; }
-    gp_state = 1;
-}
-static void APIENTRY h_BindTexture(GLenum t, GLuint n) { rec(GR_BIND, t, n, 0, NULL, 0); if (t == GL_TEXTURE_2D) { pr_tex = n; pr_kind = hud_tex_kind(n); fp_add(FP_BIND, 0, n, (DWORD)__builtin_return_address(0), NULL, 0); } r_BindTexture(t, n); }
+static void APIENTRY h_BindTexture(GLenum t, GLuint n) { rec(GR_BIND, t, n, 0, NULL, 0); if (t == GL_TEXTURE_2D) { pr_tex = n; pr_kind = hud_tex_kind(n); } r_BindTexture(t, n); }
 static void APIENTRY h_Begin(GLenum m) {
     rec(GR_BEGIN, m, 0, 0, NULL, 0);
-    pr_count(PR_BEGIN); pr_in = 1; pr_mode = (int)m; pr_nv = 0;
-    fp_add(FP_BEGIN, (int)m, 0, (DWORD)__builtin_return_address(0), NULL, 0);
     int sw = sh_wants(m), fw = fill_wants(m), mw = medal_wants(m), gw = glyph_wants(m);
     if (sw || fw || mw || gw) {                     // guarda em vez de começar: a sombra vai antes, o corte e o medalhão no fim
         sh_cap = 1; sh_mode = m; sh_n = 0; sh_tex = pr_tex;
@@ -3006,26 +2785,8 @@ static void APIENTRY h_Begin(GLenum m) {
     }
     r_Begin(m);
 }
-static void pr_dump_batch(void) {
-    static int nl;
-    if (pr_nv < 1 || fabsf(pr_v[0][2]) >= 50 || nl >= 3000) return;
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, s0 = 1e9f, t0 = 1e9f, s1 = -1e9f, t1 = -1e9f;
-    for (int i = 0; i < pr_nv; i++) {
-        if (pr_v[i][0] < x0) x0 = pr_v[i][0]; if (pr_v[i][0] > x1) x1 = pr_v[i][0];
-        if (pr_v[i][1] < y0) y0 = pr_v[i][1]; if (pr_v[i][1] > y1) y1 = pr_v[i][1];
-        if (pr_tc[i][0] < s0) s0 = pr_tc[i][0]; if (pr_tc[i][0] > s1) s1 = pr_tc[i][0];
-        if (pr_tc[i][1] < t0) t0 = pr_tc[i][1]; if (pr_tc[i][1] > t1) t1 = pr_tc[i][1];
-    }
-    GLuint k = pr_tex < 8192 ? pr_tex : 0;
-    GLboolean tx = glIsEnabled(GL_TEXTURE_2D), bl = glIsEnabled(GL_BLEND), at = glIsEnabled(GL_ALPHA_TEST);
-    logf_("quadro: tex %u %016llx %ux%u tx%d bl%d at%d cor %.2f %.2f %.2f %.2f modo %d nv %d ret %.1f,%.1f - %.1f,%.1f z %.2f tc %.3f,%.3f - %.3f,%.3f",
-          pr_tex, g_tex_hash[k], g_tex_w[k], g_tex_h[k], tx, bl, at, pr_col[0], pr_col[1], pr_col[2], pr_col[3], pr_mode, pr_nv, x0, y0, x1, y1, pr_v[0][2], s0, t0, s1, t1);
-    nl++;
-}
 static void APIENTRY h_End(void) {
     rec(GR_END, 0, 0, 0, NULL, 0);
-    fp_add(FP_END, 0, 0, (DWORD)__builtin_return_address(0), NULL, 0);
-    if (pr_in && pr_frame_dump == 2) pr_dump_batch();
     if (sh_cap) {                                   // sombra, depois o desenho do jogo (barra cortada), depois o medalhão
         sh_cap = 0;
         SH_CUR cur; sh_cur_get(&cur);               // valor corrente que o jogo deixou no fim do desenho
@@ -3035,11 +2796,9 @@ static void APIENTRY h_End(void) {
         if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(); glyph_recolor(); }
         sh_replay(&cur); glEnd();
         if (sh_do & SH_DO_MEDAL) medal_draw();
-        pr_in = 0;
         return;
     }
-    if (pr_in && pr_kind && pr_nv && cfg.hud_probe) pr_log_draw("Begin/End", pr_mode, pr_nv, (const float (*)[4])pr_v, (const float (*)[2])pr_tc);
-    pr_in = 0; r_End();
+    r_End();
 }
 static void (APIENTRY *r_TexCoord2d)(GLdouble, GLdouble);
 static void (APIENTRY *r_TexCoord2dv)(const GLdouble *);
@@ -3055,16 +2814,15 @@ static void (APIENTRY *r_Color4f)(GLfloat, GLfloat, GLfloat, GLfloat);
 static void (APIENTRY *r_Color4fv)(const GLfloat *);
 static void (APIENTRY *r_Color3f)(GLfloat, GLfloat, GLfloat);
 static void (APIENTRY *r_Color3ub)(GLubyte, GLubyte, GLubyte);
-static void pr_tcx(float s0, float t0) { pr_count(PR_TCX); pr_cur_tc[0] = s0; pr_cur_tc[1] = t0; }
-static void pr_color(float r, float g, float b, float a) { pr_count(PR_COLOR); pr_col[0] = r; pr_col[1] = g; pr_col[2] = b; pr_col[3] = a; }
-static void APIENTRY h_TexCoord2d(GLdouble a, GLdouble b) { rec_tc(a, b, 0, 1); pr_tcx((float)a, (float)b); r_TexCoord2d(a, b); }
-static void APIENTRY h_TexCoord2dv(const GLdouble *p) { rec_tc(p[0], p[1], 0, 1); pr_tcx((float)p[0], (float)p[1]); r_TexCoord2dv(p); }
-static void APIENTRY h_TexCoord2i(GLint a, GLint b) { rec_tc(a, b, 0, 1); pr_tcx((float)a, (float)b); r_TexCoord2i(a, b); }
-static void APIENTRY h_TexCoord2s(GLshort a, GLshort b) { rec_tc(a, b, 0, 1); pr_tcx(a, b); r_TexCoord2s(a, b); }
-static void APIENTRY h_TexCoord3f(GLfloat a, GLfloat b, GLfloat c) { rec_tc(a, b, c, 1); pr_tcx(a, b); r_TexCoord3f(a, b, c); }
-static void APIENTRY h_TexCoord3fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], 1); pr_tcx(p[0], p[1]); r_TexCoord3fv(p); }
-static void APIENTRY h_TexCoord4f(GLfloat a, GLfloat b, GLfloat c, GLfloat d) { rec_tc(a, b, c, d); fp_q = d; pr_tcx(d != 0 ? a / d : a, d != 0 ? b / d : b); r_TexCoord4f(a, b, c, d); }
-static void APIENTRY h_TexCoord4fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], p[3]); fp_q = p[3]; pr_tcx(p[3] != 0 ? p[0] / p[3] : p[0], p[3] != 0 ? p[1] / p[3] : p[1]); r_TexCoord4fv(p); }
+static void pr_color(float r, float g, float b, float a) { pr_col[0] = r; pr_col[1] = g; pr_col[2] = b; pr_col[3] = a; }
+static void APIENTRY h_TexCoord2d(GLdouble a, GLdouble b) { rec_tc(a, b, 0, 1); r_TexCoord2d(a, b); }
+static void APIENTRY h_TexCoord2dv(const GLdouble *p) { rec_tc(p[0], p[1], 0, 1); r_TexCoord2dv(p); }
+static void APIENTRY h_TexCoord2i(GLint a, GLint b) { rec_tc(a, b, 0, 1); r_TexCoord2i(a, b); }
+static void APIENTRY h_TexCoord2s(GLshort a, GLshort b) { rec_tc(a, b, 0, 1); r_TexCoord2s(a, b); }
+static void APIENTRY h_TexCoord3f(GLfloat a, GLfloat b, GLfloat c) { rec_tc(a, b, c, 1); r_TexCoord3f(a, b, c); }
+static void APIENTRY h_TexCoord3fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], 1); r_TexCoord3fv(p); }
+static void APIENTRY h_TexCoord4f(GLfloat a, GLfloat b, GLfloat c, GLfloat d) { rec_tc(a, b, c, d); r_TexCoord4f(a, b, c, d); }
+static void APIENTRY h_TexCoord4fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], p[3]); r_TexCoord4fv(p); }
 static void APIENTRY h_Color4ub(GLubyte r, GLubyte g, GLubyte b, GLubyte a) { rec_col(r / 255.f, g / 255.f, b / 255.f, a / 255.f); pr_color(r / 255.f, g / 255.f, b / 255.f, a / 255.f); r_Color4ub(r, g, b, a); }
 static void APIENTRY h_Color4ubv(const GLubyte *p) { rec_col(p[0] / 255.f, p[1] / 255.f, p[2] / 255.f, p[3] / 255.f); pr_color(p[0] / 255.f, p[1] / 255.f, p[2] / 255.f, p[3] / 255.f); r_Color4ubv(p); }
 static void APIENTRY h_Color4f(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { rec_col(r, g, b, a); pr_color(r, g, b, a); r_Color4f(r, g, b, a); }
@@ -3073,11 +2831,11 @@ static void APIENTRY h_Color3f(GLfloat r, GLfloat g, GLfloat b) { rec_col(r, g, 
 static void (APIENTRY *r_Color3fv)(const GLfloat *);
 static void APIENTRY h_Color3fv(const GLfloat *p) { rec_col(p[0], p[1], p[2], 1); pr_color(p[0], p[1], p[2], 1); r_Color3fv(p); }
 static void APIENTRY h_Color3ub(GLubyte r, GLubyte g, GLubyte b) { rec_col(r / 255.f, g / 255.f, b / 255.f, 1); pr_color(r / 255.f, g / 255.f, b / 255.f, 1); r_Color3ub(r, g, b); }
-static void APIENTRY h_Vertex2f(GLfloat x, GLfloat y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2F); pr_vert(x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2f(x, y); }
-static void APIENTRY h_Vertex2fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], 0, 1); pr_count(PR_V2FV); pr_vert(p[0], p[1], 0, 1); if (!sh_vtx(p[0], p[1], 0)) r_Vertex2fv(p); }
-static void APIENTRY h_Vertex2i(GLint x, GLint y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2I); pr_vert((float)x, (float)y, 0, 1); if (!sh_vtx((float)x, (float)y, 0)) r_Vertex2i(x, y); }
-static void APIENTRY h_Vertex2s(GLshort x, GLshort y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2S); pr_vert(x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2s(x, y); }
-static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); fp_vtx(NULL, x, y, z, __builtin_return_address(0)); pr_count(PR_V3F); pr_vert(x, y, z, 1); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
+static void APIENTRY h_Vertex2f(GLfloat x, GLfloat y) { rec_vtx(NULL, x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2f(x, y); }
+static void APIENTRY h_Vertex2fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], 0, 1); if (!sh_vtx(p[0], p[1], 0)) r_Vertex2fv(p); }
+static void APIENTRY h_Vertex2i(GLint x, GLint y) { rec_vtx(NULL, x, y, 0, 1); if (!sh_vtx((float)x, (float)y, 0)) r_Vertex2i(x, y); }
+static void APIENTRY h_Vertex2s(GLshort x, GLshort y) { rec_vtx(NULL, x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2s(x, y); }
+static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
 // medição A1 (personagens e luz; debug=1, F2 até "medicao A1"): no desenho ao vivo (quadros extras desligados), cada
 // vértice ganha a cor de quem o escreveu no pool: cenário com a cor do jogo, peças de malha por local de chamada
 // (vermelho 0x464721, verde 0x469b16, azul 0x463f62, amarelo 0x469ad5), sprites em ciano, sem marca em magenta.
@@ -3113,64 +2871,14 @@ static void cls_frame_end(void) {
                   (double)g_cls_pieces[i] / g_cls_frames, g_cls_v[i] ? g_cls_zmin[i] : 0, g_cls_v[i] ? g_cls_zmax[i] : 0);
     cls_reset();
 }
-static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); fp_vtx(p, p[0], p[1], p[2], __builtin_return_address(0)); pr_count(PR_V3FV); pr_vert(p[0], p[1], p[2], 1); if (g_cls_tint && !g_replaying) cls_vertex(p); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
-static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); pr_count(PR_V3I); pr_vert((float)x, (float)y, (float)z, 1); va_mark((float)z); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
-static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); pr_count(PR_V4F); pr_vert(x, y, z, w); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
-static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); pr_count(PR_V4FV); pr_vert(p[0], p[1], p[2], p[3]); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
-static void APIENTRY h_TexCoord2f(GLfloat s0, GLfloat t0) { rec_tc(s0, t0, 0, 1); fp_q = 1; pr_count(PR_TC2F); pr_cur_tc[0] = s0; pr_cur_tc[1] = t0; r_TexCoord2f(s0, t0); }
-static void APIENTRY h_TexCoord2fv(const GLfloat *p) { rec_tc(p[0], p[1], 0, 1); fp_q = 1; pr_count(PR_TC2FV); pr_cur_tc[0] = p[0]; pr_cur_tc[1] = p[1]; r_TexCoord2fv(p); }
-static void APIENTRY h_VertexPointer(GLint n, GLenum t, GLsizei st, const void *p) { pr_vp.size = n; pr_vp.type = t; pr_vp.stride = st; pr_vp.ptr = p; r_VertexPointer(n, t, st, p); }
-static void APIENTRY h_TexCoordPointer(GLint n, GLenum t, GLsizei st, const void *p) { pr_tp.size = n; pr_tp.type = t; pr_tp.stride = st; pr_tp.ptr = p; r_TexCoordPointer(n, t, st, p); }
-static void APIENTRY h_DrawArrays(GLenum m, GLint first, GLsizei n) {
-    pr_count(PR_DRAWARRAYS);
-    if (pr_kind && n > 0 && cfg.hud_probe) {
-        float v[8][4], tc[8][2]; int k = n < 8 ? n : 8;
-        for (int i = 0; i < k; i++) pr_fetch(first + i, v[i], tc[i]);
-        pr_log_draw("DrawArrays", (int)m, k, (const float (*)[4])v, (const float (*)[2])tc);
-    }
-    r_DrawArrays(m, first, n);
-}
-static void APIENTRY h_DrawElements(GLenum m, GLsizei n, GLenum t, const void *ix) {
-    pr_count(PR_DRAWELEMENTS);
-    if (pr_kind && n > 0 && ix && cfg.hud_probe) {
-        float v[8][4], tc[8][2]; int k = n < 8 ? n : 8;
-        for (int i = 0; i < k; i++) {
-            unsigned id = t == GL_UNSIGNED_SHORT ? ((const unsigned short *)ix)[i] : t == GL_UNSIGNED_BYTE ? ((const unsigned char *)ix)[i] : ((const unsigned *)ix)[i];
-            pr_fetch((int)id, v[i], tc[i]);
-        }
-        pr_log_draw("DrawElements", (int)m, k, (const float (*)[4])v, (const float (*)[2])tc);
-    }
-    r_DrawElements(m, n, t, ix);
-}
-static void APIENTRY h_CallList(GLuint l) { pr_count(PR_CALLLIST); r_CallList(l); }
-static void APIENTRY h_CallLists(GLsizei n, GLenum t, const void *p) { pr_count(PR_CALLLISTS); r_CallLists(n, t, p); }
-static void APIENTRY h_Rectf(GLfloat a, GLfloat b, GLfloat c, GLfloat d) {
-    pr_count(PR_RECTF);
-    if (pr_kind && cfg.hud_probe) { float v[2][4] = { { a, b, 0, 1 }, { c, d, 0, 1 } }, tc[2][2] = { { 0, 0 }, { 0, 0 } }; pr_log_draw("Rectf", 0, 2, (const float (*)[4])v, (const float (*)[2])tc); }
-    r_Rectf(a, b, c, d);
-}
-static void APIENTRY h_Recti(GLint a, GLint b, GLint c, GLint d) { pr_count(PR_RECTI); r_Recti(a, b, c, d); }
-// resumo a cada 5 s: quantas chamadas de cada função com textura do HUD ligada
-static void pr_tick(void) {
-    static DWORD t0; static int nl;
-    if (pr_frame_dump == 2) { pr_frame_dump = 0; logf_("quadro: fim"); }
-    if (pr_frame_dump == 1) { pr_frame_dump = 2; logf_("quadro: inicio (F10)"); }
-    if (!cfg.hud_probe || nl >= 120) return;
-    DWORD now = GetTickCount();
-    if (!t0) t0 = now;
-    if (now - t0 < 5000) return;
-    t0 = now;
-    char buf[1024]; int o = 0, any = 0;
-    for (int k = 1; k < 4; k++)
-        for (int f = 0; f < PR_N; f++)
-            if (pr_cnt[f][k]) { any = 1; if (o < (int)sizeof buf - 40) o += snprintf(buf + o, sizeof buf - o, " %s/%s=%u", pr_names[f], pr_kind_name(k), pr_cnt[f][k]); }
-    if (any) { logf_("hud_probe (5 s):%s", buf); nl++; }
-    memset(pr_cnt, 0, sizeof pr_cnt);
-    LONG f4 = InterlockedExchange(&g_f4_prompt_n, 0);
-    if (f4) logf_("hud_probe (5 s): dica do F4 pedida %ld vezes", f4);
-}
+static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); if (g_cls_tint && !g_replaying) cls_vertex(p); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
+static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); va_mark((float)z); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
+static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
+static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
+static void APIENTRY h_TexCoord2f(GLfloat s0, GLfloat t0) { rec_tc(s0, t0, 0, 1); r_TexCoord2f(s0, t0); }
+static void APIENTRY h_TexCoord2fv(const GLfloat *p) { rec_tc(p[0], p[1], 0, 1); r_TexCoord2fv(p); }
 
-// 60 fps: comandos de estado que só precisam de gancho para entrar no instantâneo (instalados com fps > 30 ou debug)
+// 60 fps: comandos de estado que só precisam de gancho para entrar no instantâneo (instalados com fps > 30)
 static void (APIENTRY *r_BlendFunc)(GLenum, GLenum);
 static void (APIENTRY *r_AlphaFunc)(GLenum, GLclampf);
 static void (APIENTRY *r_DepthFunc)(GLenum);
@@ -3929,7 +3637,6 @@ static float (*g_toon_nrm)[3];
 static int g_toon_vol_bad;             // sem memória: volume desligado
 static int g_toon_colok_n;             // quantas marcas podem estar ligadas (n de g_show da última preparação)
 static int g_toon_dbg;                 // debug Shift+F2: 0 normal, 1 volume desligado, 2 argila (só o sombreado, no máximo)
-static int g_toon_front;               // debug Ctrl+F2: 1 = luz de frente (a da primeira versão), para comparar com a de lado
 static int toon_vol_on(void) {
     return (cfg.toon_volume || cfg.toon_rim || g_toon_dbg == 2) && g_toon_dbg != 1 && !g_toon_vol_bad && !g_fx_bypass && g_rec_on &&
            !g_ip_tint && !g_cls_tint;
@@ -3938,7 +3645,7 @@ static int toon_shade_prepare(int interp) {
     static LONGLONG keep_t; static int keep_ok, keep_n;   // última preparação sem interpolação (mesmo tick: mesmas cores)
     g_tv_dirty = 0;
     static int keep_dbg;
-    if (!interp && keep_ok && keep_t == g_show_t && keep_dbg == (g_toon_dbg | g_toon_front << 4) && toon_vol_on() && g_rec_ok)
+    if (!interp && keep_ok && keep_t == g_show_t && keep_dbg == g_toon_dbg && toon_vol_on() && g_rec_ok)
         return g_toon_shaded = keep_n;
     keep_ok = 0; g_toon_shaded = 0;
     if (g_toon_colok && g_toon_colok_n) memset(g_toon_colok, 0, (size_t)g_toon_colok_n);
@@ -3977,7 +3684,7 @@ static int toon_shade_prepare(int interp) {
         float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
         if (!(l > 0)) continue;
         float v[3] = { -q[0] / l, -q[1] / l, -q[2] / l };
-        toon_shade(col, n, v, g_toon_front ? toon_light_front : toon_light_side, vol, rim, g_toon_col[i]);
+        toon_shade(col, n, v, toon_light_side, vol, rim, g_toon_col[i]);
         g_toon_colok[i] = 1; g_toon_shaded++;
         if (cfg.debug) {
             float y0 = 0.3f * col[0] + 0.59f * col[1] + 0.11f * col[2], y1 = 0.3f * g_toon_col[i][0] + 0.59f * g_toon_col[i][1] + 0.11f * g_toon_col[i][2];
@@ -3985,7 +3692,7 @@ static int toon_shade_prepare(int interp) {
         }
     }
     g_toon_colok_n = g_show.n;
-    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; keep_dbg = g_toon_dbg | g_toon_front << 4; }
+    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; keep_dbg = g_toon_dbg; }
     if (cfg.debug) {
         static int nf; static double acc; LARGE_INTEGER t1, f; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f);
         acc += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
@@ -4214,14 +3921,14 @@ static struct { const char *name; void **real; void *hook; } gl_hooks[] = {
     H(TexParameterf), H(TexParameteri), H(TexImage2D), H(TexSubImage2D), H(DrawBuffer), H(ReadBuffer),
     H(DeleteTextures),
 };
-static struct { const char *name; void **real; void *hook; } gl_probe_hooks[] = {
+static struct { const char *name; void **real; void *hook; } gl_draw_hooks[] = {
     H(BindTexture), H(Begin), H(End), H(Vertex2f), H(Vertex2fv), H(Vertex2i), H(Vertex2s), H(Vertex3f), H(Vertex3fv),
-    H(Vertex3i), H(Vertex4f), H(Vertex4fv), H(TexCoord2f), H(TexCoord2fv), H(DrawArrays), H(DrawElements), H(CallList),
-    H(CallLists), H(Rectf), H(Recti), H(VertexPointer), H(TexCoordPointer), H(TexCoord2d), H(TexCoord2dv), H(TexCoord2i),
+    H(Vertex3i), H(Vertex4f), H(Vertex4fv), H(TexCoord2f), H(TexCoord2fv),
+    H(TexCoord2d), H(TexCoord2dv), H(TexCoord2i),
     H(TexCoord2s), H(TexCoord3f), H(TexCoord3fv), H(TexCoord4f), H(TexCoord4fv), H(Color4ub), H(Color4ubv), H(Color4f),
     H(Color4fv), H(Color3f), H(Color3ub),
 };
-static struct { const char *name; void **real; void *hook; } gl_rec_hooks[] = {   // 60 fps (fps > 30) e medição do F5 (debug)
+static struct { const char *name; void **real; void *hook; } gl_rec_hooks[] = {   // 60 fps (fps > 30)
     H(Color3fv), H(BlendFunc), H(AlphaFunc), H(DepthFunc), H(DepthRange), H(ShadeModel), H(PolygonMode), H(Hint), H(ClearColor), H(LoadIdentity),
 };
 #undef H
@@ -4242,12 +3949,12 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
     if (name[0] == 'g' && name[1] == 'l' && name[2] != 'u') {
         for (size_t i = 0; i < sizeof gl_hooks / sizeof *gl_hooks; i++)
             if (!strcmp(name + 2, gl_hooks[i].name)) { *gl_hooks[i].real = (void *)p; return (FARPROC)gl_hooks[i].hook; }
-        if (cfg.debug || g_rec_on)
+        if (g_rec_on)
             for (size_t i = 0; i < sizeof gl_rec_hooks / sizeof *gl_rec_hooks; i++)
                 if (!strcmp(name + 2, gl_rec_hooks[i].name)) { *gl_rec_hooks[i].real = (void *)p; return (FARPROC)gl_rec_hooks[i].hook; }
-        if (cfg.hud_probe || cfg.hud_shadow || cfg.debug || g_rec_on || cfg.video_scene)   // video_scene: marca do 3D nos vértices
-            for (size_t i = 0; i < sizeof gl_probe_hooks / sizeof *gl_probe_hooks; i++)
-                if (!strcmp(name + 2, gl_probe_hooks[i].name)) { *gl_probe_hooks[i].real = (void *)p; return (FARPROC)gl_probe_hooks[i].hook; }
+        if (cfg.hud_shadow || cfg.hud_hd || g_rec_on || cfg.video_scene)   // sombra e HUD HD, 60 fps, marca do 3D nos vértices
+            for (size_t i = 0; i < sizeof gl_draw_hooks / sizeof *gl_draw_hooks; i++)
+                if (!strcmp(name + 2, gl_draw_hooks[i].name)) { *gl_draw_hooks[i].real = (void *)p; return (FARPROC)gl_draw_hooks[i].hook; }
     }
     if (name[0] == 'w' && name[1] == 'g' && name[2] == 'l') {
         if (!g_gl) g_gl = m;
@@ -7145,36 +6852,13 @@ static void write_site(DWORD va, const BYTE *expect, int n, void *stub, const ch
     logf_("%s: gancho em %08lx", name, va);
 }
 // Alcance de cada objeto: o jogo compara a distância com o alcance do objeto (word +0x76) e desliga quem está fora.
-// O mod multiplica esse alcance. Diagnóstico (debug=1): registra os objetos que só ficam ligados por causa do mod e
-// F6 escolhe um tipo deles para ficar com o alcance original (para achar o que esconde o Piu-Piu).
-static struct { BYTE cat; WORD id; } g_rtypes[64]; static int g_rtypen, g_rexcl = -1, g_rlogic = 1;
-static int rtype_index(BYTE cat, WORD id, int add) {
-    for (int i = 0; i < g_rtypen; i++) if (g_rtypes[i].cat == cat && g_rtypes[i].id == id) return i;
-    if (add && g_rtypen < 64) { g_rtypes[g_rtypen].cat = cat; g_rtypes[g_rtypen].id = id; return g_rtypen++; }
-    return -1;
-}
+// O mod multiplica esse alcance.
 static DWORD __cdecl range_decide(const BYTE *o, DWORD dist, DWORD range) {
-    BYTE cat = o[0x31];
+    (void)dist;
     // objetos de lógica (categoria 0x10: sem modelo, gatilhos e pontos de passagem) não ganham nada visível com o
     // alcance maior e, ligados de longe, mexem no jogo (o Piu-Piu ia parar num ponto distante): alcance original
-    if (cat == 0x10 && g_rlogic) return range;
-    DWORD eff = (DWORD)(((unsigned long long)range * (DWORD)g_kr) >> 8);
-    if (!cfg.debug || g_kr == 256) return eff;
-    WORD id = *(const WORD *)(o + 0x14c);
-    int band = dist > range && dist <= eff;            // ligado só por causa do mod
-    int ti = rtype_index(cat, id, band);
-    if (band) {
-        static const BYTE *seen[400]; static int ns, nl;
-        int k; for (k = 0; k < ns; k++) if (seen[k] == o) break;
-        if (k == ns && ns < 400 && nl < 300) {
-            seen[ns++] = o; nl++;
-            logf_("alcance: obj %p tipo %d (cat %02x id %04x) flags6e %04x f8 %08lx f24 %08lx w36 %04x p9c %08lx p118 %08lx alcance %lu dist %lu",
-                  (const void *)o, ti, cat, id, *(const WORD *)(o + 0x6e), *(const DWORD *)(o + 8), *(const DWORD *)(o + 0x24),
-                  *(const WORD *)(o + 0x36), *(const DWORD *)(o + 0x9c), *(const DWORD *)(o + 0x118), range, dist);
-        }
-    }
-    if (g_rexcl >= 0 && ti == g_rexcl) return range;   // F7: esse tipo fica com o alcance original
-    return eff;
+    if (o[0x31] == 0x10) return range;
+    return (DWORD)(((unsigned long long)range * (DWORD)g_kr) >> 8);
 }
 static void install_object_hooks(void) {
     g_kr = cfg.actor_dist * 256 / 100;
@@ -7273,7 +6957,7 @@ static int btn_for_scancode(int sc) {
 }
 typedef int (__cdecl *PFN_KeyName)(int sc, char *buf);
 static int __cdecl kn_text(int sc, char *buf) {
-    if (sc == 0x3e) { DWORD t = GetTickCount(); g_f4_prompt_tick = t ? t : 1; InterlockedIncrement(&g_f4_prompt_n); }
+    if (sc == 0x3e) { DWORD t = GetTickCount(); g_f4_prompt_tick = t ? t : 1; }
     if (cfg.xinput && cfg.pad_prompts && g_pad_on && buf) {
         int b = btn_for_scancode(sc);
         if (b >= 0) {
@@ -7284,51 +6968,6 @@ static int __cdecl kn_text(int sc, char *buf) {
     }
     g_kn_icon = 0;
     return ((PFN_KeyName)0x40fbe0)(sc, buf);
-}
-// hud_probe: registra o texto cru de cada mensagem que pede uma tecla (op 0x14 em 0x4673c6), uma vez por mensagem
-static void __cdecl op14_log(DWORD id, const BYTE *txt, DWORD pos) {
-    static DWORD seen[48]; static int nseen, nl;
-    if (nl >= 60 || !txt || IsBadReadPtr(txt, 96)) return;
-    DWORD h = 2166136261u ^ (id & 0xff);
-    for (int i = 0; i < 24; i++) h = (h ^ txt[i]) * 16777619u;
-    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 48) seen[nseen++] = h;
-    char hx[96 * 3 + 1], as[97]; int o = 0;
-    for (int i = 0; i < 96; i++) { o += snprintf(hx + o, sizeof hx - o, "%02x ", txt[i]); as[i] = txt[i] >= 32 && txt[i] < 127 ? (char)txt[i] : '.'; }
-    as[96] = 0;
-    const BYTE *st = *(BYTE **)0x639f70;
-    logf_("op14: acao %02lx pos %lu esquema %d estado %lx | %s| %s", id & 0xff, pos & 0xffff, st ? st[0x95] : -1, st ? *(DWORD *)st : 0, as, hx);
-    nl++;
-}
-// o que a op 0x14 deixou em 0x4d5fe0 (via 0 = nome da tecla com aspas/ícone, 1 = vazio com ícone do Enter)
-static void __cdecl op14_out(DWORD via) {
-    static DWORD seen[32]; static int nseen, nl;
-    const BYTE *o = (const BYTE *)0x4d5fe0;
-    DWORD h = 2166136261u ^ via;
-    for (int i = 0; i < 16; i++) h = (h ^ o[i]) * 16777619u;
-    if (nl >= 40) return;
-    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 32) seen[nseen++] = h;
-    char hx[16 * 3 + 1]; int n = 0;
-    for (int i = 0; i < 16; i++) n += snprintf(hx + n, sizeof hx - n, "%02x ", o[i]);
-    logf_("op14: resultado via %lu tecla %02lx pad %d | %s", via, *(DWORD *)0x4d5f20, (int)g_pad_on, hx);
-    nl++;
-}
-// hud_probe: cada texto novo que passa pela função de texto do jogo (0x466ce0), com os 4 argumentos e os bytes crus
-static void __cdecl txt_log(const DWORD *sp) {
-    static DWORD seen[512]; static int nseen, nl;
-    if (nl >= 400) return;
-    const BYTE *t = (const BYTE *)sp[2];
-    if (!t || IsBadReadPtr(t, 160)) return;
-    DWORD h = 2166136261u;
-    for (int i = 0; i < 48; i++) h = (h ^ t[i]) * 16777619u;
-    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 512) seen[nseen++] = h;
-    char hx[160 * 3 + 1], as[161]; int o = 0;
-    for (int i = 0; i < 160; i++) { o += snprintf(hx + o, sizeof hx - o, "%02x ", t[i]); as[i] = t[i] >= 32 && t[i] < 127 ? (char)t[i] : '.'; }
-    as[160] = 0;
-    logf_("texto: a1 %08lx a3 %08lx a4 %08lx | %s| %s", sp[1], sp[3], sp[4], as, hx);
-    nl++;
 }
 // ---- menus "nome ... valor" centrados (Configuração > Som etc.): os x dos textos do jogo são trocados na memória,
 // antes de a função de texto lê-los, pelo original + o deslocamento medido no quadro anterior (menu_center.c)
@@ -7380,11 +7019,10 @@ static void mc_frame_end(void) {
     g_mc_usedn = un; g_mc_shift = sh; g_mc_curn = 0;
 }
 static void __cdecl txt_hook(const DWORD *sp) {
-    if (cfg.hud_probe) txt_log(sp);
     if (cfg.center_menus && sp[2]) mc_text((BYTE *)sp[2]);
 }
 static void install_text_hook(void) {
-    if (!cfg.center_menus && !cfg.hud_probe) return;
+    if (!cfg.center_menus) return;
     static const BYTE e0[] = { 0x81, 0xec, 0xcc, 0x00, 0x00, 0x00 };   // 0x466ce0: sub esp, 0xcc (função de texto)
     if (memcmp((void *)0x466ce0, e0, sizeof e0)) { logf_("texto: bytes inesperados em 0x466ce0, menus sem centralizar"); return; }
     BYTE *s0 = stub_mem(64), *q = s0;
@@ -7396,36 +7034,6 @@ static void install_text_hook(void) {
     memcpy(q, e0, sizeof e0); q += sizeof e0;
     put_jmp(q, (void *)0x466ce6);
     write_site(0x466ce0, e0, sizeof e0, s0, "texto do jogo");
-}
-static void install_op14_probe(void) {
-    static const BYTE e[] = { 0x8b, 0xfa, 0x83, 0xff, 0x14 };   // mov edi, edx / cmp edi, 0x14
-    if (memcmp((void *)0x4673c6, e, sizeof e)) { logf_("op14: bytes inesperados"); return; }
-    BYTE *st = stub_mem(64), *p = st;
-    *p++ = 0x60;                                                          // pushad
-    *p++ = 0x56; *p++ = 0x53; *p++ = 0x52;                                // push esi / push ebx / push edx
-    *p++ = 0xe8; *(DWORD *)p = (DWORD)op14_log - (DWORD)(p + 4); p += 4;  // call op14_log
-    *p++ = 0x83; *p++ = 0xc4; *p++ = 0x0c;                                // add esp, 12
-    *p++ = 0x61;                                                          // popad
-    memcpy(p, e, sizeof e); p += sizeof e;                                // instruções originais (a flag do cmp segue)
-    p += put_jmp(p, (void *)0x4673cb);
-    write_site(0x4673c6, e, sizeof e, st, "op14 (texto das dicas)");
-    static const BYTE e2[] = { 0xe9, 0x8e, 0x02, 0x00, 0x00 };          // 0x46769c: jmp 0x46792f (fim do nome da tecla)
-    static const BYTE e3[] = { 0xc6, 0x44, 0x24, 0x18, 0x01 };          // 0x4676a1: mov byte [esp+0x18], 1 (ícone do Enter)
-    if (!memcmp((void *)0x46769c, e2, 5) && !memcmp((void *)0x4676a1, e3, 5)) {
-        BYTE *s2 = stub_mem(64), *q = s2;
-        *q++ = 0x60; *q++ = 0x6a; *q++ = 0x00;                                    // pushad / push 0
-        *q++ = 0xe8; *(DWORD *)q = (DWORD)op14_out - (DWORD)(q + 4); q += 4;      // call op14_out
-        *q++ = 0x83; *q++ = 0xc4; *q++ = 0x04; *q++ = 0x61;                       // add esp, 4 / popad
-        put_jmp(q, (void *)0x46792f);
-        write_site(0x46769c, e2, 5, s2, "op14 (nome da tecla)");
-        BYTE *s3 = stub_mem(64); q = s3;
-        *q++ = 0x60; *q++ = 0x6a; *q++ = 0x01;                                    // pushad / push 1
-        *q++ = 0xe8; *(DWORD *)q = (DWORD)op14_out - (DWORD)(q + 4); q += 4;      // call op14_out
-        *q++ = 0x83; *q++ = 0xc4; *q++ = 0x04; *q++ = 0x61;                       // add esp, 4 / popad
-        memcpy(q, e3, 5); q += 5;
-        put_jmp(q, (void *)0x4676a6);
-        write_site(0x4676a1, e3, 5, s3, "op14 (icone do Enter)");
-    } else logf_("op14: bytes inesperados no fim");
 }
 static void install_pad_prompts(void) {
     if (!cfg.xinput || !cfg.pad_prompts) return;
@@ -7458,28 +7066,13 @@ static void install_pad_prompts(void) {
     logf_("dicas de botao: com controle conectado, as teclas viram botoes do Xbox (%s)", cfg.pad_prompts == 2 ? "icones" : "nomes");
 }
 
-// debug=1: F9 passa por alcance/LOD do mod e originais (4 combinações); F6 escolhe um tipo de objeto para ficar com
-// o alcance original; F11 liga/desliga os efeitos de imagem
+// debug=1: F9 passa por alcance/LOD do mod e originais (4 combinações); F11 liga/desliga os efeitos de imagem
 static void debug_keys(void) {
-    static int prev6, prev7;
-    int d6 = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
-    if (d6 && !prev6) { g_rlogic = !g_rlogic; logf_("F6: objetos de logica (cat 10) com o alcance %s", g_rlogic ? "ORIGINAL (padrao)" : "do mod (como antes)"); }
-    prev6 = d6;
-    int d7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
-    if (d7 && !prev7) {
-        g_rexcl = g_rexcl + 1 >= g_rtypen ? -1 : g_rexcl + 1;
-        if (g_rexcl < 0) logf_("F7: todos os tipos com o alcance do mod");
-        else logf_("F7: tipo %d (cat %02x id %04x) com o alcance ORIGINAL", g_rexcl, g_rtypes[g_rexcl].cat, g_rtypes[g_rexcl].id);
-    }
-    prev7 = d7;
     static int prev2;
     int d2 = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
     if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {   // Shift+F2: diagnóstico do volume
         g_toon_dbg = (g_toon_dbg + 1) % 3;
         logf_("Shift+F2: volume %s", g_toon_dbg == 1 ? "DESLIGADO (para comparar)" : g_toon_dbg == 2 ? "em ARGILA (so o sombreado, no maximo)" : "normal");
-    } else if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) {   // Ctrl+F2: luz de frente ou de lado
-        g_toon_front = !g_toon_front;
-        logf_("Ctrl+F2: luz do volume %s", g_toon_front ? "DE FRENTE (primeira versao)" : "de lado (padrao)");
     } else if (d2 && !prev2 && g_rec_on) {          // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
         if (!g_ip_tint && !g_cls_tint) { g_ip_tint = 1; logf_("F2: pintura do que nao e interpolado LIGADA"); }
         else if (g_ip_tint) {
@@ -7500,10 +7093,6 @@ static void debug_keys(void) {
         logf_("Ctrl+F3: HUD %s", (*v4 & 1) ? "PRESO na tela" : "normal");
     } else if (d3 && !prev3 && g_rec_on) { g_extra_off = !g_extra_off; logf_("F3: quadros extras %s", g_extra_off ? "DESLIGADOS" : "ligados"); }
     prev3 = d3;
-    static int prev5;
-    int d5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
-    if (d5 && !prev5 && !fp_state) { fp_state = 1; logf_("F5: medicao dos 60 fps armada"); }
-    prev5 = d5;
     static int prev8;
     int d8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
     if (d8 && !prev8) { g_sim_pad = (g_sim_pad + 1) % 3; logf_("F8: controle %s", g_sim_pad == 1 ? "DESCONECTADO (simulado)" : g_sim_pad == 2 ? "CONECTADO (simulado)" : "real"); }
@@ -7524,10 +7113,6 @@ static void debug_keys(void) {
                   g_toon_view == 3 ? "so as SOMBRAS DE CONTATO (branco = sem sombra)" : g_toon_view == 4 ? "so a LUZ REBATIDA (cinza medio = neutro)" : "o normal");
         } else { g_fx_bypass = !g_fx_bypass; logf_("F11: efeitos de imagem e contorno %s", g_fx_bypass ? "DESLIGADOS" : "ligados"); }
     }
-    static int prev10;
-    int d10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
-    if (d10 && !prev10 && cfg.hud_probe && !pr_frame_dump) pr_frame_dump = 1;
-    prev10 = d10;
     prev11 = d11;
     static int prev, st;                    // F9 em 4 passos: alcance e LOD separados, para achar qual dos dois causa algo
     int down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
@@ -7688,7 +7273,6 @@ static void init(HMODULE self) {
     install_pad_prompts();
     install_text_hook();
     menu_font_init();
-    if (cfg.hud_probe) install_op14_probe();
     load_keymap();
     logf_("config: aspect=%d msaa=%d vsync=%d xinput=%d unlock_dinput_joystick=%d fps=%d", cfg.aspect, cfg.msaa, cfg.vsync, cfg.xinput, cfg.unlock_joy, cfg.fps);
     rec_init();
