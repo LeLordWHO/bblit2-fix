@@ -140,8 +140,17 @@ static void test_pick(void) {   // qual pacote vale para a tela: menu principal 
     CHECK(m16_pick(packs, 0, menu1, 5, map) == -1 && m16_pick(NULL, 2, menu1, 5, map) == -1);
 }
 
+static void test_tint(void) {                                   // letra branca vira a cor dada; o contorno escuro fica escuro
+    unsigned char px[12] = { 255, 255, 255, 255,   128, 128, 128, 128,   20, 20, 20, 255 };
+    M16_IMG im = { 3, 1, px };
+    m16_tint(&im, 255, 218, 95);
+    CHECK(px[0] == 95 && px[1] == 218 && px[2] == 255 && px[3] == 255);
+    CHECK(px[4] == 48 && px[5] == 109 && px[6] == 128 && px[7] == 128);   // meio transparente: continua pré-multiplicado
+    CHECK(px[8] == 7 && px[9] == 17 && px[10] == 20 && px[11] == 255);
+}
+
 int main(void) {
-    test_parse(); test_bmp(); test_scale(); test_over(); test_fit_hit(); test_match(); test_pick();
+    test_parse(); test_bmp(); test_scale(); test_over(); test_tint(); test_fit_hit(); test_match(); test_pick();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

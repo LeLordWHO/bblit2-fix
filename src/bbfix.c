@@ -6521,10 +6521,11 @@ static int c16_cache(int W, int H) {                  // tudo já no tamanho da 
         if (!m16_scaled(&g_c16_src[i], i == C16I_ICONE ? s * 1.06 : s, &g_c16c.img[i])) { c16_uncache(); return 0; }
     if (!m16_scaled(&g_c16_src[C16I_CAIXA], s, &g_c16c.img[C16I_CAIXA_OFF])) { c16_uncache(); return 0; }
     { M16_IMG *o = &g_c16c.img[C16I_CAIXA_OFF]; for (int i = 0; i < o->w * o->h * 4; i++) o->px[i] = (unsigned char)(o->px[i] / 2); }
-    for (int k = 0; k < C16_OPTS; k++) for (int st = 0; st < 2; st++) {   // texto da opção sob o ponteiro, mais claro
+    for (int k = 0; k < C16_OPTS; k++) for (int st = 0; st < 2; st++) {   // texto da opção sob o ponteiro
         M16_IMG *o = &g_c16c.img[C16I_OPT_HL + 2 * k + st];
         if (!m16_scaled(&g_c16_src[C16I_OPT + 3 * k + st], s, o)) { c16_uncache(); return 0; }
-        for (int i = 0; i < o->w * o->h; i++) {
+        if (!st) { m16_tint(o, 255, 218, 95); continue; }  // desmarcada (branca): dourada, como os nomes realçados
+        for (int i = 0; i < o->w * o->h; i++) {           // marcada (azul-clara): mais clara
             unsigned char *p = o->px + i * 4;
             for (int c = 0; c < 3; c++) { int v = p[c] + (p[3] - p[c]) * 35 / 100; p[c] = (unsigned char)(v > p[3] ? p[3] : v); }
         }

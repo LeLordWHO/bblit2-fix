@@ -53,8 +53,11 @@ int c16_classify(const C16_GITEM *g, const C16_SCREEN *S, int x0, int y0, int x1
 void c16_keys_put(C16_KEYS *K, int slot, int kind, int x0, const char *t, int n, unsigned color);
 // tecla da vaga, partes unidas por espaço; devolve o tamanho (0 = sem tecla)
 int c16_key_text(const C16_KEYS *K, int slot, char *out, int cap);
-// vaga esperando a tecla nova: a única cuja cor difere da que mais aparece nas vagas com tecla, entre as linhas que se
-// clicam (bit s de on); -1 = nenhuma
+// cor (GetTextColor) da tecla que espera a nova, medida no jogo; as outras: normal ffffff, sob o mouse ff0020,
+// apagada a0a0a0, o "+" 48b0f7
+#define C16_WAIT_COLOR 0xff4080u
+// vaga esperando a tecla nova: a única com a tecla na cor de espera, entre as linhas que se clicam (bit s de on);
+// -1 = nenhuma
 int c16_waiting(const C16_KEYS *K, int nrows, unsigned on);
 // escala da letra para a tecla de largura text_w caber em avail_w
 int c16_key_fit(int text_w, int avail_w, double *scale);

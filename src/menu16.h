@@ -29,6 +29,8 @@ void m16_free(M16_IMG *im);
 
 // redução/ampliação por área (cada pixel de dst é a média ponderada do pedaço de src que ele cobre)
 void m16_scale(const M16_IMG *src, M16_IMG *dst);
+// multiplica a cor pela cor (r, g, b): o branco vira essa cor, o escuro continua escuro
+void m16_tint(M16_IMG *im, int r, int g, int b);
 // src por cima de dst com o canto em (x, y), cortando nas bordas (cor pré-multiplicada)
 void m16_over(M16_IMG *dst, const M16_IMG *src, int x, int y);
 

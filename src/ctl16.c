@@ -191,19 +191,10 @@ int c16_key_text(const C16_KEYS *K, int slot, char *out, int cap) {
 
 int c16_waiting(const C16_KEYS *K, int nrows, unsigned on) {
     if (nrows > C16_ACTIONS) nrows = C16_ACTIONS;
-    unsigned col[C16_ACTIONS]; int cnt[C16_ACTIONS], nc = 0;
-    for (int s = 0; s < nrows; s++) {
-        if (!K->nparts[s] || !(on >> s & 1)) continue;   // linha que não se clica: a cor dela não conta
-        int i = 0; while (i < nc && col[i] != K->color[s]) i++;
-        if (i == nc) { col[nc] = K->color[s]; cnt[nc++] = 0; }
-        cnt[i]++;
-    }
-    if (nc < 2) return -1;
-    int maj = 0; for (int i = 1; i < nc; i++) if (cnt[i] > cnt[maj]) maj = i;
     int found = -1;
     for (int s = 0; s < nrows; s++) {
-        if (!K->nparts[s] || !(on >> s & 1) || K->color[s] == col[maj]) continue;
-        if (found >= 0) return -1;                         // mais de uma fora da cor: nenhuma
+        if (!K->nparts[s] || !(on >> s & 1) || K->color[s] != C16_WAIT_COLOR) continue;   // só a cor de espera do jogo
+        if (found >= 0) return -1;                         // duas esperando: nenhuma
         found = s;
     }
     return found;

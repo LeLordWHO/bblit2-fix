@@ -183,3 +183,9 @@ int m16_pick(const M16_LAYOUT *const *packs, int np, const M16_GITEM *g, int n, 
     for (int k = 0; packs && k < np; k++) if (packs[k] && m16_match(packs[k], g, n, map)) return k;
     return -1;
 }
+
+void m16_tint(M16_IMG *im, int r, int g, int b) {
+    const int t[3] = { b, g, r };                      // BGRA
+    for (int i = 0; i < im->w * im->h; i++)
+        for (int c = 0; c < 3; c++) { unsigned char *p = im->px + i * 4 + c; *p = (unsigned char)((*p * t[c] + 127) / 255); }
+}
