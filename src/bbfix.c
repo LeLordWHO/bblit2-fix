@@ -29,6 +29,7 @@
 #include "menu16.h"
 #include "load16.h"
 #include "som16.h"
+#include "ctl16.h"
 #include "gamelog.h"
 #include "fx.h"
 #include "glnames.h"
@@ -4338,10 +4339,12 @@ static WNDPROC g_orig_proc;
 static int m16_map(int *x, int *y);
 static int l16_map(int *x, int *y);
 static int s16_map(int *x, int *y);
+static int c16_map(int *x, int *y);
 static LPARAM map_mouse(LPARAM lp) {
     { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (m16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // menu 16:9
     { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (l16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // carregar 16:9
     { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (s16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // som 16:9
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (c16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // controles 16:9
     if (!scaling_active() || !g_vw || !g_vh) return lp;
     int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
     int gx = (int)((double)(x - g_vx) * g_gw / g_vw), gy = (int)((double)(y - g_vy) * g_gh / g_vh);
@@ -4641,7 +4644,9 @@ static BYTE *fe_menu(void);
 static int m16_present(HDC dc);
 static int l16_present(HDC dc);
 static int s16_present(HDC dc);
+static int c16_present(HDC dc);
 static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc);
+static void c16_capture(HDC d, LPCSTR t, int n, const RECT *rc);
 #define BG_BIN 0.5
 #define BG_NB 1400
 typedef struct { int kind; double cx, cy, sx, P, rmax; int nb; float prof[BG_NB][3]; DWORD solid[4]; DWORD sig[48];
@@ -5304,6 +5309,7 @@ static void present_2d(int force) {
     if (m16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9): sem laterais
     if (l16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de carregar 16:9 (hd\carregar16x9)
     if (s16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de Som 16:9 (hd\som16x9)
+    if (c16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // telas de Controles 16:9 (hd\controles16x9)
     if (g_vdw == g_vw && g_vdh == g_vh) BitBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, SRCCOPY);
     else { SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, NULL); StretchBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, g_vdw, g_vdh, SRCCOPY); }
     if (g_vx > 0 || g_vy > 0) {
@@ -5441,6 +5447,7 @@ static HFONT fit_font(HFONT f, double s) {              // fonte já ampliada, m
 static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
     if (!(f & DT_CALCRECT) && !gdi_redirect(d)) bg_forget(d);
     if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) l16_capture(d, t, n, rc);   // linhas da lista de jogos salvos
+    if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) c16_capture(d, t, n, rc);   // teclas e aviso da tela de Controles
     if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) {
         HDC v = vdc();
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
@@ -6386,6 +6393,254 @@ static void s16_fe_fix(FEITEM *v, int n) {
         if (a) l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
     }
 }
+// ---------------------------------------------------------------- tela de Controles 16:9 (pacote hd\controles16x9)
+// As três telas de Controles do jogo (menu 2: Jogador 1 no teclado; 5: Jogador 2 no teclado; 6: joystick) com a arte
+// do pacote. As teclas são o que o jogo escreve com DrawTextA em cada linha (guardadas em c16_capture); as caixinhas
+// saem do número do menu; a linha esperando a tecla nova é a única cuja tecla o jogo escreve em outra cor, com o
+// aviso dele na tela. O controle continua só nas caixinhas e no Voltar (o A gravaria a si mesmo como tecla nova).
+// As contas ficam em ctl16.c.
+enum { C16I_FUNDO, C16I_ACT, C16I_ACT_HL = C16I_ACT + C16_ACTIONS, C16I_ROT = C16I_ACT_HL + C16_ACTIONS,
+       C16I_OPT = C16I_ROT + 2, C16I_CAIXA = C16I_OPT + 3 * C16_OPTS, C16I_CAIXA_ON, C16I_FAIXA, C16I_FAIXA_D, C16I_ICONE,
+       C16I_BRILHO, C16I_ROTULO, C16I_ROTULO_HL, C16I_NSRC,
+       C16I_CAIXA_OFF = C16I_NSRC, C16I_OPT_HL, C16I_N = C16I_OPT_HL + 2 * C16_OPTS };   // só no cache
+static C16_LAYOUT g_c16; static int g_c16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_c16_src[C16I_NSRC];
+static struct { int W, H; M16_FIT f; M16_IMG base, img[C16I_N]; HFONT key, warn; int key_cap, key_top, warn_cap, warn_top; } g_c16c;
+static HDC g_c16_dc; static HBITMAP g_c16_bm; static HGDIOBJ g_c16_old; static unsigned char *g_c16_bits; static int g_c16_bw, g_c16_bh;
+enum { C16_GMAX = 160 };
+static BYTE *g_c16_its[C16_GMAX], *g_c16_hov[C16_GMAX]; static char g_c16_nms[C16_GMAX][32]; static C16_GITEM g_c16_gi[C16_GMAX];
+static int g_c16_n, g_c16_menu, g_c16_hover = -1;       // item do jogo sob o ponteiro (índice em g_c16_gi)
+static int g_c16_mouse = -1;                            // item sob o mouse pelo desenho (c16_map)
+static C16_SCREEN g_c16s; static C16_KEYS g_c16k;
+static int c16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\controles16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int c16_load(void) {
+    if (g_c16_state) return g_c16_state > 0;
+    g_c16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!c16_read("layout.ini", &b, &n)) return 0;
+    int ok = c16_parse((const char *)b, &g_c16); free(b);
+    if (!ok) { logf_("controles 16:9: layout.ini invalido"); return 0; }
+    char nm[C16I_NSRC][24];
+    snprintf(nm[C16I_FUNDO], 24, "fundo.bmp");
+    for (int a = 0; a < C16_ACTIONS; a++) { snprintf(nm[C16I_ACT + a], 24, "acao%02d.bmp", a); snprintf(nm[C16I_ACT_HL + a], 24, "acao%02d_hl.bmp", a); }
+    for (int r = 0; r < 2; r++) snprintf(nm[C16I_ROT + r], 24, "rotulo%d.bmp", r);
+    for (int k = 0; k < C16_OPTS; k++) {               // por opção: desmarcada, marcada, apagada
+        snprintf(nm[C16I_OPT + 3 * k], 24, "opcao%d.bmp", k); snprintf(nm[C16I_OPT + 3 * k + 1], 24, "opcao%d_on.bmp", k);
+        snprintf(nm[C16I_OPT + 3 * k + 2], 24, "opcao%d_off.bmp", k);
+    }
+    snprintf(nm[C16I_CAIXA], 24, "caixa.bmp"); snprintf(nm[C16I_CAIXA_ON], 24, "caixa_on.bmp");
+    snprintf(nm[C16I_FAIXA], 24, "faixa.bmp"); snprintf(nm[C16I_FAIXA_D], 24, "faixa_dourada.bmp");
+    snprintf(nm[C16I_ICONE], 24, "icone.bmp"); snprintf(nm[C16I_BRILHO], 24, "brilho.bmp");
+    snprintf(nm[C16I_ROTULO], 24, "rotulo.bmp"); snprintf(nm[C16I_ROTULO_HL], 24, "rotulo_hl.bmp");
+    for (int i = 0; ok && i < C16I_NSRC; i++) {
+        ok = c16_read(nm[i], &b, &n) && (i == C16I_FUNDO ? m16_bmp_any(b, n, &g_c16_src[i]) : m16_bmp32(b, n, &g_c16_src[i]));
+        if (ok) free(b); else logf_("controles 16:9: falta %s", nm[i]);
+    }
+    if (!ok) { for (int i = 0; i < C16I_NSRC; i++) m16_free(&g_c16_src[i]); return 0; }
+    g_c16_state = 1;
+    logf_("controles 16:9: pacote com fundo %dx%d", g_c16.w, g_c16.h);
+    return 1;
+}
+static int c16_scan(void) {                           // uma das telas de Controles está na tela? (itens, menu, realce)
+    if (g_gl_on || !g_hwnd || !c16_load()) return 0;
+    int menu = *(volatile int *)0x63972c;
+    if (menu != 2 && menu != 5 && menu != 6) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    int n = 0;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < C16_GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(g_c16_nms[n], it + 0x2c, 32);
+            if (!memchr(g_c16_nms[n], 0, 32)) g_c16_nms[n][0] = 0;
+            g_c16_gi[n] = (C16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, *(int *)(it + 0x70), *(int *)(it + 0x74),
+                                       *(int *)(it + 0x78), *(int *)(it + 0x7c), g_c16_nms[n] };
+            g_c16_its[n] = it; g_c16_hov[n] = h; n++;
+        }
+    }
+    if (!c16_match(&g_c16, g_c16_gi, n, &g_c16s)) return 0;
+    g_c16_n = n;
+    if (menu != g_c16_menu) { g_c16_menu = menu; logf_("controles 16:9: menu %d, %d linhas", menu, g_c16s.nrows); }
+    c16_keys_menu(&g_c16k, menu);
+    g_c16_hover = -1;
+    for (int i = 0; i < n; i++) if (g_c16_hov[i] == g_c16_its[i]) { g_c16_hover = i; break; }
+    return 1;
+}
+// texto que o jogo escreve na tela de Controles: nome de linha (zera a tecla), tecla (com a cor) ou o aviso de espera
+static void c16_capture(HDC d, LPCSTR t, int n, const RECT *rc) {
+    if (!t || !rc || g_c16_state < 0 || !c16_scan()) return;
+    int slot = -1, kind = c16_classify(g_c16_gi, &g_c16s, rc->left, rc->top, rc->right, t, n, &slot);
+    if (kind == C16_T_NONE) return;
+    unsigned col = (unsigned)GetTextColor(d) & 0xffffff;
+    if (kind == C16_T_KEY && cfg.debug) {
+        static unsigned seen[8]; static int ns;
+        int i = 0; while (i < ns && seen[i] != col) i++;
+        if (i == ns && ns < 8) { seen[ns++] = col; logf_("controles 16:9: tecla na vaga %d cor %06x", slot, col); }
+    }
+    c16_keys_put(&g_c16k, slot, kind, rc->left, t, n, col);
+    g_dirty = 1;
+}
+static void c16_uncache(void) {
+    m16_free(&g_c16c.base);
+    for (int i = 0; i < C16I_N; i++) m16_free(&g_c16c.img[i]);
+    if (g_c16c.key) DeleteObject(g_c16c.key);
+    if (g_c16c.warn) DeleteObject(g_c16c.warn);
+    g_c16c.key = g_c16c.warn = NULL; g_c16c.W = g_c16c.H = 0;
+}
+static HFONT c16_font(int cap, int *top) {             // Lilita One com a maiúscula de cap px; *top = do topo ao topo do H
+    HDC sc = GetDC(NULL), m = CreateCompatibleDC(sc); ReleaseDC(NULL, sc);
+    const char *face = g_lilita ? "Lilita One" : "Arial";
+    HFONT probe = CreateFontA(-200, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face);
+    HGDIOBJ o = SelectObject(m, probe); GLYPHMETRICS gm; MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
+    int capH = GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR && gm.gmBlackBoxY ? (int)gm.gmBlackBoxY : 140;
+    SelectObject(m, o); DeleteObject(probe);
+    HFONT f = CreateFontA(-(int)(200.0 * cap / capH + 0.5), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face);
+    o = SelectObject(m, f); TEXTMETRICA tm; GetTextMetricsA(m, &tm);
+    *top = tm.tmAscent - cap;
+    if (GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR) *top = tm.tmAscent - gm.gmptGlyphOrigin.y;
+    SelectObject(m, o); DeleteDC(m);
+    return f;
+}
+static int c16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_c16c.W == W && g_c16c.H == H && g_c16c.base.px) return 1;
+    c16_uncache();
+    M16_FIT f = m16_fit(g_c16.w, g_c16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_c16_src[C16I_FUNDO], s, &pl)) return 0;
+    g_c16c.base.w = W; g_c16c.base.h = H;
+    if (!(g_c16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_c16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_c16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 1; i < C16I_NSRC; i++)                // ícone do Voltar realçado 6% maior, como no menu
+        if (!m16_scaled(&g_c16_src[i], i == C16I_ICONE ? s * 1.06 : s, &g_c16c.img[i])) { c16_uncache(); return 0; }
+    if (!m16_scaled(&g_c16_src[C16I_CAIXA], s, &g_c16c.img[C16I_CAIXA_OFF])) { c16_uncache(); return 0; }
+    { M16_IMG *o = &g_c16c.img[C16I_CAIXA_OFF]; for (int i = 0; i < o->w * o->h * 4; i++) o->px[i] = (unsigned char)(o->px[i] / 2); }
+    for (int k = 0; k < C16_OPTS; k++) for (int st = 0; st < 2; st++) {   // texto da opção sob o ponteiro, mais claro
+        M16_IMG *o = &g_c16c.img[C16I_OPT_HL + 2 * k + st];
+        if (!m16_scaled(&g_c16_src[C16I_OPT + 3 * k + st], s, o)) { c16_uncache(); return 0; }
+        for (int i = 0; i < o->w * o->h; i++) {
+            unsigned char *p = o->px + i * 4;
+            for (int c = 0; c < 3; c++) { int v = p[c] + (p[3] - p[c]) * 35 / 100; p[c] = (unsigned char)(v > p[3] ? p[3] : v); }
+        }
+    }
+    g_c16c.key_cap = (int)(g_c16.key_cap * s + 0.5); if (g_c16c.key_cap < 6) g_c16c.key_cap = 6;
+    g_c16c.warn_cap = (int)(g_c16.warn_cap * s + 0.5); if (g_c16c.warn_cap < 6) g_c16c.warn_cap = 6;
+    g_c16c.key = c16_font(g_c16c.key_cap, &g_c16c.key_top);
+    g_c16c.warn = c16_font(g_c16c.warn_cap, &g_c16c.warn_top);
+    g_c16c.W = W; g_c16c.H = H; g_c16c.f = f;
+    logf_("controles 16:9: imagens prontas para %dx%d (escala %.3f, tecla %d px)", W, H, s, g_c16c.key_cap);
+    return 1;
+}
+static void c16_put(M16_IMG *out, int i, double x, double y, int center) {   // imagem i do cache em (x, y) do pacote
+    M16_FIT f = g_c16c.f; const M16_IMG *im = &g_c16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (center) { px -= im->w / 2; py -= im->h / 2; }
+    m16_over(out, im, px, py);
+}
+// texto com contorno escuro (8 deslocamentos de 1/12 da letra): alinhado à direita em x (right) ou centrado em x, com
+// a maiúscula centrada em cy; reduzido para caber em avail (pixels da janela)
+static void c16_text(HDC m, const char *t, HFONT font, int cap, int cap_top, int x, int right, int cy, int avail, COLORREF col) {
+    int len = (int)strlen(t); if (!len) return;
+    HGDIOBJ o = SelectObject(m, font); HFONT small = NULL;
+    SIZE sz; GetTextExtentPoint32A(m, t, len, &sz);
+    double k = 1; c16_key_fit(sz.cx, avail, &k);
+    if (k < 0.999) {
+        LOGFONTA lf; GetObjectA(font, sizeof lf, &lf); lf.lfHeight = (LONG)(lf.lfHeight * k - 0.5);
+        if (lf.lfHeight > -6) lf.lfHeight = -6;
+        if ((small = CreateFontIndirectA(&lf)) != NULL) { SelectObject(m, small); cap = (int)(cap * k + 0.5); cap_top = (int)(cap_top * k + 0.5); GetTextExtentPoint32A(m, t, len, &sz); }
+    }
+    int tx = right ? x - sz.cx : x - sz.cx / 2, ty = cy - cap / 2 - cap_top, d = cap / 12 < 1 ? 1 : cap / 12;
+    SetTextColor(m, RGB(16, 20, 44));
+    for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (dx || dy) TextOutA(m, tx + dx * d, ty + dy * d, t, len);
+    SetTextColor(m, col); TextOutA(m, tx, ty, t, len);
+    SelectObject(m, o); if (small) DeleteObject(small);
+}
+static int c16_present(HDC dc) {
+    if (!c16_scan() || g_winw <= 0 || g_winh <= 0 || !c16_cache(g_winw, g_winh)) return 0;
+    if (!g_c16_dc || g_c16_bw != g_winw || g_c16_bh != g_winh) {
+        if (g_c16_dc) { SelectObject(g_c16_dc, g_c16_old); DeleteObject(g_c16_bm); DeleteDC(g_c16_dc); g_c16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_c16_dc = CreateCompatibleDC(scr);
+        g_c16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_c16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_c16_dc || !g_c16_bm) { if (g_c16_bm) DeleteObject(g_c16_bm); if (g_c16_dc) DeleteDC(g_c16_dc); g_c16_dc = NULL; g_c16_bm = NULL; return 0; }
+        g_c16_old = SelectObject(g_c16_dc, g_c16_bm); g_c16_bw = g_winw; g_c16_bh = g_winh;
+    }
+    M16_IMG out = { g_winw, g_winh, g_c16_bits };
+    memcpy(out.px, g_c16c.base.px, (size_t)g_winw * g_winh * 4);
+    const C16_LAYOUT *L = &g_c16; const C16_SCREEN *S = &g_c16s;
+    int wait = g_c16k.warn[0] ? c16_waiting(&g_c16k, S->nrows) : -1;   // só com o aviso do jogo na tela
+    for (int s = 0; s < S->nrows; s++) {
+        int a = S->act[s]; double cy = L->row_y + (double)s * L->row_pitch;
+        int clickable = g_c16_gi[S->row[s]].visible;
+        if (s == wait) c16_put(&out, C16I_FAIXA_D, L->band_x0, cy - L->band_h / 2.0, 0);
+        else if (clickable && (g_c16_hover == S->row[s] || g_c16_mouse == S->row[s])) c16_put(&out, C16I_FAIXA, L->band_x0, cy - L->band_h / 2.0, 0);
+        c16_put(&out, (s == wait ? C16I_ACT_HL : C16I_ACT) + a, L->name_x + L->act_dx[a], cy + L->act_dy[a], 0);
+    }
+    for (int r = 0; r < 2; r++) c16_put(&out, C16I_ROT + r, L->label_x[r], L->label_y[r], 0);
+    for (int k = 0; k < C16_OPTS; k++) {
+        int st = c16_opt_state(g_c16_menu, k, g_c16_gi[S->opt[k]].visible);
+        c16_put(&out, st == 2 ? C16I_CAIXA_ON : st == 1 ? C16I_CAIXA : C16I_CAIXA_OFF, L->opt[k].box_x, L->opt[k].box_y, 0);
+        int lit = st > 0 && g_c16_hover == S->opt[k];
+        int img = lit ? C16I_OPT_HL + 2 * k + (st == 2) : C16I_OPT + 3 * k + (st == 2 ? 1 : st == 1 ? 0 : 2);
+        c16_put(&out, img, L->opt[k].txt_x, L->opt[k].txt_y, 0);
+    }
+    if (g_c16_hover == S->back) {
+        const M16_IMG *ic = &g_c16_src[C16I_ICONE];
+        c16_put(&out, C16I_BRILHO, L->back.glow_x, L->back.glow_y, 0);
+        c16_put(&out, C16I_ICONE, L->back.icon_x + ic->w / 2.0, L->back.icon_y + ic->h / 2.0, 1);
+        c16_put(&out, C16I_ROTULO_HL, L->back.hl_x, L->back.hl_y, 0);
+    } else c16_put(&out, C16I_ROTULO, L->back.lbl_x, L->back.lbl_y, 0);   // a mão fica no fundo
+    GdiFlush();
+    M16_FIT f = g_c16c.f; SetBkMode(g_c16_dc, TRANSPARENT);
+    int kend = f.ox + (int)(L->key_end * f.s + 0.5), avail = (int)((L->key_end - L->key_x0) * f.s);
+    for (int s = 0; s < S->nrows; s++) {
+        char kt[96]; if (!c16_key_text(&g_c16k, s, kt, sizeof kt)) continue;
+        int cy = f.oy + (int)((L->row_y + (double)s * L->row_pitch) * f.s + 0.5);
+        c16_text(g_c16_dc, kt, g_c16c.key, g_c16c.key_cap, g_c16c.key_top, kend, 1, cy, avail, RGB(252, 253, 254));
+    }
+    if (wait >= 0)
+        c16_text(g_c16_dc, g_c16k.warn, g_c16c.warn, g_c16c.warn_cap, g_c16c.warn_top, f.ox + (int)(L->warn_cx * f.s + 0.5), 0,
+                 f.oy + (int)(L->warn_cy * f.s + 0.5), (int)(L->warn_w * f.s), RGB(255, 236, 150));
+    GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_c16_dc, 0, 0, SRCCOPY);
+    return 1;
+}
+// ponto da janela -> ponto do jogo nas telas de Controles: linha clicável, opção ativa ou Voltar -> centro do item do
+// jogo; fora deles, um canto vazio. A faixa sob o ponteiro só muda com o jogo redesenhando: marca para desenhar de novo
+static int c16_map(int *x, int *y) {
+    if (!c16_scan()) return 0;
+    M16_FIT f = m16_fit(g_c16.w, g_c16.h, g_winw, g_winh); int idx = -1;
+    int h = c16_hit(&g_c16, &g_c16s, f, *x, *y, &idx), g = -1;
+    if (h == C16_ROW && idx >= 0 && idx < g_c16s.nrows && g_c16_gi[g_c16s.row[idx]].visible) g = g_c16s.row[idx];
+    else if (h == C16_OPT && idx >= 0 && idx < C16_OPTS && g_c16_gi[g_c16s.opt[idx]].visible) g = g_c16s.opt[idx];
+    else if (h == C16_BACK) g = g_c16s.back;
+    if (g != g_c16_mouse) { g_c16_mouse = g; g_dirty = 1; }
+    int gx = 4, gy = 4;
+    if (g >= 0) { gx = g_c16_gi[g].x + g_c16_gi[g].w / 2; gy = g_c16_gi[g].y + g_c16_gi[g].h / 2; }
+    *x = gx; *y = gy;
+    return 1;
+}
+// controle: as opções e o Voltar ganham a posição do desenho (as linhas não entram: o jogo espera uma tecla)
+static void c16_fe_fix(FEITEM *v, int n) {
+    if (!c16_scan() || !g_vw || !g_vh) return;
+    M16_FIT f = m16_fit(g_c16.w, g_c16.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++) {
+        if (v[k].row >= 0) continue;
+        const M16_RECT *a = NULL;
+        for (int o = 0; o < C16_OPTS; o++) if (v[k].it == g_c16_its[g_c16s.opt[o]]) a = &g_c16.opt[o].area;
+        if (v[k].it == g_c16_its[g_c16s.back]) a = &g_c16.back.area;
+        if (a) l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
+    }
+}
 static void fe_point(const FEITEM *f, POINT *p) {      // centro do item em coordenadas da janela
     double mx = f->x + f->w / 2.0, my = f->y + f->h / 2.0;
     p->x = g_vx + (int)(mx * g_vw / g_gw); p->y = g_vy + (int)(my * g_vh / g_gh);
@@ -6461,6 +6716,7 @@ static void fe_pad(void) {
     m16_fe_fix(v, n);
     n = l16_fe_fix(v, n);
     s16_fe_fix(v, n);
+    c16_fe_fix(v, n);
     int cur = have_focus ? fe_find(v, n, f_it, f_row) : -1;
     int fire = 0;
     if (dir && dir != dir_prev) { fire = 1; dir_next = now + 380; }

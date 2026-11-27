@@ -346,7 +346,10 @@ def previa(pack_dir, keys, menu, hover=None, waiting=None, warn=None, font_path=
     V = lay['voltar']
     if hover == ('back',):
         rgb = _put(rgb, ld('brilho.bmp'), *_ints(V['brilho']))
-    rgb = _put(rgb, ld('icone.bmp'), *_ints(V['icone']))
+    if hover == ('back',):                                         # a mão fica no fundo; realçada, 6% maior por cima
+        ic = ld('icone.bmp'); x, y = _ints(V['icone'])
+        big = cv2.resize(ic, (int(ic.shape[1] * 1.06 + .5), int(ic.shape[0] * 1.06 + .5)), interpolation=cv2.INTER_AREA)
+        rgb = _put(rgb, big, x + (ic.shape[1] - big.shape[1]) // 2, y + (ic.shape[0] - big.shape[0]) // 2)
     rgb = _put(rgb, ld('rotulo_hl.bmp' if hover == ('back',) else 'rotulo.bmp'), *_ints(V[('rotulo_hl' if hover == ('back',) else 'rotulo')]))
     if wait_ok and font_path:
         A = lay['aviso']
