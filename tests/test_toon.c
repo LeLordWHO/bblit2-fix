@@ -144,7 +144,6 @@ static float NR[2048][3];
 static TOON_NWORK NW;
 static float len3(const float *v) { return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 static int near3(const float *v, float x, float y, float z, float tol) { return fabsf(v[0] - x) < tol && fabsf(v[1] - y) < tol && fabsf(v[2] - z) < tol; }
-static float dot3t(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static int zero3(const float *v) { return v[0] == 0 && v[1] == 0 && v[2] == 0; }
 // ponto dado no espaço de vista, gravado como o pool do jogo: (X, Y) de tela = vista·K/D, z de vista; u = ponteiro, nó, chave
 static void vp(unsigned ptr, float x, float y, float z, int cls) {
@@ -479,64 +478,7 @@ static void test_ao_shallow_crease(void) {
     CHECK(ao_max(d_concave) > 0.3f);                         // parede (~69°): o canto segue escuro como antes (0,38)
 }
 // normal do sol: o plano em volta (raio Rs), não a face do triângulo, para o sol não pintar cada triângulo de um cinza
-static float d_ramp(int x, int y) { (void)x; return 1000 / (1 + 0.004f * (32 - y)); }   // plano inclinado de verdade (1/D linear na tela)
-static int sunn(int x, int y, float Rs, float n[3]) { return toon_sun_normal(AD, AG, AG, x, y, &CAMF, Rs, n); }
-static float ang3(const float *a, const float *b) { float d = dot3t(a, b); return acosf(d > 1 ? 1 : d < -1 ? -1 : d) * 57.29578f; }
-static void test_sun_normal_flat(void) {
-    float n[3]; ad_fill(d_flat);
-    CHECK(sunn(32, 32, 20, n) && near3(n, 0, 0, 1, 1e-3f));
-    ad_fill(d_ramp);
-    float m[3]; CHECK(sunn(32, 32, 20, m) && sunn(32, 20, 20, n) && ang3(m, n) < 0.5f && ang3(m, (float[3]){ 0, 0, 1 }) > 20);   // rampa: a mesma normal toda
-}
-static void test_sun_normal_fold(void) {   // dobra rasa: a normal passa de uma face à outra aos poucos, sem degrau
-    ad_fill(d_crease16);
-    float lo[3], hi[3], mid[3], prev[3], cur[3];
-    CHECK(sunn(32, 50, 20, lo) && sunn(32, 12, 20, hi) && sunn(32, 32, 20, mid));
-    float total = ang3(lo, hi);
-    CHECK(total > 10);                                      // longe da dobra: a normal de cada face
-    CHECK(ang3(mid, lo) > 0.25f * total && ang3(mid, hi) > 0.25f * total);   // na dobra: no meio do caminho
-    float worst = 0; sunn(32, 50, 20, prev);
-    for (int y = 49; y >= 12; y--) { sunn(32, y, 20, cur); float d = ang3(prev, cur); if (d > worst) worst = d; memcpy(prev, cur, sizeof cur); }
-    CHECK(worst < 0.2f * total);                            // nenhum pulo grande entre dois pixels
-}
-static void test_sun_normal_corner(void) {   // canto de verdade (parede, ~69°): cada lado com a sua normal
-    ad_fill(d_concave);
-    float f[3], ff[3]; CHECK(sunn(32, 35, 20, f) && sunn(32, 50, 20, ff) && ang3(f, ff) < 1);
-}
-static float sun_sweep_step(float (*D)(int, int), int y0, int y1) {   // maior salto da normal do sol entre dois pixels
-    ad_fill(D); float prev[3], cur[3], worst = 0;
-    sunn(32, y0, 20, prev);
-    for (int y = y0 - 1; y >= y1; y--) { sunn(32, y, 20, cur); float d = ang3(prev, cur); if (d > worst) worst = d; memcpy(prev, cur, sizeof cur); }
-    return worst;
-}
-static void test_sun_normal_no_step(void) {   // perto de um canto de verdade: a normal não pula (revisão de 26/11)
-    CHECK(sun_sweep_step(d_concave, 52, 33) < 3);          // chão chegando na parede de ~69°, sem atravessar
-}
-static void test_sun_normal_steep_fold(void) {   // dobra de 40° do terreno: atravessa aos poucos, como a de 16°
-    ad_fill(d_crease40);
-    float lo[3], hi[3], mid[3];
-    CHECK(sunn(32, 60, 20, lo) && sunn(32, 4, 20, hi) && sunn(32, 32, 20, mid));
-    float total = ang3(lo, hi);
-    CHECK(total > 30 && ang3(mid, lo) > 0.25f * total && ang3(mid, hi) > 0.25f * total);
-    CHECK(sun_sweep_step(d_crease40, 60, 4) < 0.15f * total);
-}
-static void test_sun_normal_silhouette(void) {   // fundo colado num objeto: a normal do fundo não entorta
-    ad_fill(d_halo);
-    float n[3]; CHECK(sunn(41, 32, 20, n) && near3(n, 0, 0, 1, 1e-2f));
-    CHECK(sunn(22, 32, 20, n) && near3(n, 0, 0, 1, 1e-2f));
-    ad_fill(d_sky); CHECK(!sunn(32, 50, 20, n));            // céu: nada
-}
-// ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
 static int near1(float a, float b, float e) { return fabsf(a - b) <= e; }
-static void test_sun_factor(void) {      // f = 1 + sun·0,7·(meio − 0,75), meio = 0,5 + 0,5·(n·L)
-    const float *Ls = toon_light_side; float m[3] = { -Ls[0], -Ls[1], -Ls[2] }, side[3] = { Ls[1], -Ls[0], 0 };   // side: perpendicular à luz
-    CHECK(near1(toon_sun_factor(Ls, Ls, 1), 1.175f, 1e-4f));       // de frente para a luz: clareia
-    CHECK(near1(toon_sun_factor(m, Ls, 1), 0.475f, 1e-4f));        // de costas: escurece
-    CHECK(near1(toon_sun_factor(Ls, Ls, 0), 1.0f, 1e-6f));         // desligado: nada muda
-    CHECK(near1(toon_sun_factor(side, Ls, 0.35f), 1 + 0.35f * 0.7f * (0.5f - 0.75f), 1e-4f));
-    float up[3] = { 0, 0.9165f, 0.4f };                             // chão visto de cima (a face mais comum): quase neutro
-    CHECK(fabsf(toon_sun_factor(up, Ls, 0.35f) - 1) < 0.04f);
-}
 static void test_bounce_chroma(void) {   // cor rebatida: proporção r:g:b, puxada para o neutro onde há pouco em volta
     float o[3], g[3] = { 0.2f, 0.6f, 0.2f }, z[3] = { 0, 0, 0 }, gray[3] = { 0.4f, 0.4f, 0.4f };
     toon_bounce_chroma(g, 0, 12, gray, o);                          // nada em volta: neutro
@@ -563,22 +505,16 @@ static void test_bounce_same_color(void) {   // grama em grama (dobra do terreno
     CHECK(o[1] > 1 / 3.f + 0.02f && o[1] < 0.6f - 0.02f && near1(o[0] + o[1] + o[2], 1, 1e-5f));
 }
 static void test_light_factor(void) {    // fator final sobre a cor do jogo, de 0 a 2
-    const float *Ls = toon_light_side; float o[3], neu[3] = { 1 / 3.f, 1 / 3.f, 1 / 3.f }, gr[3] = { 0.2f, 0.6f, 0.2f };
-    float meio = 1.0f;                                              // de frente para a luz
-    toon_light_factor(0, 0.75f, neu, 0, 0.6f, 0.35f, 0.3f, o);      // nada em volta, luz "média": 1
+    float o[3], neu[3] = { 1 / 3.f, 1 / 3.f, 1 / 3.f }, gr[3] = { 0.2f, 0.6f, 0.2f };
+    toon_light_factor(0, neu, 0.6f, 0.3f, o);                       // nada em volta: 1
     CHECK(near1(o[0], 1, 1e-5f) && near1(o[1], 1, 1e-5f) && near1(o[2], 1, 1e-5f));
-    toon_light_factor(0.5f, 0.75f, neu, 0, 0.6f, 0, 0, o);          // só as sombras de contato, como antes: 1 − 0,6·0,5
+    toon_light_factor(0.5f, neu, 0.6f, 0, o);                       // só as sombras de contato: 1 − 0,6·0,5
     CHECK(near1(o[0], 0.7f, 1e-5f));
-    toon_light_factor(0, meio, neu, 0, 0.6f, 1, 0, o);              // sol no cenário
-    CHECK(near1(o[0], 1.175f, 1e-4f));
-    toon_light_factor(0, meio, neu, 1, 0.6f, 1, 0, o);              // objeto: o volume dele já cuida da luz
-    CHECK(near1(o[0], 1, 1e-5f));
-    toon_light_factor(0, 0.75f, gr, 0, 0.6f, 0, 0.5f, o);           // rebatida verde: tinge sem mudar o brilho médio
+    toon_light_factor(0, gr, 0.6f, 0.5f, o);                        // rebatida verde: tinge sem mudar o brilho médio
     CHECK(o[1] > 1.1f && o[0] < 0.9f && near1((o[0] + o[1] + o[2]) / 3, 1, 1e-4f));
     float hot[3] = { 1, 0, 0 };
-    toon_light_factor(0, meio, hot, 0, 0, 1, 1, o);                 // nunca passa de 2 nem fica negativo
+    toon_light_factor(0, hot, 0, 1, o);                             // nunca passa de 2 nem fica negativo
     CHECK(o[0] <= 2.0f && o[1] >= 0 && o[2] >= 0);
-    (void)Ls;
 }
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
@@ -589,8 +525,8 @@ int main(void) {
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
-    test_ao_shallow_crease(); test_sun_normal_flat(); test_sun_normal_fold(); test_sun_normal_corner(); test_sun_normal_silhouette(); test_sun_normal_no_step(); test_sun_normal_steep_fold();
-    test_sun_factor(); test_bounce_chroma(); test_bounce_same_color(); test_light_factor();
+    test_ao_shallow_crease();
+    test_bounce_chroma(); test_bounce_same_color(); test_light_factor();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;

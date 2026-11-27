@@ -104,25 +104,15 @@ float toon_ao_radius_px(const TOON_CAM *c, float R, float D);
 // max(0, dot(v/|v|, n) - sen 50°)/(1 - sen 50°)·2,2·(1 - (|v|/R)²) (dobras de até ~45° do terreno não escurecem; o
 // canto de parede como antes); oclusão = min(1, 1,5·2·soma/12)
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot);
-// normal para a luz do sol no pixel (x, y): o plano em volta, num raio Rs (unidades do mundo, em pixels como o raio das
-// sombras, cortado entre 1 e 48). Em cada eixo, os pontos a ±s e ±s/2 pixels pesam pela superfície deles (normal a até
-// 45° da local: peso 1; some até 50°: dobra do terreno conta, parede e canto de 90° nunca) e pela corda até eles (até
-// 45° do plano local; some até 60°: degrau de objeto baixo). A tangente é a soma das direções das cordas (a normal passa
-// de uma face à outra sem degrau); o peso que faltar vem do vizinho, como nas sombras. Virada para a câmera; 0 = céu,
-// fora da viewport ou sem vizinhos
-int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]);
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
-// referência dos shaders da luz do sol e da luz rebatida (passe das sombras de contato + composição 2×)
-// sol: meio = 0,5 + 0,5·(n·L); f = 1 + sun·0,7·(meio − 0,75) (sun de 0 a 1; meio 0,75 = neutro)
-float toon_sun_factor(const float n[3], const float L[3], float sun);
+// referência dos shaders da luz rebatida (passe das sombras de contato + composição 2×)
 // cor rebatida: acc = soma de peso·cor das amostras que a superfície enxerga, ws = soma dos pesos, n = amostras.
 // Proporção r:g:b de acc (soma 1), puxada para o neutro (1/3 cada) conforme a quantidade min(1, 12·ws/n) e o quanto
 // a cor de quem recebe (self, rgb; NULL = cinza) difere dela: mesma proporção (grama na grama) = neutro.
 // sem peso ou sem cor: neutro
 void toon_bounce_chroma(const float acc[3], float ws, int n, const float self[3], float out[3]);
-// fator final sobre a cor do jogo: (sol só no cenário, obj = 0) × (1 − contact·occ) × mix(1, 3·chroma, bounce),
-// cada canal entre 0 e 2
-void toon_light_factor(float occ, float meio, const float chroma[3], int obj, float contact, float sun, float bounce, float out[3]);
+// fator final sobre a cor do jogo: (1 − contact·occ) × mix(1, 3·chroma, bounce), cada canal entre 0 e 2
+void toon_light_factor(float occ, const float chroma[3], float contact, float bounce, float out[3]);
 
 #endif

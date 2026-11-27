@@ -156,7 +156,6 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `volume` | `[toon]` | 60 | Volume nos personagens e objetos: luz de cima e da esquerda (0–100) |
 | `rim` | `[toon]` | 30 | **Rim Light**: brilho na borda do lado da sombra (0–100) |
 | `contact_shadows` / `contact_radius` | `[toon]` | 60 / 120 | **SSAO** (sombras de contato): cantos, junções e bases mais escuros (força 0–100, raio em unidades do jogo) |
-| `sun_light` | `[toon]` | 0 | Luz do sol no cenário (0–100; desligada por padrão, pode deixar manchas no chão de triângulos grandes) |
 | `bounce_light` | `[toon]` | 40 | Luz rebatida: a cor de uma superfície tinge o que está perto (0–100; precisa de `[postfx] enabled=1`) |
 
 **F12** salva uma captura da tela do jogo, na resolução do monitor e sem perdas, em `bin\capturas\`.

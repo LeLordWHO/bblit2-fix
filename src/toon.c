@@ -335,60 +335,8 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
     return occ > 1 ? 1 : occ;
 }
 
-static int cross_cam(const float tx[3], const float ty[3], const float P[3], float n[3]) {   // normal virada para a câmera
-    n[0] = tx[1] * ty[2] - tx[2] * ty[1]; n[1] = tx[2] * ty[0] - tx[0] * ty[2]; n[2] = tx[0] * ty[1] - tx[1] * ty[0];
-    float ln = sqrtf(dot3(n, n));
-    if (!(ln > 0)) return 0;
-    float side = dot3(n, P) > 0 ? -1.0f : 1.0f;
-    for (int k = 0; k < 3; k++) n[k] *= side / ln;
-    return 1;
-}
-static int local_normal(const float *d, int w, int h, int x, int y, const TOON_CAM *c, float P[3], float n[3], float tx[3], float ty[3]) {
-    float dc = d[y * w + x];
-    if (dc >= TOON_SKY01) return 0;
-    toon_cam_view(c, x + 0.5f, y + 0.5f, dc, P);
-    return ao_tangent(d, w, h, x, y, 1, 0, c, P, tx) && ao_tangent(d, w, h, x, y, 0, 1, c, P, ty) && cross_cam(tx, ty, P, n);
-}
-static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-// tangente larga no eixo (dx, dy): pontos a ±s e ±s/2 pixels pesados pela superfície deles (normal a até 45° da local
-// conta inteira, some até 50°: dobra do terreno conta, parede e canto de 90° nunca, a qualquer distância, então a normal
-// não entorta perto deles) e pela corda até eles (até 45° do plano local, some até 60°: degrau de objeto baixo). Soma
-// das direções unitárias das cordas (sentido +eixo); o peso que faltar vem da tangente local tl
-static void sun_tangent(const float *d, int w, int h, int x, int y, int dx, int dy, int s, const TOON_CAM *c,
-                        const float P[3], const float nl[3], const float tl[3], float t[3]) {
-    float acc[3] = { 0, 0, 0 }, W = 0;
-    for (int k = 0; k < 4; k++) {
-        int sg = k & 1 ? -1 : 1, r = k < 2 ? s : (s + 1) / 2, qx = x + sg * r * dx, qy = y + sg * r * dy;
-        if (!ao_inside(c, w, h, qx, qy)) continue;
-        float Q[3], nq[3], a[3], b[3];
-        if (!local_normal(d, w, h, qx, qy, c, Q, nq, a, b)) continue;
-        float v[3] = { (Q[0] - P[0]) * sg, (Q[1] - P[1]) * sg, (Q[2] - P[2]) * sg }, lv = sqrtf(dot3(v, v));
-        if (!(lv > 0)) continue;
-        float wn = clamp01((dot3(nq, nl) - 0.6428f) / 0.0643f);           // cos 50° .. cos 45°
-        float wc = clamp01((0.8660f - fabsf(dot3(v, nl)) / lv) / 0.1589f);   // sen 60° .. sen 45°
-        float wk = wn * wc;
-        for (int j = 0; j < 3; j++) acc[j] += wk * v[j] / lv;
-        W += wk;
-    }
-    float lt = sqrtf(dot3(tl, tl)), la = sqrtf(dot3(acc, acc)), m = W < 1 ? W : 1;
-    for (int j = 0; j < 3; j++) t[j] = (la > 0 ? acc[j] / la * m : 0) + (lt > 0 ? tl[j] / lt : 0) * (1 - m);
-}
-int toon_sun_normal(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float Rs, float out[3]) {
-    if (!ao_inside(c, w, h, x, y)) return 0;
-    float P[3], tx[3], ty[3], nl[3], wx[3], wy[3];
-    if (!local_normal(depth01, w, h, x, y, c, P, nl, tx, ty)) return 0;
-    float D = -P[2], r = D > 0 ? Rs * c->K / D * (c->vw / (c->r - c->l)) : 48;
-    int s = r < 1 ? 1 : r > 48 ? 48 : (int)(r + 0.5f);
-    sun_tangent(depth01, w, h, x, y, 1, 0, s, c, P, nl, tx, wx);
-    sun_tangent(depth01, w, h, x, y, 0, 1, s, c, P, nl, ty, wy);
-    if (!cross_cam(wx, wy, P, out)) memcpy(out, nl, sizeof nl);
-    return 1;
-}
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
-static float sun_meio(float meio, float sun) { return 1 + sun * 0.7f * (meio - 0.75f); }   // 0,75: a face média não muda
-float toon_sun_factor(const float n[3], const float L[3], float sun) { return sun_meio(0.5f + 0.5f * dot3(n, L), sun); }
-
 void toon_bounce_chroma(const float acc[3], float ws, int n, const float self[3], float out[3]) {
     float sum = acc[0] + acc[1] + acc[2], amt = n > 0 ? 12 * ws / n : 0;   // um peso inteiro em 12 amostras já dá a cor toda
     if (amt > 1) amt = 1;
@@ -406,8 +354,8 @@ void toon_bounce_chroma(const float acc[3], float ws, int n, const float self[3]
     for (int k = 0; k < 3; k++) out[k] = 1 / 3.f + (acc[k] / sum - 1 / 3.f) * amt * d;
 }
 
-void toon_light_factor(float occ, float meio, const float chroma[3], int obj, float contact, float sun, float bounce, float out[3]) {
-    float f = (obj ? 1 : sun_meio(meio, sun)) * (1 - contact * occ);
+void toon_light_factor(float occ, const float chroma[3], float contact, float bounce, float out[3]) {
+    float f = 1 - contact * occ;
     for (int k = 0; k < 3; k++) {
         float b = 1 + (3 * chroma[k] - 1) * bounce, v = f * b;
         out[k] = v < 0 ? 0 : v > 2 ? 2 : v;
