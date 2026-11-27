@@ -254,6 +254,26 @@ def test_i_body_as_wide_as_stems():                    # o Night via o I "afinad
         assert np.median(widths) >= 2.75 * 4, (ch, np.median(widths))
 
 
+def _dark_bands(out, win=6):
+    """borda escura opaca em volta do miolo (px da 4x, numa janela de win px colada nele): à esquerda e à direita na
+    linha do meio, embaixo na coluna do meio"""
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+    dark = (out[..., 3] > 128) & (out[..., :3].max(-1) < 90)
+    ys, xs = np.nonzero(core)
+    y = int(np.median(ys)); x = int(np.median(xs[ys == y]))
+    c = np.nonzero(core[y])[0]; r = np.nonzero(core[:, x])[0]
+    return (int(dark[y, max(0, c.min() - win):c.min()].sum()), int(dark[y, c.max() + 1:c.max() + 1 + win].sum()),
+            int(dark[r.max() + 1:r.max() + 1 + win, x].sum()))
+
+
+def test_i_has_outline_and_shadow_like_other_letters():   # o Night viu o I "sem sombra": o contorno pedido de 0,3 texel saía
+    i = _dark_bands(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14)))   # com 0,19 (o anel arredonda
+    n = _dark_bands(letras.render_glyph('L', _src(box=(0, 7, 10, 14)), FONT, (7, 14)))  # para baixo), 1/3 do das outras
+    assert i[0] >= 1, i                                    # contorno dos lados de verdade (0,3 texel)
+    assert i[1] >= 3, i                                    # à direita, contorno + sombra escura: 0,75 texel, perto do N
+    assert i[2] >= n[2], (i, n)                            # embaixo há espaço: pelo menos a borda das outras letras
+
+
 def test_box_at_right_edge_keeps_outline():            # tinta até a última coluna da textura: não há sombra à direita, o
     out = letras.render_glyph('M', _src(box=(6, 7, 16, 14)), FONT, (7, 14))   # contorno da direita tem de caber nela (revisão)
     core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)

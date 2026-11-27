@@ -21,6 +21,7 @@ GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,
 DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
 I_OUTLINE = 0.3                # contorno do I de 3 texels: com 0,35, o miolo ficava mais fino que as pernas do N (9 px contra 11)
+I_SHADOW_ALPHA = 1.0           # sombra do I de 3 texels opaca: do lado ela só tem meia coluna e a meio-tom sumia (opção B do Night)
 WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
 # Ç de 16x32: o jogo desenha a textura num quadro de 18 linhas das letras de 16x16 (medido em capturas a 2560x1440:
 # 103,5 px contra 91,5 do O, com o mesmo topo), então cada linha dela vale 18/32 de uma linha normal. A linha de cima e a
@@ -141,11 +142,13 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
         m = m.crop(bb)
         top_off = t + bb[1] - 4                            # topo da tinta em relação à linha de base
     left, cx = x0, (x0 + x1) / 2
+    thin = False                                           # I fino: contorno de 0,3 dos lados, o das outras em cima e embaixo
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
         left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
         right = min(x1 + 0.5, w - FIT_MARGIN)              # o contorno pode usar meia coluna da sombra da original (se houver)
         if right - left < 5:                               # letra fina (I, !): contorno mais fino, o miolo claro não some
             outline = min(outline, I_OUTLINE if ch in I_FAMILY else 0.35)
+            thin = ch in I_FAMILY
         outline = min(outline, 0.25 * (right - left))
         fw = max((right - left - 2 * outline), 0.5 * (right - left)) * S   # corpo: a caixa menos o contorno dos dois lados
         cx = (left + right) / 2
@@ -158,6 +161,7 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     if fit and ch in I_FAMILY and stem is not None:       # I acentuado: a caixa da original é mais larga por causa do acento;
         sl, sr = stem[0] + FIT_MARGIN, min(stem[1] + 0.5, w - FIT_MARGIN)   # a haste segue a regra do I, nas colunas dela,
         outline = min(outline0 if sr - sl >= 5 else min(outline0, I_OUTLINE), 0.25 * (sr - sl))   # e o acento fica com a
+        thin = sr - sl < 5
         sw = int(round(max(sr - sl - 2 * outline, 0.5 * (sr - sl)) * S))   # largura da fonte, sobre a haste
         a = np.asarray(m); nb = min(a.shape[0], int(round(tcap)))
         body, acc = a[a.shape[0] - nb:], a[:a.shape[0] - nb]
@@ -200,8 +204,10 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
             if m.width > fw:                               # engrossada, ainda cabe no espaço da original
                 m = m.resize((max(1, int(round(fw))), m.height), Image.LANCZOS)
     o = max(1, int(round(outline * S)))
+    o0 = max(1, int(round(outline0 * S)))
+    ring_r = o0 // 2 + max(0, o0 // 2 - 1)                 # raio que o anel das outras letras tem de fato (0,6 -> 9 px, 0,56)
     by0 = baseline + top_off                               # topo da tinta, com a linha de base no lugar
-    limit = CH - o - shadow * ra * S - 0.5 * aspect * S   # contorno e sombra cabem na textura (cauda do Q, cedilha), com
+    limit = CH - (max(o, ring_r) if thin else o) - shadow * ra * S - 0.5 * aspect * S   # contorno e sombra cabem na textura (cauda do Q, cedilha), com
                                                            # 2 linhas livres na textura 4x (o filtro bilinear não corta)
     if fit and by0 + m.height > limit:                    # (só as letras: os números do HUD ficam como eram)
         k = int(round(baseline - by0))                     # linhas de m acima da linha de base
@@ -214,9 +220,15 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     fill = Image.new('L', (CW, CH))
     fill.paste(m, (int(round(cx * S - m.width / 2)), int(round(by0))))
     from PIL import ImageFilter
-    ring = fill.filter(ImageFilter.MaxFilter(2 * (o // 2) + 1))
-    for _ in range(max(0, o // 2 - 1)):
-        ring = ring.filter(ImageFilter.MaxFilter(3))
+    if thin:                                               # o anel abaixo arredondava 0,3 para 0,19 texel: o I ficava sem borda
+        rg = _dilate(np.asarray(fill), o, ring_r)
+        rg[:, :int(np.ceil(left * S))] = 0                 # e não passa da faixa que o jogo mostra (o arredondamento da posição
+        rg[:, int(np.floor(right * S)):] = 0               # da haste do Î a empurrava 1 px para a coluna cortada)
+        ring = Image.fromarray(rg)
+    else:
+        ring = fill.filter(ImageFilter.MaxFilter(2 * (o // 2) + 1))
+        for _ in range(max(0, o // 2 - 1)):
+            ring = ring.filter(ImageFilter.MaxFilter(3))
     sh = Image.new('L', (CW, CH))
     sh.paste(ring, (int(round(shadow * S)), int(round(shadow * ra * S))))
     yy = (np.arange(CH)[:, None] - by0) / max(gh, 1)
@@ -229,15 +241,29 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
         a = np.asarray(mask, np.float64)[..., None] / 255 * alpha
         out[..., :3] = out[..., :3] * (1 - a) + np.broadcast_to(rgb, (CH, CW, 3)) * a
         out[..., 3:] = out[..., 3:] + (1 - out[..., 3:]) * a
-    over(sh, np.array(SHADOW, float), 0.5)
+    over(sh, np.array(SHADOW, float), I_SHADOW_ALPHA if thin else 0.5)
     over(ring, np.array(INK, float))
     over(fill, col)
     img = Image.fromarray(np.clip(out[..., :3] / np.maximum(out[..., 3:], 1e-6), 0, 255).astype(np.uint8))
     al = Image.fromarray(np.clip(out[..., 3] * 255 + 0.5, 0, 255).astype(np.uint8))
     img = img.resize((w * 4, h * 4), Image.LANCZOS); al = al.resize((w * 4, h * 4), Image.LANCZOS)
     rgba = np.dstack([np.asarray(img), np.asarray(al)])
+    if thin:                                               # I fino: o contorno e a sombra encostam nos limites da coluna; o rastro
+        rgba[:, :int(left * 4)] = 0                        # do filtro de redução sairia dela (alfa ~20 na coluna que o jogo
+        rgba[:, min(int(round((x1 + 1) * 4)), w * 4):] = 0  # corta e no vão antes da letra seguinte)
     rgba[rgba[..., 3] == 0, :3] = 0
     return rgba
+
+
+def _dilate(a, rx, ry):
+    """máximo num retângulo de (2*rx+1) x (2*ry+1) px: anel com uma espessura dos lados e outra em cima e embaixo"""
+    h = a.copy()
+    for k in range(1, rx + 1):
+        h[:, k:] = np.maximum(h[:, k:], a[:, :-k]); h[:, :-k] = np.maximum(h[:, :-k], a[:, k:])
+    v = h.copy()
+    for k in range(1, ry + 1):
+        v[k:] = np.maximum(v[k:], h[:-k]); v[:-k] = np.maximum(v[:-k], h[k:])
+    return v
 
 
 def render_glyph(ch, src, font, metrics=None, aspect=GLYPH_ASPECT):
