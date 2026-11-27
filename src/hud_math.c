@@ -322,6 +322,9 @@ int menu_font_width(int orig_cx, int new_cx, int new_ave) {
     int w = (int)floor((double)new_ave * orig_cx / new_cx);
     return w < 1 ? 1 : w;
 }
+int menu_font_weight(int orig_cx, int new_cx) {
+    return orig_cx > 0 && new_cx > 0 && new_cx * 100 > orig_cx * 103 ? 700 : 400;
+}
 int menu_font_dy(int mode, float cap_o, float cell_o, float cap_n, float cell_n) {
     float k = mode == MN_DT_VCENTER ? 0.5f : mode == MN_DT_BOTTOM ? 1.0f : 0.0f;   // onde a célula começa no retângulo
     return (int)floorf((cap_o - k * cell_o) - (cap_n - k * cell_n) + 0.5f);

@@ -4202,9 +4202,16 @@ static HFONT scaled_font(HFONT f) {
             SIZE sa = { 0, 0 }, sb = { 0, 0 }; TEXTMETRICA tb;
             HGDIOBJ old = r_SelectObject(v, fa); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sa);
             r_SelectObject(v, fb); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sb); GetTextMetricsA(v, &tb);
+            lf.lfWeight = menu_font_weight(sa.cx, sb.cx);  // estreitada: negrito do Windows, medida de novo já em negrito
+            if (lf.lfWeight != FW_NORMAL) {
+                HFONT fc = CreateFontIndirectA(&lf);
+                if (fc) { r_SelectObject(v, fc); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sb); GetTextMetricsA(v, &tb);
+                          r_SelectObject(v, fb); DeleteObject(fb); fb = fc; }
+            }
             r_SelectObject(v, old);
             lf.lfWidth = menu_font_width(sa.cx, sb.cx, tb.tmAveCharWidth);
-            static int nl; if (nl++ < 6) logf_("menu: '%s' %ld px, Lilita One %ld px: largura media %ld", o.lfFaceName, (long)sa.cx, (long)sb.cx, (long)lf.lfWidth);
+            static int nl; if (nl++ < 6) logf_("menu: '%s' %ld px, Lilita One %ld px%s: largura media %ld", o.lfFaceName, (long)sa.cx, (long)sb.cx,
+                                             lf.lfWeight != FW_NORMAL ? " (negrito)" : "", (long)lf.lfWidth);
         }
         if (fa) DeleteObject(fa);
         if (fb) DeleteObject(fb);

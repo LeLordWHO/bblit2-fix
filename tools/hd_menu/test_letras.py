@@ -244,6 +244,16 @@ def test_thin_i_keeps_light_body():                    # I de 3 texels: miolo cl
     assert np.median(widths) >= 2 * 4, np.median(widths)
 
 
+def test_i_body_as_wide_as_stems():                    # o Night via o I "afinado": com o contorno dentro da caixa de 3
+    src = _src(box=(0, 7, 3, 14))                      # texels, o miolo ficava em ~2,3 texels (9 px na 4x) contra 11 a 17
+    for ch in ('I', 'Í'):                              # das pernas do N; agora pelo menos 2,75 texels, como as pernas
+        out = letras.render_glyph(ch, src, FONT, (7, 14))
+        core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+        rows = [r for r in core[-(7 * 4) // 2:] if r.any()]                  # metade de baixo: o corpo, sem o acento
+        widths = [np.ptp(np.nonzero(r)[0]) + 1 for r in rows]
+        assert np.median(widths) >= 2.75 * 4, (ch, np.median(widths))
+
+
 def test_box_at_right_edge_keeps_outline():            # tinta até a última coluna da textura: não há sombra à direita, o
     out = letras.render_glyph('M', _src(box=(6, 7, 16, 14)), FONT, (7, 14))   # contorno da direita tem de caber nela (revisão)
     core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)

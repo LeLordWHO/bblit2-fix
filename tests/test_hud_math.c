@@ -330,6 +330,12 @@ static void test_menu_fit_row(void) {          // linha de lista: a tinta (topo 
     menu_fit_row(0, 16, 76, &dy, &sc);            // sem altura: não mexe
     CHECK(sc == 1.0f && dy == 0);
 }
+static void test_menu_font_weight(void) {     // estreitada mais de 3%: negrito do Windows devolve a espessura do i, l e 1
+    CHECK(menu_font_weight(1106, 1214) == 700);    // o caso medido no jogo (91%)
+    CHECK(menu_font_weight(1000, 1020) == 400);    // quase igual: fica normal
+    CHECK(menu_font_weight(1000, 900) == 400);     // mais estreita que a do jogo: nada a compensar
+    CHECK(menu_font_weight(0, 900) == 400 && menu_font_weight(1000, 0) == 400);
+}
 static void test_menu_font_width(void) {      // Lilita One mais larga que a fonte do jogo: estreita até caber no mesmo espaço
     CHECK(menu_font_width(1000, 1200, 30) == 25);
     CHECK(menu_font_width(1000, 900, 30) == 0);    // mais estreita: fica a largura natural
@@ -475,6 +481,7 @@ int main(void) {
     test_menu_find_white_item();
     test_menu_font_swap();
     test_menu_font_width();
+    test_menu_font_weight();
     test_menu_font_dy();
     test_menu_fit_row();
     test_menu_find_middle_item();

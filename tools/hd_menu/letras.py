@@ -20,6 +20,7 @@ FIT_MARGIN = 0.3        # o jogo desenha cada letra com s de 0,018 a 0,982: a co
 GLYPH_ASPECT = 1.6               # na tela, cada linha da textura de letra é 1,6x mais alta que uma coluna é larga
 DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
+I_OUTLINE = 0.3                # contorno do I de 3 texels: com 0,35, o miolo ficava mais fino que as pernas do N (9 px contra 11)
 WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
 # Ç de 16x32: o jogo desenha a textura num quadro de 18 linhas das letras de 16x16 (medido em capturas a 2560x1440:
 # 103,5 px contra 91,5 do O, com o mesmo topo), então cada linha dela vale 18/32 de uma linha normal. A linha de cima e a
@@ -143,8 +144,8 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
         left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
         right = min(x1 + 0.5, w - FIT_MARGIN)              # o contorno pode usar meia coluna da sombra da original (se houver)
-        if right - left < 5:
-            outline = min(outline, 0.35)                   # letra fina (I, !): contorno mais fino, o miolo claro não some
+        if right - left < 5:                               # letra fina (I, !): contorno mais fino, o miolo claro não some
+            outline = min(outline, I_OUTLINE if ch in I_FAMILY else 0.35)
         outline = min(outline, 0.25 * (right - left))
         fw = max((right - left - 2 * outline), 0.5 * (right - left)) * S   # corpo: a caixa menos o contorno dos dois lados
         cx = (left + right) / 2
@@ -156,7 +157,7 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
         gw = max(gw, fw * 0.7)                             # a fina (I) não deixa buraco no espaçamento do jogo
     if fit and ch in I_FAMILY and stem is not None:       # I acentuado: a caixa da original é mais larga por causa do acento;
         sl, sr = stem[0] + FIT_MARGIN, min(stem[1] + 0.5, w - FIT_MARGIN)   # a haste segue a regra do I, nas colunas dela,
-        outline = min(outline0 if sr - sl >= 5 else min(outline0, 0.35), 0.25 * (sr - sl))   # e o acento fica com a
+        outline = min(outline0 if sr - sl >= 5 else min(outline0, I_OUTLINE), 0.25 * (sr - sl))   # e o acento fica com a
         sw = int(round(max(sr - sl - 2 * outline, 0.5 * (sr - sl)) * S))   # largura da fonte, sobre a haste
         a = np.asarray(m); nb = min(a.shape[0], int(round(tcap)))
         body, acc = a[a.shape[0] - nb:], a[:a.shape[0] - nb]

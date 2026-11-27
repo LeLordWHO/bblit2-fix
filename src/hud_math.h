@@ -73,6 +73,9 @@ int menu_font_swap(const char *face);
 // largura média (lfWidth) para a fonte nova ocupar o mesmo espaço que a do jogo num texto de amostra: orig_cx e new_cx =
 // largura da amostra em cada fonte, new_ave = largura média natural da nova; 0 = não precisa estreitar
 int menu_font_width(int orig_cx, int new_cx, int new_ave);
+// peso (lfWeight) da Lilita One: estreitada mais de 3% para caber, os traços em pé (i, l, 1, I) afinam; o negrito do
+// Windows (a Lilita não tem negrito: ele engrossa 1 px) devolve a espessura. 700 = negrito, 400 = normal
+int menu_font_weight(int orig_cx, int new_cx);
 // quanto (px, + para baixo) descer o texto da fonte nova para o topo das maiúsculas ficar onde o da fonte do jogo
 // ficava; cap_* = distância do topo da célula ao topo do H, cell_* = altura da célula; mode = alinhamento do DrawText
 enum { MN_DT_TOP, MN_DT_VCENTER, MN_DT_BOTTOM };
