@@ -156,6 +156,8 @@ class Estado:
                 continue
             if filtro == 'escolhidas' and e['escolha'] is None:
                 continue
+            if filtro == 'descritas' and (not e['descricao'] or e['escolha'] is not None or 'pular' in e['tipo']):
+                continue
             if filtro.startswith('tipo:') and filtro[5:] not in e['tipo']:
                 continue
             if filtro == 'aviso' and not self._aviso(h):

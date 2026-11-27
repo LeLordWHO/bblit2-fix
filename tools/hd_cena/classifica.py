@@ -2,7 +2,8 @@
 import os, re
 import numpy as np
 
-LISA = 2.0                      # desvio do RGB opaco abaixo disso: cor lisa, não vale refazer (ajustado na tarefa 6)
+LISA = 2.0                      # desvio do RGB opaco e do alfa abaixo disso: cor lisa, não vale refazer (tarefa 6:
+                                # 50 texturas do dump com desvio 0; com 0,7 a 3 já há desenho, quase sempre no alfa)
 ICONES = frozenset({            # ícones de botão que o mod já troca (k_icon_tex em src/bbfix.c)
     '079f890026d2ae47', '72807a011ac598af', '17d83bb848a1fdbd', 'a145955d605231e4', 'b9e89ce9a01b0e7c',
     '6098e087052818c0', 'c195fc291c0c4324', '0f3e3e1a4d624fca', '1d1b9916169e0d2f'})
@@ -41,7 +42,8 @@ def tipos(rgba):
     h, w = rgba.shape[:2]
     rgb = rgba[..., :3].astype(np.float32); op = rgba[..., 3] > 0
     t = []
-    if min(w, h) < 8 or not op.any() or rgb[op].std(axis=0).max() < LISA:
+    lisa = rgb[op].std(axis=0).max() < LISA and rgba[..., 3].astype(np.float32).std() < LISA   # brilhos e faíscas:
+    if min(w, h) < 8 or not op.any() or lisa:                                                   # o desenho é o alfa
         t.append('pular')
     if min(w, h) < 32:
         t.append('pequena')

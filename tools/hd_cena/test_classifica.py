@@ -21,6 +21,9 @@ def test_tipos():
     assert 'pequena' in tipos(ruido(16, 64, 4))
     lisa = np.full((64, 64, 4), 120, np.uint8); lisa[..., 3] = 255
     assert 'pular' in tipos(lisa)
+    y, x = np.mgrid[0:32, 0:32]                               # brilho/faísca: cor lisa, o desenho está no alfa
+    brilho = np.full((32, 32, 4), 200, np.uint8); brilho[..., 3] = np.clip(255 - 12 * np.hypot(x - 16, y - 16), 1, 255)
+    assert 'pular' not in tipos(brilho) and 'alfa' in tipos(brilho)
     y, x = np.mgrid[0:64, 0:64]
     grad = np.zeros((64, 64, 4), np.uint8); grad[..., 0] = x * 4; grad[..., 1] = y * 2; grad[..., 3] = 255
     t = tipos(grad)

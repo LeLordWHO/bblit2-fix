@@ -171,3 +171,14 @@ def test_post_de_outro_site_recusado(pag):
 def test_porta_nao_reaproveitada(pag):
     subir, _, _, _ = pag; srv = subir()
     assert srv.allow_reuse_address is False
+
+
+def test_lista_descritas(pag):
+    subir, _, _, _ = pag
+
+    def so_uma(rec):
+        for h, e in rec['texturas'].items():
+            e['descricao'] = 'stone' if h == H[ALTA] else ''
+    srv = subir(so_uma)
+    st, l = _req(srv, 'GET', '/api/lista?filtro=descritas')
+    assert st == 200 and [x['h'] for x in l] == [H[ALTA]]
