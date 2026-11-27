@@ -6453,7 +6453,7 @@ static int c16_load(void) {
 static int c16_scan(void) {                           // uma das telas de Controles está na tela? (itens, menu, realce)
     if (g_gl_on || !g_hwnd || !c16_load()) return 0;
     int menu = *(volatile int *)0x63972c;
-    if (menu != 2 && menu != 5 && menu != 6) return 0;
+    if (!c16_menu(&g_c16k, menu)) { g_c16_mouse = -1; return 0; }   // fora dos Controles: nada de antes vale na volta
     BYTE *d = fe_menu(); if (!d) return 0;
     int n = 0;
     for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
@@ -6469,7 +6469,6 @@ static int c16_scan(void) {                           // uma das telas de Contro
     if (!c16_match(&g_c16, g_c16_gi, n, &g_c16s)) return 0;
     g_c16_n = n;
     if (menu != g_c16_menu) { g_c16_menu = menu; logf_("controles 16:9: menu %d, %d linhas", menu, g_c16s.nrows); }
-    c16_keys_menu(&g_c16k, menu);
     g_c16_hover = -1;
     for (int i = 0; i < n; i++) if (g_c16_hov[i] == g_c16_its[i]) { g_c16_hover = i; break; }
     return 1;
@@ -6577,7 +6576,9 @@ static int c16_present(HDC dc) {
     M16_IMG out = { g_winw, g_winh, g_c16_bits };
     memcpy(out.px, g_c16c.base.px, (size_t)g_winw * g_winh * 4);
     const C16_LAYOUT *L = &g_c16; const C16_SCREEN *S = &g_c16s;
-    int wait = g_c16k.warn[0] ? c16_waiting(&g_c16k, S->nrows) : -1;   // só com o aviso do jogo na tela
+    unsigned on = 0;                                     // linhas que se clicam: só elas contam para a espera
+    for (int s = 0; s < S->nrows; s++) if (g_c16_gi[S->row[s]].visible) on |= 1u << s;
+    int wait = g_c16k.warn[0] ? c16_waiting(&g_c16k, S->nrows, on) : -1;   // só com o aviso do jogo na tela
     for (int s = 0; s < S->nrows; s++) {
         int a = S->act[s]; double cy = L->row_y + (double)s * L->row_pitch;
         int clickable = g_c16_gi[S->row[s]].visible;

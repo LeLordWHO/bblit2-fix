@@ -118,6 +118,10 @@ int c16_opt_state(int menu, int k, int visible) {
     return on ? 2 : 1;
 }
 
+int c16_menu(C16_KEYS *K, int menu) {
+    c16_keys_menu(K, menu);                              // outro menu também conta como troca
+    return menu == 2 || menu == 5 || menu == 6;
+}
 void c16_keys_menu(C16_KEYS *K, int menu) {
     if (K->menu == menu) return;
     memset(K, 0, sizeof *K);
@@ -185,11 +189,11 @@ int c16_key_text(const C16_KEYS *K, int slot, char *out, int cap) {
     return n;
 }
 
-int c16_waiting(const C16_KEYS *K, int nrows) {
+int c16_waiting(const C16_KEYS *K, int nrows, unsigned on) {
     if (nrows > C16_ACTIONS) nrows = C16_ACTIONS;
     unsigned col[C16_ACTIONS]; int cnt[C16_ACTIONS], nc = 0;
     for (int s = 0; s < nrows; s++) {
-        if (!K->nparts[s]) continue;
+        if (!K->nparts[s] || !(on >> s & 1)) continue;   // linha que não se clica: a cor dela não conta
         int i = 0; while (i < nc && col[i] != K->color[s]) i++;
         if (i == nc) { col[nc] = K->color[s]; cnt[nc++] = 0; }
         cnt[i]++;
@@ -198,7 +202,7 @@ int c16_waiting(const C16_KEYS *K, int nrows) {
     int maj = 0; for (int i = 1; i < nc; i++) if (cnt[i] > cnt[maj]) maj = i;
     int found = -1;
     for (int s = 0; s < nrows; s++) {
-        if (!K->nparts[s] || K->color[s] == col[maj]) continue;
+        if (!K->nparts[s] || !(on >> s & 1) || K->color[s] == col[maj]) continue;
         if (found >= 0) return -1;                         // mais de uma fora da cor: nenhuma
         found = s;
     }

@@ -140,11 +140,33 @@ static void test_classify_and_keys(void) {
 static void test_waiting(void) {
     static C16_KEYS K; memset(&K, 0, sizeof K); c16_keys_menu(&K, 2);
     for (int s = 0; s < 13; s++) { c16_keys_put(&K, s, C16_T_KEY, 400, "K", -1, 0xffffff); }
-    CHECK(c16_waiting(&K, 13) == -1);
+    CHECK(c16_waiting(&K, 13, 0x1fff) == -1);
     K.color[5] = 0xff00c0;
-    CHECK(c16_waiting(&K, 13) == 5);
+    CHECK(c16_waiting(&K, 13, 0x1fff) == 5);
     K.color[7] = 0xff00c0;
-    CHECK(c16_waiting(&K, 13) == -1);                               // duas fora da cor: nenhuma
+    CHECK(c16_waiting(&K, 13, 0x1fff) == -1);                               // duas fora da cor: nenhuma
+}
+
+static void test_waiting_skips_rows_off(void) {                // linhas que não se clicam (Visão Primeira Pessoa) ficam fora
+    static C16_KEYS K; memset(&K, 0, sizeof K); c16_keys_menu(&K, 2);
+    for (int s = 0; s < 13; s++) c16_keys_put(&K, s, C16_T_KEY, 400, "K", -1, 0xffffff);
+    unsigned on = 0x1fffu & ~(1u << 10);
+    K.color[10] = 0x808080;                                         // tecla cinza numa linha apagada
+    CHECK(c16_waiting(&K, 13, on) == -1);
+    K.color[4] = 0xff00c0;                                          // Saltar esperando a tecla nova
+    CHECK(c16_waiting(&K, 13, on) == 4);
+}
+
+static void test_menu_leave(void) {                             // sair das telas de Controles esquece tudo, mesmo voltando ao mesmo menu
+    static C16_KEYS K; memset(&K, 0, sizeof K);
+    CHECK(c16_menu(&K, 2) == 1);
+    c16_keys_put(&K, 4, C16_T_KEY, 362, "UP", -1, 0xff00c0);
+    c16_keys_put(&K, -1, C16_T_WARN, 103, "Configure", -1, 0x00ff00);
+    CHECK(c16_menu(&K, 1) == 0);                                    // Configuração
+    CHECK(c16_menu(&K, 2) == 1);
+    char o[16];
+    CHECK(c16_key_text(&K, 4, o, sizeof o) == 0 && K.warn[0] == 0);
+    CHECK(c16_menu(&K, 5) == 1 && c16_menu(&K, 6) == 1 && c16_menu(&K, 0) == 0);
 }
 
 static void test_keys_menu(void) {
@@ -185,7 +207,7 @@ static void test_hit(void) {
 
 int main(void) {
     test_parse(); test_match_keyboard(); test_match_joystick(); test_opt_state(); test_classify_and_keys();
-    test_waiting(); test_keys_menu(); test_key_fit(); test_hit();
+    test_waiting(); test_waiting_skips_rows_off(); test_menu_leave(); test_keys_menu(); test_key_fit(); test_hit();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

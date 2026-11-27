@@ -43,6 +43,8 @@ typedef struct {
 } C16_KEYS;
 // menu atual: se mudou, nada do anterior vale
 void c16_keys_menu(C16_KEYS *K, int menu);
+// menu do jogo agora (índice em 0x63972c): 1 nas três telas de Controles; sair delas esquece as teclas e o aviso
+int c16_menu(C16_KEYS *K, int menu);
 enum { C16_T_NONE = 0, C16_T_NAME, C16_T_KEY, C16_T_WARN };
 // texto t (n letras; -1 = até o zero) escrito pelo jogo em x0..x1, a partir de y0 (pixels do jogo): nome ou tecla de
 // uma vaga (*slot), aviso, ou nada disso
@@ -51,8 +53,9 @@ int c16_classify(const C16_GITEM *g, const C16_SCREEN *S, int x0, int y0, int x1
 void c16_keys_put(C16_KEYS *K, int slot, int kind, int x0, const char *t, int n, unsigned color);
 // tecla da vaga, partes unidas por espaço; devolve o tamanho (0 = sem tecla)
 int c16_key_text(const C16_KEYS *K, int slot, char *out, int cap);
-// vaga esperando a tecla nova: a única cuja cor difere da que mais aparece nas vagas com tecla; -1 = nenhuma
-int c16_waiting(const C16_KEYS *K, int nrows);
+// vaga esperando a tecla nova: a única cuja cor difere da que mais aparece nas vagas com tecla, entre as linhas que se
+// clicam (bit s de on); -1 = nenhuma
+int c16_waiting(const C16_KEYS *K, int nrows, unsigned on);
 // escala da letra para a tecla de largura text_w caber em avail_w
 int c16_key_fit(int text_w, int avail_w, double *scale);
 
