@@ -76,7 +76,7 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 **Outros**
 - **Idioma detectado pelo CD**: a versão brasileira só tem as falas em `SPEECH\05`; se o registro estiver em outro idioma, o jogo fica em inglês e **sem vozes**. Agora menus e falas saem em português.
 - **Jogo em segundo plano**: clicar no outro monitor ou em outra janela não derruba mais o jogo (o original destrói e recria a janela e o OpenGL a cada perda de foco). Alt+Tab funciona.
-- Log de diagnóstico em `bin\bblit2fix.log`.
+- Log de diagnóstico em `bin\bblit2fix.log`; os das sessões anteriores ficam em `bin\logs` (os 30 mais novos, `keep_logs` no `[fix]`).
 
 **Para rodar em qualquer PC**
 - Funciona com a pasta do jogo copiada para qualquer lugar, mesmo em um PC onde o jogo nunca foi instalado (sem a chave no registro). O jogo passa a usar a pasta de onde está rodando: `config.pc` e saves ficam na própria pasta `bin`.

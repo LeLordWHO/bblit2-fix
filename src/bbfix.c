@@ -30,6 +30,7 @@
 #include "load16.h"
 #include "som16.h"
 #include "ctl16.h"
+#include "logkeep.h"
 #include "gamelog.h"
 #include "fx.h"
 #include "glnames.h"
@@ -38,8 +39,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_sun, toon_bounce, hud_style, video_scene;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 50, 40, 1, 1 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_sun, toon_bounce, hud_style, video_scene, keep_logs;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 0, 40, 1, 1, 30 };
 // joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
 static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
 // analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
@@ -123,6 +124,7 @@ static void load_config(void) {
     if (cfg.lod_dist > 1000) cfg.lod_dist = 1000;
     cfg.force_gl  = ini_int("video", "force_opengl", 1);
     cfg.dump_tex  = ini_int("fix", "dump_textures", 0);
+    cfg.keep_logs = ini_int("fix", "keep_logs", 30);   // logs das sessões anteriores em bin\logs (0 = não guarda)
     cfg.hd_tex    = ini_int("video", "hd_textures", 1);
     cfg.menu_fill = ini_int("video", "menu_fill", 3);
     cfg.menu_hd = ini_int("video", "menu_hd", 1);
@@ -7808,14 +7810,38 @@ HRESULT WINAPI DllRegisterServer(void) { return E_FAIL; }
 HRESULT WINAPI DllUnregisterServer(void) { return E_FAIL; }
 
 // ---------------------------------------------------------------- init
+// o log da sessão anterior vai para bin\logs com a hora em que ela terminou; ficam os keep_logs mais novos
+static int log_keep(const char *lp, char *kept, size_t kn) {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (cfg.keep_logs <= 0 || !GetFileAttributesExA(lp, GetFileExInfoStandard, &a) || (!a.nFileSizeLow && !a.nFileSizeHigh)) return 0;
+    FILETIME lt; SYSTEMTIME t;
+    if (!FileTimeToLocalFileTime(&a.ftLastWriteTime, &lt) || !FileTimeToSystemTime(&lt, &t)) return 0;
+    char dir[MAX_PATH], dst[MAX_PATH];
+    snprintf(dir, sizeof dir, "%s\\logs", g_dir); CreateDirectoryA(dir, NULL);
+    lk_name(kept, kn, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    snprintf(dst, sizeof dst, "%s\\%s", dir, kept);
+    if (!MoveFileExA(lp, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) return 0;
+    static char nm[512][32]; static const char *pn[512]; static int old[512]; int n = 0;
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\bblit2fix_*.log", dir);
+    WIN32_FIND_DATAA f; HANDLE h = FindFirstFileA(pat, &f);
+    if (h != INVALID_HANDLE_VALUE) {
+        do if (n < 512 && strlen(f.cFileName) < sizeof nm[0]) { strcpy(nm[n], f.cFileName); pn[n] = nm[n]; n++; } while (FindNextFileA(h, &f));
+        FindClose(h);
+    }
+    int k = lk_old(pn, n, cfg.keep_logs, old);
+    for (int i = 0; i < k; i++) { snprintf(dst, sizeof dst, "%s\\%s", dir, pn[old[i]]); DeleteFileA(dst); }
+    return 1;
+}
 static void init(HMODULE self) {
     GetModuleFileNameA(self, g_dir, MAX_PATH);
     char *s = strrchr(g_dir, '\\'); if (s) *s = 0;
     InitializeCriticalSection(&g_lock);
     load_config();
     char lp[MAX_PATH]; snprintf(lp, sizeof lp, "%s\\bblit2fix.log", g_dir);
+    char kept[40]; int moved = log_keep(lp, kept, sizeof kept);
     g_log = fopen(lp, "w");
     logf_("BBLIT2 Fix %s", FIX_VERSION);
+    if (moved) logf_("log da sessao anterior guardado em logs\\%s", kept);
     if (!cfg.enabled) { logf_("desativado no ini (enabled=0)"); return; }
     // cada efeito com a sua chave (0 = desligado)
     logf_("efeitos: contorno %d (%d px, %d%%), volume %d, rim %d, sombras de contato (SSAO) %d (raio %d), sol %d, rebatida %d | "
