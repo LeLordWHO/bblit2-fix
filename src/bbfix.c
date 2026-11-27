@@ -38,8 +38,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, hud_style, video_scene, keep_logs;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 1, 30 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30 };
 // pós-processamento [postfx]: valores em %
 static struct { int on, bloom, threshold, sharpen, saturation, contrast, vignette, brightness; } fx = { 1, 25, 70, 40, 110, 105, 20, 100 };
 
@@ -125,8 +125,6 @@ static void load_config(void) {
     cfg.hud_shadow = ini_int("hud", "shadow", 45);
     if (cfg.hud_shadow < 0) cfg.hud_shadow = 0;
     if (cfg.hud_shadow > 100) cfg.hud_shadow = 100;
-    cfg.hud_style = ini_int("hud", "style", 1);    // 1 = medalhões e barra em 6 partes (pacote em hd\hud\medalhao)
-    if (cfg.hud_style < 0 || cfg.hud_style > 1) cfg.hud_style = 1;
     cfg.hires_menu = ini_int("video", "hires_menu", 1);
     cfg.pad_prompts = ini_int("pad", "button_prompts", 2);
     fx.on         = ini_int("postfx", "enabled", 1);
@@ -1831,7 +1829,7 @@ static void canvas_button(PX4 *cv, int CW, int CH, float cx, float cy, float rad
         float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy);
         if (d > rad) continue;
         const float col[3] = { rr, rg, rb }; float o[4];
-        pad_button_shade(cfg.hud_style, dx / rad, dy / rad, col, o);   // style=1 (Opção 1): disco cheio com brilho
+        pad_button_shade(dx / rad, dy / rad, col, o);   // disco cheio com brilho
         if (o[3] > 0) px_over(&cv[(size_t)y * CW + x], o[0], o[1], o[2], o[3]);
     }
 }
@@ -1841,8 +1839,7 @@ static void btn_color(int b, float *r, float *g, float *bb) {
     case BTN_B: *r = 0.95f; *g = 0.27f; *bb = 0.22f; break;
     case BTN_X: *r = 0.25f; *g = 0.58f; *bb = 1.00f; break;
     case BTN_Y: *r = 1.00f; *g = 0.80f; *bb = 0.15f; break;
-    default:    if (cfg.hud_style == 1) { *r = 0.30f; *g = 0.32f; *bb = 0.36f; }   // View e Menu: disco escuro, símbolo branco
-                else { *r = 0.82f; *g = 0.82f; *bb = 0.84f; }
+    default:    *r = 0.30f; *g = 0.32f; *bb = 0.36f;   // View e Menu: disco escuro, símbolo branco
                 break;
     }
 }
@@ -1887,8 +1884,7 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            if (cfg.hud_style == 1) canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
-            else canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
+            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
         }
     } else if (btn == BTN_LB || btn == BTN_RB || btn == BTN_BACK) {        // texto branco com sombra, como "L1" e "START"
         const char *t = btn == BTN_LB ? "LB" : btn == BTN_RB ? "RB" : "BACK";
@@ -1908,8 +1904,7 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            if (cfg.hud_style == 1) canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
-            else canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
+            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
         }
     }
     #undef TX
@@ -2225,11 +2220,11 @@ static DWORD *hud_pack_read(const char *p, int w, int h, unsigned char *fl) {
     free(b);
     return px;
 }
-// med: pode vir de hd\hud\medalhao (style=1); se de lá não servir, tenta hd\hud
+// med: pode vir de hd\hud\medalhao; se de lá não servir, tenta hd\hud
 static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *fl, int med) {
     char p[MAX_PATH]; DWORD *px = NULL;
     g_hudp_med = 0;
-    if (med && cfg.hud_style == 1) {                // HUD novo: a moldura e a barra em 6 partes ficam numa pasta própria
+    if (med) {                                      // HUD novo: a moldura e a barra em 6 partes ficam numa pasta própria
         snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\%016llx.bmp", g_dir, hs);
         px = hud_pack_read(p, w, h, fl); g_hudp_med = px != NULL;
     }
@@ -2270,7 +2265,7 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
         hud_export("hud", hs, w, h, rgba, fl);
         DWORD *hd = hud_pack_load(hs, w, h, fl, 1);
         int sil = hud_kind(hs) == HUD_SPRITE && medal_slot(hs) >= 0;
-        if (hd && g_hudp_med && sil && !hud_frame_from_medal(cfg.hud_style, 1, 1, medal_load(hs, name))) {
+        if (hd && g_hudp_med && sil && !hud_frame_from_medal(1, 1, medal_load(hs, name))) {
             free(hd); hd = hud_pack_load(hs, w, h, fl, 0);   // moldura alargada sem medalhão ficaria torta: a de antes
         }
         if (hd) {                                   // mesmo caminho do xBR: borda espalhada, envio 4x, marca HD
@@ -2286,7 +2281,7 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
     if (cfg.hud_hd && g_hud_dir && hud_kind(hs) == HUD_NONE) {   // letras e símbolos dos menus (Opção 1)
         unsigned char *fl = hudp_flags(hs);
         hud_export("letras", hs, w, h, rgba, fl);
-        if (cfg.hud_style == 1) {
+        {
             char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\%016llx.bmp", g_dir, hs);
             DWORD *nv = hud_pack_read(p, w, h, fl);
             if (nv) {
@@ -2706,7 +2701,7 @@ static void medal_widen(void) {
     for (int i = 0; i < sh_n; i++) sh_v[i].x = x[i];
 }
 // menus da Opção 1: letras do pacote novo com a cor do vértice trocada (menu_color)
-static int glyph_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_GLYPH && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
+static int glyph_wants(GLenum m) { return pr_kind == HUD_GLYPH && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
 static void glyph_recolor(void) {
     static float seen[12][4]; static int ns;
     for (int i = 0; i < sh_n; i++) {
@@ -2720,7 +2715,7 @@ static void glyph_recolor(void) {
     }
 }
 // medalhão de cada retângulo da silhueta guardada: sombra e imagem, por cima da moldura
-static int medal_wants(GLenum m) { return cfg.hud_style == 1 && pr_kind == HUD_SPRITE && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES) && medal_find(pr_tex); }
+static int medal_wants(GLenum m) { return pr_kind == HUD_SPRITE && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES) && medal_find(pr_tex); }
 static void medal_draw(void) {
     MEDAL *e = medal_find(sh_tex);
     if (!e) return;
@@ -2779,7 +2774,6 @@ static int mn_load(void) {
 }
 static int g_mn_dump;                              // debug: quantos desenhos de letras ainda registrar (quadro seguinte a uma mudança)
 static void mn_collect(void) {                     // célula inteira de cada letra (s e t de 0 a 1) com a cor original
-    if (cfg.hud_style != 1) return;
     if (g_mn_dump > 0 && !g_replaying) {
         g_mn_dump--; GLfloat mv[16]; glGetFloatv(GL_MODELVIEW_MATRIX, mv);
         float a = 1e9f, b = -1e9f; for (int i = 0; i < sh_n; i++) { a = fminf(a, sh_v[i].x); b = fmaxf(b, sh_v[i].x); }
@@ -2808,7 +2802,7 @@ static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float 
 // quadro anterior (o jogo desenha as letras agrupadas por textura, com a mesma matriz; uma linha que anda fica 1 quadro
 // atrás, sem sumir)
 static void mn_draw(void) {
-    if (cfg.hud_style != 1 || g_mn_pre) return;
+    if (g_mn_pre) return;
     g_mn_pre = 1;
     if ((!g_mn_title.ok && !g_mn_cursor.ok) || !sh_n || !mn_load()) return;
     for (int post = 0; post < 2; post++) {
@@ -2839,7 +2833,7 @@ static void mn_draw(void) {
     }
 }
 static void mn_frame_end(void) {
-    if (cfg.hud_style == 1) {
+    {
         MN_RECT t = g_mn_title, c = g_mn_cursor;
         menu_find(g_mn_box, g_mn_n, g_ortho_up, &g_mn_title, &g_mn_cursor);
         if (g_mn_cursor.ok && !menu_carrot_clear(g_mn_box, g_mn_n, &g_mn_cursor, g_ortho_up)) {
@@ -4476,7 +4470,6 @@ static double want_k(void) {
 static int g_lilita;
 static HDC vdc(void);
 static void menu_font_init(void) {
-    if (cfg.hud_style != 1) return;
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\LilitaOne-Regular.ttf", g_dir);
     if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) return;
     g_lilita = AddFontResourceExA(p, FR_PRIVATE, 0) > 0;
@@ -4488,7 +4481,7 @@ static HFONT scaled_font(HFONT f) {
     if (!f || (g_k == 1.0 && !g_lilita)) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
     LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return f;
-    int sw = g_lilita && cfg.hud_style == 1 && menu_font_swap(lf.lfFaceName);
+    int sw = g_lilita && menu_font_swap(lf.lfFaceName);
     if (g_k == 1.0 && !sw) return f;                 // sem ampliar (hires_menu=0): só a fonte trocada é recriada
     {
         static char seen[8][LF_FACESIZE]; static int ns; int k = 0;

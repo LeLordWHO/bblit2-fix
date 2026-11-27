@@ -39,7 +39,7 @@ void hud_widen(float *x, int n, int k, float e);
 void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], float qx[2], float qy[2]);
 // moldura nova (hd\hud\medalhao): usa o arquivo da pasta dos medalhões? Uma silhueta só com o medalhão carregado
 // (a moldura foi desenhada para o quad alargado); sem ele fica a de hd\hud
-int hud_frame_from_medal(int style, int medal_file_ok, int is_silhouette, int medal_ok);
+int hud_frame_from_medal(int medal_file_ok, int is_silhouette, int medal_ok);
 // menus da Opção 1: cor do vértice de uma letra (azul do menu -> azul-claro, amarelo -> amarelo-alaranjado; alfa igual)
 void menu_color(float c[4]);
 // debug: teclas que o Windows vê (Esc, Enter, setas) entram no estado do teclado do DirectInput (códigos DIK, 0x80)
@@ -67,7 +67,7 @@ void menu_ribbon_quad(const MN_RECT *t, int up, float q[6]);
 int menu_carrot_clear(const MN_BOX *g, int n, const MN_RECT *c, int up);
 // cenoura à esquerda do item: q = x0, x1, ylo, yhi (quadrado); phase 0..1 faz ela ir e voltar um pouco
 void menu_carrot_quad(const MN_RECT *c, int up, float phase, float q[4]);
-// fonte do Windows que o jogo usa nos menus (menu principal, Configuração) e que vira Lilita One com style=1: as de
+// fonte do Windows que o jogo usa nos menus (menu principal, Configuração) e que vira Lilita One: as de
 // texto do jogo (Brady Bunch, Adelaide); a das teclas (Keystrokes) e as do sistema ficam
 int menu_font_swap(const char *face);
 // largura média (lfWidth) para a fonte nova ocupar o mesmo espaço que a do jogo num texto de amostra: orig_cx e new_cx =

@@ -189,11 +189,10 @@ static void test_rgba_half(void) {
 }
 
 static void test_frame_from_medal(void) {   // moldura de hd\hud\medalhao só com o medalhão que a acompanha
-    CHECK(hud_frame_from_medal(1, 1, 0, 0) == 1);   // preenchimento: não depende de medalhão
-    CHECK(hud_frame_from_medal(1, 1, 1, 1) == 1);   // silhueta com medalhão carregado
-    CHECK(hud_frame_from_medal(1, 1, 1, 0) == 0);   // silhueta sem .txt/.bmp do medalhão: fica a de hd\hud (sem alargar)
-    CHECK(hud_frame_from_medal(1, 0, 0, 1) == 0);   // arquivo da pasta ilegível
-    CHECK(hud_frame_from_medal(0, 1, 1, 1) == 0);   // style=0
+    CHECK(hud_frame_from_medal(1, 0, 0) == 1);   // preenchimento: não depende de medalhão
+    CHECK(hud_frame_from_medal(1, 1, 1) == 1);   // silhueta com medalhão carregado
+    CHECK(hud_frame_from_medal(1, 1, 0) == 0);   // silhueta sem .txt/.bmp do medalhão: fica a de hd\hud (sem alargar)
+    CHECK(hud_frame_from_medal(0, 0, 1) == 0);   // arquivo da pasta ilegível
 }
 
 static void test_menu_color(void) {         // cores das letras do menu (Opção 1)

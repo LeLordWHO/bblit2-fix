@@ -1,7 +1,7 @@
 """HUD com medalhões (0.15): moldura da barra, preenchimento em 6 partes, um medalhão com retrato por personagem e
 o relógio de bolso no lugar do espelho. Visual da "Opção 1" do Night (anel dourado, degradê, brilho).
 
-Grava em bin\\hd\\hud\\medalhao, de onde o dinput.dll lê com [hud] style=1:
+Grava em bin\\hd\\hud\\medalhao, de onde o dinput.dll lê:
   <hash da silhueta>.bmp       a moldura nova no lugar da silhueta (mesmo tamanho do pacote HD: 4x a textura do jogo)
   <hash do preenchimento>.bmp  o preenchimento novo (degradê vermelho -> amarelo, com as 5 divisórias)
   <hash do espelho>.bmp        o relógio de bolso (normal e riscado)
@@ -563,7 +563,7 @@ def coin_texture(src):
 
 
 def build_icons3d(bin_dir, log=print):
-    """claquete, folhas da cenoura e moeda novas na pasta dos medalhões (o mod carrega dali com [hud] style=1).
+    """claquete, folhas da cenoura e moeda novas na pasta dos medalhões (o mod carrega dali).
     As folhas e a moeda partem da textura exportada pelo mod em hd\\hud\\fonte; sem ela, ficam as de antes."""
     out = os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
     os.makedirs(out, exist_ok=True)

@@ -304,7 +304,7 @@ def build_letras_pack(bin_dir, font, log=print):
 
 
 def install_font(bin_dir, cache):
-    """copia a Lilita One (e a licença) para hd\\letras: com [hud] style=1 o mod a usa no texto do menu principal e da
+    """copia a Lilita One (e a licença) para hd\\letras: o mod a usa no texto do menu principal e da
     Configuração, que o jogo desenha pelo Windows e não por texturas"""
     out = os.path.join(bin_dir, 'hd', 'letras')
     os.makedirs(out, exist_ok=True)

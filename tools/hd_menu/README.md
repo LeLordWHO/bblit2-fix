@@ -63,12 +63,12 @@ retrato de cada personagem. Os retratos saem das imagens do próprio jogo (o Per
 | `medalhao\m_<hash>.bmp` e `.txt` | o medalhão e onde o mod o desenha, preso à silhueta |
 | `medalhao\medalhao_previa.png` | prévia das duas pontas do HUD, para conferir |
 
-Para voltar às silhuetas sem apagar nada: `style=0` em `[hud]` no `bblit2fix.ini`. O preenchimento da barra é sempre
-cortado pela vida, como no PlayStation (no PC ele vinha espremido).
+Sem a pasta `medalhao`, o HUD fica nas silhuetas de `bin\hd\hud`. O preenchimento da barra é sempre cortado pela vida,
+como no PlayStation (no PC ele vinha espremido).
 
 ## Letras novas dos menus (0.15)
 
-Com `[hud] style=1`, o mod troca as letras dos menus do jogo (pausa, inventário, dicas) por letras na fonte
+O mod troca as letras dos menus do jogo (pausa, inventário, dicas) por letras na fonte
 [Lilita One](https://fonts.google.com/specimen/Lilita+One) (licença OFL), com contorno escuro, e muda as cores: o item
 escolhido fica amarelo-alaranjado e os outros azul-claro. Os números do HUD também mudam.
 
@@ -79,12 +79,10 @@ Letra sem imagem no pacote fica como antes (xBR).
 
 ## Fita, cenoura, botões e ícones 3D (0.15)
 
-Também com `[hud] style=1`:
-
 - **Fita do título:** o título branco de uma lista (como "PAUSA JOGADOR 1") ganha uma fita creme atrás.
 - **Cenoura:** o item escolhido (a linha amarela) ganha uma cenoura à esquerda, que vai e volta um pouco.
 - **Botões do controle** (`pad_prompts=2`): A, B, X e Y ficam redondos, cheios na cor do botão, com brilho e letra
-  branca. Com `style=0` fica o desenho de antes.
+  branca.
 - **Ícones 3D do HUD:** a claquete, as folhas da cenoura e a moeda ganham textura nova, no mesmo lugar da original.
 - **Menu principal e Configuração:** o texto que o jogo desenha pelo Windows (fonte Brady Bunch) passa para a Lilita
   One, estreitada para caber no mesmo espaço. O `make_pack.py` copia a fonte (e a licença) para `bin\hd\letras`. A
