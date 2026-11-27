@@ -161,6 +161,43 @@ python tools/hd_menu/som16x9.py meu_som.png C:\BBLIT2\bin
   ligados a elas e o Voltar são os únicos clicáveis visíveis da tela; `[video] menu_hd=0` desliga. Para voltar à tela
   original, apague ou renomeie a pasta.
 
+## Controles em 16:9 a partir de uma imagem (0.15)
+
+`controles16x9.py` monta as três telas de Controles (Jogador 1 e Jogador 2 no teclado, e o joystick) a partir de uma
+imagem ilustrada 16:9 com o layout da tela:
+- título em cima e o joystick no canto;
+- o painel em degrau, com "Jogador configurar:" e "Tipo de controle:" (com as caixinhas) à esquerda e as ações com as
+  teclas à direita;
+- a mão "Voltar".
+
+A imagem é do usuário e não vai para o repositório.
+
+```
+python tools/hd_menu/controles16x9.py meus_controles.png C:\BBLIT2\bin
+```
+
+- A imagem é ampliada 2x com o Real-ESRGAN (pasta `cache`). As caixas e as larguras dos textos na referência
+  (1344x756) ficam em `CTL`.
+- Do fundo saem o título, os rótulos, as opções com as caixinhas, os nomes das ações e as teclas. Ficam o painel com a
+  moldura, o joystick e a mão.
+- O que estava embaixo é completado pelos anéis:
+  - fora do painel, com os anéis em volta;
+  - dentro, com os anéis do próprio painel entre as linhas;
+  - perto do centro, onde o texto cobre o anel inteiro, pelo perfil dos anéis.
+- O título volta nítido no fundo. Os rótulos, as opções em três estados (marcada em azul-claro, desmarcada em branco,
+  apagada em cinza), os nomes das ações (normal e dourado), as caixinhas vazia e marcada (recortadas da imagem), as
+  faixas e o Voltar viram imagens à parte. Os textos têm a largura medida na imagem.
+- O mod escreve as teclas que o jogo usa, guardadas do que o jogo escreve em cada linha, em Lilita One branca com
+  contorno. As caixinhas seguem o menu atual.
+- A faixa clara acende na linha sob o mouse. Enquanto o jogo espera a tecla nova, a linha fica dourada e o aviso do jogo
+  aparece embaixo do painel. No joystick, as 9 linhas começam no topo do painel.
+- O controle anda pelas caixinhas e pelo Voltar, como antes. As linhas ficam de fora: o controle vira teclas para o
+  jogo, e o A gravaria a si mesmo como a tecla nova.
+- `previa()` monta a tela como o mod a desenha, para conferir o pacote sem abrir o jogo.
+- Tudo vai para `bin\hd\controles16x9` com um `layout.ini`. O mod usa o pacote quando as ações, as quatro opções, os
+  dois rótulos e o Voltar são os da tela; `[video] menu_hd=0` desliga. Para voltar à tela original, apague ou renomeie
+  a pasta.
+
 ## Tela de carregar em 16:9 a partir de uma imagem (0.15)
 
 `carregar16x9.py` monta a tela "Carregar Jogo" a partir de uma imagem ilustrada 16:9 com o layout da tela: título em
