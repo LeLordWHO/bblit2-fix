@@ -88,7 +88,7 @@ static void load_config(void) {
     if (cfg.toon_contact < 0) cfg.toon_contact = 0; else if (cfg.toon_contact > 100) cfg.toon_contact = 100;
     cfg.toon_contact_r = ini_int("toon", "contact_radius", 120);
     if (cfg.toon_contact_r < 10) cfg.toon_contact_r = 10; else if (cfg.toon_contact_r > 400) cfg.toon_contact_r = 400;
-    cfg.toon_sun      = ini_int("toon", "sun_light", 50);       // 0.15: luz do sol no cenário (normal da profundidade)
+    cfg.toon_sun      = ini_int("toon", "sun_light", 0);        // 0.15: luz do sol no cenário (normal da profundidade); desligada: manchas no chão de triângulos grandes
     if (cfg.toon_sun < 0) cfg.toon_sun = 0; else if (cfg.toon_sun > 100) cfg.toon_sun = 100;
     cfg.toon_bounce   = ini_int("toon", "bounce_light", 40);    // 0.15: luz rebatida (cor do que está perto)
     if (cfg.toon_bounce < 0) cfg.toon_bounce = 0; else if (cfg.toon_bounce > 100) cfg.toon_bounce = 100;
