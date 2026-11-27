@@ -333,6 +333,7 @@ static void test_menu_fit_row(void) {          // linha de lista: a tinta (topo 
 static void test_menu_font_weight(void) {     // estreitada mais de 3%: negrito do Windows devolve a espessura do i, l e 1
     CHECK(menu_font_weight(1106, 1214) == 700);    // o caso medido no jogo (91%)
     CHECK(menu_font_weight(1000, 1020) == 400);    // quase igual: fica normal
+    CHECK(menu_font_weight(1000, 1030) == 400 && menu_font_weight(1000, 1031) == 700);   // o limite: mais de 3%
     CHECK(menu_font_weight(1000, 900) == 400);     // mais estreita que a do jogo: nada a compensar
     CHECK(menu_font_weight(0, 900) == 400 && menu_font_weight(1000, 0) == 400);
 }

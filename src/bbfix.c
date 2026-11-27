@@ -4206,7 +4206,8 @@ static HFONT scaled_font(HFONT f) {
             if (lf.lfWeight != FW_NORMAL) {
                 HFONT fc = CreateFontIndirectA(&lf);
                 if (fc) { r_SelectObject(v, fc); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sb); GetTextMetricsA(v, &tb);
-                          r_SelectObject(v, fb); DeleteObject(fb); fb = fc; }
+                          DeleteObject(fb); fb = fc; }  // fb já fora do DC (fc selecionada): pode apagar
+                else lf.lfWeight = FW_NORMAL;           // sem o negrito, a largura vem da medida em normal
             }
             r_SelectObject(v, old);
             lf.lfWidth = menu_font_width(sa.cx, sb.cx, tb.tmAveCharWidth);

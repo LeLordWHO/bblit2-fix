@@ -249,9 +249,17 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     img = img.resize((w * 4, h * 4), Image.LANCZOS); al = al.resize((w * 4, h * 4), Image.LANCZOS)
     rgba = np.dstack([np.asarray(img), np.asarray(al)])
     if thin:                                               # I fino: o contorno e a sombra encostam nos limites da coluna; o rastro
-        rgba[:, :int(left * 4)] = 0                        # do filtro de redução sairia dela (alfa ~20 na coluna que o jogo
-        rgba[:, min(int(round((x1 + 1) * 4)), w * 4):] = 0  # corta e no vão antes da letra seguinte)
+        rgba = _trim_column(rgba, int(left * 4), min(int(round((x1 + 1) * 4)), w * 4))   # do filtro sairia dela
     rgba[rgba[..., 3] == 0, :3] = 0
+    return rgba
+
+
+def _trim_column(rgba, c0, c1):
+    """zera as colunas da textura 4x fora de [c0, c1): o rastro do filtro de redução (alfa ~20) na coluna que o jogo
+    corta e no vão antes da letra seguinte"""
+    rgba = rgba.copy()
+    rgba[:, :c0] = 0
+    rgba[:, c1:] = 0
     return rgba
 
 

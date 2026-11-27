@@ -1,6 +1,7 @@
 # Testes das letras novas dos menus (só imagens e fonte sintéticas): python3 -m pytest tools/hd_menu -q
 import os, sys, tempfile
 import numpy as np
+import pytest
 from PIL import ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -10,6 +11,14 @@ import hud
 
 def FONT(size):
     return ImageFont.load_default(size)
+
+
+LILITA = os.environ.get('BBLIT2_FONT', '/tmp/fonts/LilitaOne-Regular.ttf')
+needs_lilita = pytest.mark.skipif(not os.path.exists(LILITA), reason='Lilita One não encontrada (BBLIT2_FONT)')
+
+
+def ACC_FONT(size):                                    # fonte com acentos de verdade: a padrão do PIL desenha Í e Î como
+    return ImageFont.truetype(LILITA, size)            # um quadrado (os testes de acento não viam acento nenhum)
 
 
 def _src(w=16, h=16, box=(3, 4, 13, 12)):
@@ -153,11 +162,14 @@ def _left_alpha(out):                                  # alfa na 1ª coluna da t
     return int(out[:, 0, 3].max())                    # o contorno começa depois disso, como nas outras letras)
 
 
+@needs_lilita
 def test_wide_accent_stays_in_box():                   # acento mais largo que a haste encostada na coluna 0 (Î com a haste
-    ref = _left_alpha(letras.render_glyph('I', _accented(0, (0, 0)), FONT, (7, 14)))   # na coluna 0): o acento anda para
-    for ch, acc in (('Î', (0, 6)), ('Í', (0, 4))):                                    # dentro, não sai pela borda
-        out = letras.render_glyph(ch, _accented(0, acc), FONT, (7, 14))
-        assert _left_alpha(out) <= ref + 20, (ch, _left_alpha(out), ref)
+    for ch, acc in (('Î', (0, 6)), ('Í', (0, 4))):     # na coluna 0): o acento anda para dentro, o miolo dele começa depois
+        out = letras.render_glyph(ch, _accented(0, acc), ACC_FONT, (7, 14))   # do recorte do jogo (0,3) e do contorno (0,3)
+        core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+        acc_core = core[:4 * (14 - 7)]                 # linhas acima das maiúsculas: só o acento
+        assert acc_core.any(), ch
+        assert np.nonzero(acc_core.any(0))[0].min() >= 2, (ch, np.nonzero(acc_core.any(0))[0].min())
 
 
 def test_slash_stays_in_box():                         # a barra engrossada continua dentro da caixa da original, como
@@ -266,12 +278,60 @@ def _dark_bands(out, win=6):
             int(dark[r.max() + 1:r.max() + 1 + win, x].sum()))
 
 
+def _top_border(out):
+    """borda escura acima do miolo, na coluna do meio (soma do alfa dos pixels escuros, em px da 4x): lá não há sombra"""
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+    ink = out[..., 3] / 255 * (out[..., :3].max(-1) < 120)
+    ys, xs = np.nonzero(core)
+    y = int(np.median(ys)); x = int(np.median(xs[ys == y]))
+    r = np.nonzero(core[:, x])[0]
+    return float(ink[max(0, r.min() - 6):r.min(), x].sum())
+
+
 def test_i_has_outline_and_shadow_like_other_letters():   # o Night viu o I "sem sombra": o contorno pedido de 0,3 texel saía
     i = _dark_bands(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14)))   # com 0,19 (o anel arredonda
     n = _dark_bands(letras.render_glyph('L', _src(box=(0, 7, 10, 14)), FONT, (7, 14)))  # para baixo), 1/3 do das outras
     assert i[0] >= 1, i                                    # contorno dos lados de verdade (0,3 texel)
     assert i[1] >= 3, i                                    # à direita, contorno + sombra escura: 0,75 texel, perto do N
     assert i[2] >= n[2], (i, n)                            # embaixo há espaço: pelo menos a borda das outras letras
+
+
+def test_i_top_border_like_other_letters():            # em cima e embaixo o I tem o anel das outras letras (0,56 texel), não
+    ti = _top_border(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14)))   # o fino dos lados
+    tl = _top_border(letras.render_glyph('L', _src(box=(0, 7, 10, 14)), FONT, (7, 14)))
+    assert ti >= tl - 0.1, (ti, tl)
+
+
+@needs_lilita
+def test_accented_i_has_outline_and_shadow_like_i():   # Í, Ì, Î e Ï (haste no ramo do acento) com a mesma borda e sombra do I
+    i = _dark_bands(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), ACC_FONT, (7, 14)))
+    for ch, acc in (('Í', (0, 4)), ('Î', (0, 6)), ('Ì', (0, 4)), ('Ï', (0, 6))):
+        b = _dark_bands(letras.render_glyph(ch, _accented(0, acc), ACC_FONT, (7, 14)))
+        assert b[1] >= i[1] and b[2] >= i[2], (ch, b, i)
+
+
+@needs_lilita
+def test_thin_i_trim_only_removes_filter_tails(monkeypatch):   # o recorte da coluna do I só tira o rastro do filtro de redução
+    seen = []                                                  # (alfa baixo), nunca um pedaço do contorno ou da sombra
+    orig = letras._trim_column
+
+    def spy(rgba, c0, c1):
+        a = rgba[..., 3]
+        seen.append(max(int(a[:, :c0].max(initial=0)), int(a[:, c1:].max(initial=0))))
+        return orig(rgba, c0, c1)
+    monkeypatch.setattr(letras, '_trim_column', spy)
+    for ch, src in (('I', _src(box=(0, 7, 3, 14))), ('Í', _accented(0, (0, 4))), ('Î', _accented(0, (0, 6)))):
+        letras.render_glyph(ch, src, ACC_FONT, (7, 14))
+    assert len(seen) == 3 and max(seen) <= 25, seen
+
+
+def test_thin_exclamation_keeps_half_shadow():         # só a família do I ganhou sombra opaca: o ! de 3 texels continua com a
+    out = letras.render_glyph('!', _src(box=(0, 7, 3, 14)), FONT, (7, 14))   # sombra a meio-tom das outras letras
+    a = out[..., 3]
+    core = (a > 200) & (out[..., :3].min(-1) > 150)
+    ys, xs = np.nonzero(core); y = int(np.median(ys)); c = np.nonzero(core[y])[0]
+    right = a[y, c.max() + 2:c.max() + 6]
+    assert right.max() < 180 and right.max() > 60, right
 
 
 def test_box_at_right_edge_keeps_outline():            # tinta até a última coluna da textura: não há sombra à direita, o
