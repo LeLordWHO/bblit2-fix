@@ -8,7 +8,7 @@ Nenhuma imagem do jogo vai para o repositório: as originais e as candidatas fic
 
 ## No PC
 
-Usa a venv do B3 em `C:\BBLIT2\b2b` (torch, diffusers e o FLUX.2 klein já baixado).
+Usa as IAs locais de `C:\IA` (Python com torch e diffusers, FLUX.2 klein e o anime 6B; veja `tools/ia`). Sem essa pasta, cai na venv antiga do B3 em `C:\BBLIT2\b2b`.
 
 | Atalho | O que faz |
 |---|---|

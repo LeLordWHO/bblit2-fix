@@ -1,4 +1,5 @@
 import json, os
+import cena
 import numpy as np
 from PIL import Image
 from hud import read_bmp32
@@ -231,3 +232,10 @@ def test_pastas_de_trabalho_fora_do_git():
         import pytest; pytest.skip('fora de um repositório git')
     for p in ('tools/hd_cena/trabalho/0000000000000010/orig.png', 'tools/hd_cena/modelos/anime6b.onnx'):
         assert subprocess.run(['git', '-C', raiz, 'check-ignore', '-q', p]).returncode == 0, p
+
+
+def test_ampliador_vem_da_pasta_das_ias(monkeypatch):
+    monkeypatch.setenv('IA_AMPLIADORES', r'C:\IA\modelos\ampliadores')
+    assert cena.pasta_ampliadores() == r'C:\IA\modelos\ampliadores'
+    monkeypatch.delenv('IA_AMPLIADORES')
+    assert cena.pasta_ampliadores() == os.path.join(cena.AQUI, 'modelos')

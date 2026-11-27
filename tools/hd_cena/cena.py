@@ -185,6 +185,11 @@ def aplicar(trab, rec, ger, bin_dir, log=lambda *a: None):
     return feitos
 
 
+def pasta_ampliadores():
+    """onde fica o anime6b.onnx: na pasta das IAs locais (C:\\IA, pelo caminhos.bat) ou, sem ela, ao lado da ferramenta"""
+    return os.environ.get('IA_AMPLIADORES') or os.path.join(AQUI, 'modelos')
+
+
 def main(argv=None, ger=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('comando', choices=['extrair', 'folhas', 'gerar', 'pagina', 'aplicar'])
@@ -192,7 +197,7 @@ def main(argv=None, ger=None):
     ap.add_argument('--bin', default=r'C:\BBLIT2\bin')
     ap.add_argument('--trab', default=os.path.join(AQUI, 'trabalho'))
     ap.add_argument('--receita', default=os.path.join(AQUI, 'receita.json'))
-    ap.add_argument('--onnx', default=os.path.join(AQUI, 'modelos'))
+    ap.add_argument('--onnx', default=pasta_ampliadores())
     ap.add_argument('--so', default='')
     a = ap.parse_args(argv)
     rec = carregar(a.receita)

@@ -1,0 +1,100 @@
+IAs LOCAIS DO NIGHT - C:\IA
+==========================
+
+Esta pasta guarda as IAs que rodam no seu próprio PC, sem internet e sem conta em site nenhum. Ela não depende de
+nenhum jogo: qualquer projeto pode usar.
+
+
+O QUE TEM AQUI
+--------------
+  caminhos.bat           diz aos programas onde fica cada coisa (os outros .bat chamam ele)
+  python\                Python 3.12 com as bibliotecas de IA (PyTorch com CUDA, diffusers, transformers, onnxruntime)
+  uv\                    o instalador de bibliotecas (uv.exe) e o cache dele
+  modelos\huggingface\   modelos baixados do Hugging Face (hoje: FLUX.2 klein 4B, 16 GB)
+  modelos\ampliadores\   ampliadores de imagem (hoje: Real-ESRGAN anime 6B, 17 MB)
+  ferramentas\           atalhos prontos para usar cada IA (explicados abaixo)
+  logs\                  registros da montagem da pasta
+  requisitos.txt         lista exata das bibliotecas instaladas (para refazer o Python igual)
+
+
+TESTAR SE ESTÁ TUDO CERTO
+-------------------------
+  Dois cliques em ferramentas\testar.bat. Cada linha diz "ok" ou "FALTA"; no fim aparece "TUDO CERTO".
+
+
+1. REAL-ESRGAN ANIME 6B - ampliar imagens 4x
+--------------------------------------------
+  O que faz:  aumenta uma imagem 4 vezes (64x64 vira 256x256) sem inventar nada: só deixa bordas e traços nítidos.
+              Foi feito para desenho animado e jogo; em foto, deixa com cara de pintura.
+  Onde roda:  no processador (não usa a placa de vídeo). Uma textura pequena leva menos de 1 segundo; uma imagem de
+              1000x1000, alguns minutos.
+  Como usar:
+    - Arraste uma ou várias imagens (PNG, JPG, BMP) em cima de ferramentas\ampliar.bat.
+    - Cada uma ganha uma cópia <nome>_4x.png ao lado. A original não é mexida.
+    - Imagem com fundo transparente continua transparente.
+  Arquivo:    modelos\ampliadores\anime6b.onnx
+  Licença:    BSD-3 (uso livre, inclusive comercial, citando o Real-ESRGAN).
+  Quem usa:   a versão "Fiel" das texturas do remaster do BBLIT2.
+
+
+2. FLUX.2 KLEIN 4B - redesenhar uma imagem a partir de uma descrição
+--------------------------------------------------------------------
+  O que faz:  recebe uma imagem e uma descrição e devolve a imagem redesenhada em alta resolução, mantendo a
+              composição (o que está em cada lugar) e seguindo a descrição. Ele pode inventar detalhes: confira
+              sempre o resultado.
+  Onde roda:  na placa de vídeo (RTX 3080). Na primeira imagem de cada vez ele carrega o modelo (uns 16 GB, poucos
+              segundos no NVMe); depois, cerca de 20 segundos por imagem.
+  Antes:      feche jogos e a Steam. Eles ocupam a memória da placa e tudo fica muito mais lento.
+  Como usar:
+    - Arraste uma imagem em cima de ferramentas\redesenhar.bat.
+    - Ele pede a descrição. Escreva o que a imagem mostra, de preferência em inglês. Exemplo:
+          grey stone bricks with green moss in the gaps, hand-painted cartoon texture
+    - Sai <nome>_klein_<número>.png ao lado da imagem. O número é a "semente": a mesma imagem, descrição e semente
+      dão sempre o mesmo resultado. Para outra variação, é só rodar de novo (ele sorteia outra semente).
+    - Pelo Prompt de Comando dá para escolher a semente:
+          C:\IA\ferramentas\redesenhar.bat C:\caminho\foto.png "a red brick wall" 1234
+  Dicas de descrição:
+    - Descreva o que JÁ está na imagem (cores, materiais, formas). Pedir coisa nova costuma bagunçar.
+    - "keep every element in the same place" ajuda a manter a composição.
+    - Para recortes, use "on a solid black background". Evite "transparent background": ele desenha um xadrez.
+  Saída:      sem transparência, com o maior lado de 1024 pixels.
+  Arquivos:   modelos\huggingface\hub\models--black-forest-labs--FLUX.2-klein-4B
+  Licença:    Apache 2.0 (uso livre, inclusive comercial).
+  Quem usa:   a versão "klein" das texturas do remaster do BBLIT2.
+
+
+USAR NUM PROGRAMA SEU (PYTHON)
+------------------------------
+  Num .bat:
+      call "C:\IA\caminhos.bat"
+      "%PY%" meu_script.py
+  Com o caminhos.bat chamado, os modelos são achados sozinhos. Exemplos de código prontos:
+  ferramentas\ampliar.py e ferramentas\redesenhar.py.
+
+
+INSTALAR UMA BIBLIOTECA NOVA
+----------------------------
+  Num Prompt de Comando:
+      call C:\IA\caminhos.bat
+      "%UV%" pip install --python "%PY%" nome-da-biblioteca
+
+
+COLOCAR UMA IA NOVA
+-------------------
+  - Modelo do Hugging Face: use com o caminhos.bat chamado; ele baixa sozinho para modelos\huggingface.
+  - Ampliador em ONNX: copie o arquivo .onnx para modelos\ampliadores.
+  - Anote neste LEIA-ME o que ela faz, como usar, o tamanho e a licença.
+
+
+APAGAR UM MODELO
+----------------
+  Feche o que estiver usando a IA e apague a pasta dele em modelos\huggingface\hub (por exemplo, a pasta
+  models--black-forest-labs--FLUX.2-klein-4B libera 16 GB). Se precisar de novo, ele é baixado outra vez.
+
+
+ESPAÇO E CUIDADOS
+-----------------
+  - Hoje a pasta ocupa uns 25 GB.
+  - Usar as IAs só lê o disco; quase nada é gravado, então o NVMe não se desgasta com isso.
+  - Em uso pesado (como a rodada das texturas), não deixe programas pesados abertos: se a memória RAM encher, o
+    Windows passa a gravar no arquivo de troca.

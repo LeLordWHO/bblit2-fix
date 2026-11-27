@@ -1,0 +1,10 @@
+@rem C:\IA\caminhos.bat: onde ficam as IAs locais. Num .bat, use:  call "C:\IA\caminhos.bat"
+@rem (vale de onde a pasta estiver: se ela mudar de disco, nada mais precisa mudar)
+@for %%i in ("%~dp0.") do @set "IA=%%~fi"
+@set "PY=%IA%\python\Scripts\python.exe"
+@set "UV=%IA%\uv\uv.exe"
+@set "UV_CACHE_DIR=%IA%\uv\cache"
+@set "HF_HOME=%IA%\modelos\huggingface"
+@set "IA_AMPLIADORES=%IA%\modelos\ampliadores"
+@set "HF_HUB_DISABLE_PROGRESS_BARS=1"
+@set "PYTHONIOENCODING=utf-8"
