@@ -647,6 +647,7 @@ static void fbo_setup(HGLRC rc);
 static volatile LONG g_kr, g_klod;
 static void debug_keys(void);
 static void icons_sync(void);
+static void cena_keys(void); static void cena_sync(void);   // B6: Ctrl+F12
 static void hd_reset(void);
 static HGLRC g_hd_rc;                               // contexto dono das texturas marcadas como HD
 static void mc_frame_end(void);
@@ -732,7 +733,9 @@ static void after_swap(void) {
             fbo_setup(wglGetCurrentContext());   // libera o FBO atual e cria o novo
         }
     }
+    cena_keys();
     icons_sync();
+    cena_sync();
     if (cfg.debug) debug_keys();
     rec_start();
 }
@@ -1337,6 +1340,7 @@ static void shot_check(void) {
     static int prev;
     int down = (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
     int fire = down && !prev; prev = down;
+    if (fire && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) return;   // Ctrl+F12 é a troca do cenário (B6), não captura
     if (!fire || !g_gl_on || g_winw <= 0 || g_winh <= 0) return;
     DWORD pid = 0; HWND fg = GetForegroundWindow();             // só com o jogo em foco (F12 em outro programa não conta)
     if (fg) GetWindowThreadProcessId(fg, &pid);
@@ -2272,6 +2276,47 @@ static DWORD *cena_read(unsigned long long sig, int w, int h) {
     }
     return NULL;
 }
+// B6: Ctrl+F12 com o jogo em foco pede a troca; cena_sync faz no thread do GL, depois do quadro (como icons_sync)
+static int g_cena_want = -1;                    // -1: nenhum pedido
+static void cena_keys(void) {
+    static int prev;
+    int down = (GetAsyncKeyState(VK_F12) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000);
+    int fire = down && !prev; prev = down;
+    if (!fire || !cfg.hd_scene) return;
+    DWORD pid = 0; HWND fg = GetForegroundWindow();
+    if (fg) GetWindowThreadProcessId(fg, &pid);
+    if (pid != GetCurrentProcessId()) return;
+    g_cena_want = !(g_cena_want < 0 ? g_cena_on : g_cena_want);
+}
+static void cena_sync(void) {
+    if (g_cena_want < 0 || g_cena_want == g_cena_on) return;
+    if (g_cena_tab.n && wglGetCurrentContext() != g_hd_rc) return;   // nomes de outro contexto: espera o do jogo
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+    GLint cur = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &cur);
+    int done = 0, miss = 0;
+    for (int i = 0; i < g_cena_tab.n; i++) {
+        const CENA_TEX *e = &g_cena_tab.e[i];
+        if (hd_is(e->name) == g_cena_want) continue;   // já está no estado pedido
+        glBindTexture(GL_TEXTURE_2D, e->name);
+        if (g_cena_want) {
+            DWORD *nv = cena_read(e->sig, e->w, e->h);
+            if (!nv) { miss++; continue; }       // sem BMP que sirva: fica a original
+            upload_rgba(GL_TEXTURE_2D, e->ifmt, e->w * 4, e->h * 4, nv);
+            free(nv);
+            hd_mark(e->name, 1);
+        } else {
+            upload_rgba(GL_TEXTURE_2D, e->ifmt, e->w, e->h, (const DWORD *)e->orig);
+            hd_mark(e->name, 0);
+        }
+        gen_mips(GL_TEXTURE_2D);
+        done++;
+    }
+    glBindTexture(GL_TEXTURE_2D, (GLuint)cur);
+    g_cena_on = g_cena_want; g_cena_want = -1;
+    QueryPerformanceCounter(&t1);
+    logf_("Ctrl+F12: cenario com as texturas %s (%d trocadas, %d sem BMP, %.0f ms)", g_cena_on ? "novas" : "originais",
+          done, miss, (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart);
+}
 // envia a versão HD (xBR) ou o ícone do controle no lugar da textura, se ela estiver na lista; 1 = enviou
 static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, unsigned long long hs, GLuint name) {
     int ic = (cfg.xinput && cfg.pad_prompts == 2) ? icon_index(hs) : -1;
@@ -2314,7 +2359,9 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
     // B6: textura do cenário com BMP em hd\cena (letras, HUD e ícones vêm antes e não entram aqui). Entra na tabela
     // mesmo com as originais ligadas (Ctrl+F12), para trocar depois.
     if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)) {
-        if (!cena_tab_put(&g_cena_tab, name, hs, w, h, ifmt, (const uint32_t *)rgba) || !g_cena_on) return 0;
+        if (!cena_tab_put(&g_cena_tab, name, hs, w, h, ifmt, (const uint32_t *)rgba)) return 0;
+        g_hd_rc = wglGetCurrentContext();           // os nomes da tabela valem neste contexto (hd_reset quando ele acaba)
+        if (!g_cena_on) return 0;
         DWORD *nv = cena_read(hs, w, h);
         if (!nv) return 0;
         upload_rgba(t, ifmt, W, H, nv);
