@@ -35,6 +35,8 @@
 #include "fx.h"
 #include "glnames.h"
 #include "cena.h"
+#include "diag.h"
+#include "nodepool.h"
 
 #define FIX_VERSION "0.15"
 
@@ -188,8 +190,10 @@ static int g_gl_n, g_gl_rep; static char g_gl_last[256];
 static void game_log_flush(void) {                     // repetições pendentes da última mensagem
     if (g_gl_rep) { logf_("jogo: (a anterior mais %d vez(es))", g_gl_rep); g_gl_rep = 0; }
 }
+static volatile LONG g_level_loads;                   // "Level %d Loaded" do jogo: zera o pico de nós por fase
 static void game_say(const char *tag, const char *fmt, const unsigned *args) {
     DWORD a = (DWORD)(size_t)fmt;
+    if (a == 0x4cec74) InterlockedIncrement(&g_level_loads);              // "\nLevel %i Loaded, %s\n\n" (só 0x43696f)
     if (a < 0x481000 || a >= 0x640000 || g_gl_n >= GAME_LOG_MAX) return;   // o jogo também chama 0x40ae00 com números
     EnterCriticalSection(&g_lock);
     int i, h = (int)((a >> 2) & 255);
@@ -4103,20 +4107,30 @@ static const struct { DWORD slot, fn; } g_prims[] = {
     { 0x4d0738, 0x41d2f0 }, { 0x4d073c, 0x41d540 }, { 0x4d0740, 0x41d720 }, { 0x4d0780, 0x41d920 },
     { 0x63c098, 0x420450 }, { 0, 0x427be0 } };   // o último é a chamada direta de 0x4281a3
 #define PRIM_N ((int)(sizeof g_prims / sizeof *g_prims))
-static void tag_sprite(DWORD site, DWORD before, DWORD after) {
+// 0x464bb4 (0x464ab0, sprites de objetos, o HUD todo): o 2º argumento da primitiva é o nó do objeto, estável entre
+// ticks. A chave usa o nó em vez da ocorrência: quando uma peça do HUD pisca (some num tick), as outras não trocam de
+// par (antes o preenchimento casava com a silhueta e os quadros extras o esticavam até o tamanho dela)
+#define TAG_SITE_NODE 0x464bb4u
+static void tag_sprite(DWORD site, DWORD before, DWORD after, DWORD node) {
     if (!g_tag_on || after <= before || after - before > 0x3FFF) return;
     DWORD n = after - before, oc = tag_occ(site);
+    int by_node = site == TAG_SITE_NODE && node >= 0x10000;
     g_tag_cur_cls = TOON_CLS_SPRITE;
-    for (DWORD i = 0; i < n; i++) { unsigned k0, k1; ip_sprite_key(site, oc, n, i, &k0, &k1); tag_slot(before + i, k0, k1); }
+    for (DWORD i = 0; i < n; i++) {
+        unsigned k0, k1;
+        if (by_node) ip_sprite_key_id(site, node, n, i, &k0, &k1); else ip_sprite_key(site, oc, n, i, &k0, &k1);
+        tag_slot(before + i, k0, k1);
+    }
 }
-void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before) { tag_sprite(site, before, G_POOL_USED); }
+void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before, DWORD arg1) { tag_sprite(site, before, G_POOL_USED, arg1); }
 // Invólucro em assembly: guarda o contador, copia os 4 argumentos para a própria pilha (só lê os do jogo: em C o
 // compilador pode reescrever as posições dos argumentos, que para quem passa 2 ou 3 são variáveis do jogo), chama a
-// primitiva, marca as posições novas com o endereço de retorno como local da chamada e devolve eax da primitiva.
+// primitiva, marca as posições novas com o endereço de retorno como local da chamada (e o 2º argumento do jogo, o nó
+// do objeto em 0x464bb4) e devolve eax da primitiva.
 #define PRIM_STUB(k, fn) ".globl _bbfix_prim_" #k "\n_bbfix_prim_" #k ":\n" \
     "\tpushl 0x4d084c\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n" \
     "\tmovl $" #fn ", %eax\n\tcall *%eax\n\taddl $16, %esp\n" \
-    "\tpushl %eax\n\tpushl 4(%esp)\n\tpushl 12(%esp)\n\tcall _bbfix_tag_sprite_now\n\taddl $8, %esp\n" \
+    "\tpushl %eax\n\tpushl 16(%esp)\n\tpushl 8(%esp)\n\tpushl 16(%esp)\n\tcall _bbfix_tag_sprite_now\n\taddl $12, %esp\n" \
     "\tpopl %eax\n\taddl $4, %esp\n\tret\n"
 __asm__(".text\n" PRIM_STUB(0, 0x41c5b0) PRIM_STUB(1, 0x41ca80) PRIM_STUB(2, 0x41c820) PRIM_STUB(3, 0x41cf40)
         PRIM_STUB(4, 0x41d2f0) PRIM_STUB(5, 0x41d540) PRIM_STUB(6, 0x41d720) PRIM_STUB(7, 0x41d920)
@@ -6709,6 +6723,48 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 static DWORD g_main_tid;
+// diagnóstico de travamento: endereço de código (de um módulo carregado), "modulo+deslocamento" e a memória
+static int diag_is_code(uint32_t v, void *ctx) {
+    (void)ctx; HMODULE m = NULL;
+    return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)v, &m) && m;
+}
+static void diag_modoff(DWORD a, char *buf, size_t n) {
+    HMODULE m = NULL; char p[MAX_PATH] = "?";
+    if (a && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)a, &m) && m)
+        GetModuleFileNameA(m, p, sizeof p);
+    const char *b = strrchr(p, '\\');
+    if (m) snprintf(buf, n, "%s+%lx", b ? b + 1 : p, (unsigned long)(a - (DWORD)(uintptr_t)m));
+    else snprintf(buf, n, "%08lx", (unsigned long)a);
+}
+static void diag_mem(char *buf, size_t n) {
+    MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms);
+    SIZE_T big = 0; MEMORY_BASIC_INFORMATION mi; BYTE *p = (BYTE *)0x10000;
+    while (VirtualQuery(p, &mi, sizeof mi) == sizeof mi) {
+        if (mi.State == MEM_FREE && mi.RegionSize > big) big = mi.RegionSize;
+        BYTE *q = (BYTE *)mi.BaseAddress + mi.RegionSize;
+        if (q <= p) break;
+        p = q;
+    }
+    snprintf(buf, n, "enderecos usados %lu MB de %lu, maior bloco livre %lu MB",
+             (unsigned long)((ms.ullTotalVirtual - ms.ullAvailVirtual) >> 20), (unsigned long)(ms.ullTotalVirtual >> 20), (unsigned long)(big >> 20));
+}
+// pool de nós de 0x78 bytes do jogo (base em 0x4d28c4, quantidade em 0x4d28c8, vem da fase + 5): quando ele
+// enche, o pedido de nó (0x460970) devolve 0 e o jogo fica preso num "jmp $" (0x469142..0x469158)
+static volatile short g_node_count;     // quantidade que o alocador 0x460970 lê depois da 1ª fase (pool maior do mod)
+static volatile LONG g_alloc_patched;   // 1 = alocador lendo g_node_count; -1 = bytes inesperados, nada mudou
+static BYTE *g_node_pool;               // pool maior do mod (32767 nós de 0x78 bytes)
+static void diag_nodes(int *used, int *total, DWORD *base_out) {
+    *used = -1; *total = 0; *base_out = 0;
+    DWORD base = *(volatile DWORD *)0x4d28c4;   // durante o carregamento a base volta a ser a da fase: aí vale a word do jogo
+    short cnt = g_alloc_patched > 0 && base == (DWORD)(ULONG_PTR)g_node_pool ? g_node_count : *(volatile short *)0x4d28c8;
+    if (cnt <= 0 || !base) return;
+    MEMORY_BASIC_INFORMATION mi;
+    if (!VirtualQuery((LPCVOID)(uintptr_t)base, &mi, sizeof mi) || mi.State != MEM_COMMIT
+        || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS))
+        || (BYTE *)mi.BaseAddress + mi.RegionSize < (BYTE *)(uintptr_t)base + (size_t)cnt * 0x78) return;
+    *total = cnt; *base_out = base;
+    *used = diag_pool_used((const uint8_t *)(uintptr_t)base, cnt, 0x78, 4);
+}
 static DWORD WINAPI heartbeat(LPVOID p) {
     (void)p;
     HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, g_main_tid);
@@ -6721,6 +6777,49 @@ static DWORD WINAPI heartbeat(LPVOID p) {
             ResumeThread(th);
         }
         logf_("vivo: quadros %ld, janela %p, eip da thread principal %08lx", g_frames, (void *)g_hwnd, eip);
+    }
+    // depois da abertura, vigia a sessão toda: jogo parado (nenhum quadro novo) anota onde a thread principal está,
+    // e a cada 2 minutos anota a memória (o jogo é de 32 bits, sem LAA: 2 GB de endereços)
+    long last = g_frames; int stalled = 0, reports = 0, node_peak = 0, node_logged = -1, node_total = 0; LONG node_level = 0;
+    for (unsigned tick = 1; th; tick++) {
+        Sleep(1000);
+        long f = g_frames;
+        if (f > 0 && f == last) stalled++; else { stalled = 0; last = f; }
+        int nu, nt; DWORD nb; diag_nodes(&nu, &nt, &nb); (void)nb;
+        if (g_level_loads != node_level || nt != node_total) { node_level = g_level_loads; node_total = nt; node_peak = 0; node_logged = -1; }
+        if (nu > node_peak) node_peak = nu;
+        if (!stalled && tick % 10 == 0 && nt && node_peak != node_logged) {
+            logf_("nos do jogo (0x78): %d de %d em uso, pico %d nesta fase", nu, nt, node_peak); node_logged = node_peak;
+        }
+        if (!stalled && tick % 120 == 0) { char m[160]; diag_mem(m, sizeof m); logf_("memoria: %s", m); }
+        if (!stalled || !diag_stall_report(stalled) || reports >= 20) continue;
+        reports++;
+        CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_FULL;
+        uint32_t stk[512]; int ns = 0, got = 0;
+        if (SuspendThread(th) != (DWORD)-1) {             // só copia com a thread parada: nada de log nem malloc aqui
+            if (GetThreadContext(th, &c)) {
+                got = 1;
+                MEMORY_BASIC_INFORMATION mi;
+                if (VirtualQuery((LPCVOID)(uintptr_t)c.Esp, &mi, sizeof mi) && mi.State == MEM_COMMIT) {
+                    size_t room = ((BYTE *)mi.BaseAddress + mi.RegionSize - (BYTE *)(uintptr_t)c.Esp) / 4;
+                    ns = room < 512 ? (int)room : 512;
+                    memcpy(stk, (const void *)(uintptr_t)c.Esp, (size_t)ns * 4);
+                }
+            }
+            ResumeThread(th);
+        }
+        char m[160], where[MAX_PATH + 16]; diag_mem(m, sizeof m);
+        diag_modoff(got ? c.Eip : 0, where, sizeof where);
+        logf_("parado ha %d s (quadros %ld): eip %s | eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx | %s",
+              stalled, f, where, c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.Ebp, c.Esp, m);
+        uint32_t ra[14]; int nr = diag_ret_addrs(stk, ns, diag_is_code, NULL, ra, 14);
+        char line[1400]; size_t at = 0; line[0] = 0;
+        for (int i = 0; i < nr && at < sizeof line - 80; i++) {
+            char one[MAX_PATH + 16]; diag_modoff(ra[i], one, sizeof one);
+            at += (size_t)snprintf(line + at, sizeof line - at, "%s%s", i ? ", " : "", one);
+        }
+        logf_("  pilha: %s", nr ? line : "(nada)");
+        logf_("  nos do jogo (0x78): %d de %d em uso, pico %d nesta fase", nu, nt, node_peak);
     }
     if (th) CloseHandle(th);
     return 0;
@@ -7275,6 +7374,56 @@ static void mc_frame_end(void) {
 static void __cdecl txt_hook(const DWORD *sp) {
     if (cfg.center_menus && sp[2]) mc_text((BYTE *)sp[2]);
 }
+// ---------------------------------------------------------------- pool de nós do jogo (travamento em VICA01)
+// Cada fase dimensiona o pool de nós de 0x78 bytes (cabeçalho + 5; VICA01 = 605) para o alcance original dos
+// objetos. Com object_distance acima de 100%, mais objetos ficam ativos ao mesmo tempo e o pool enche; aí o pedido
+// de nó (0x460970) devolve 0 e o interpretador do jogo trava num "jmp $" (0x469142..0x469158). Logo depois que o
+// carregador da fase prepara o pool (0x4365e4: call 0x460880), o mod troca a base por um pool próprio e o alocador
+// passa a ler a quantidade do mod (g_node_count) em vez da word do jogo (0x4d28c8). A word do jogo fica intocada:
+// o cabeçalho da fase a regrava depois da preparação (0x4356e4) e o recorte do bloco da fase (0x436441) continua
+// igual ao original. Só o carregador (0x436448) grava a base, sempre seguido deste gancho; os nós são liberados pelo
+// próprio ponteiro. Com nós sobrando, nada muda no jogo: a diferença só existe quando o original travaria.
+static void __cdecl node_pool_swap(void) {
+    short cnt = *(volatile short *)0x4d28c8;
+    int want = nodepool_target(cnt);
+    if (want <= cnt) {                      // sem pool maior: o alocador (se já aponta para cá) usa a quantidade da fase
+        if (g_alloc_patched > 0) g_node_count = cnt;
+        return;
+    }
+    if (!g_node_pool) {
+        g_node_pool = VirtualAlloc(NULL, (SIZE_T)NODEPOOL_MAX * NODEPOOL_STRIDE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_node_pool) { logf_("nos do jogo: sem memoria para o pool maior, fica o da fase (%d)", cnt); return; }
+    }
+    nodepool_init(g_node_pool, want, NODEPOOL_STRIDE);
+    g_node_count = (short)want;
+    *(volatile DWORD *)0x4d28c4 = (DWORD)(ULONG_PTR)g_node_pool;   // ainda com o alocador original: lê 0x4d28c8
+    if (!g_alloc_patched) {                 // 1ª fase: o alocador passa a ler g_node_count (mesma instrução, outro endereço)
+        BYTE *a = (BYTE *)0x460970, ins[7]; DWORD old;
+        nodepool_movsx_edx(ins, 0x4d28c8);
+        if (memcmp(a, ins, 7)) { logf_("nos do jogo: bytes inesperados em 0x460970, pool da fase sem mudar"); g_alloc_patched = -1; return; }
+        if (!VirtualProtect(a, 7, PAGE_EXECUTE_READWRITE, &old)) { logf_("nos do jogo: sem permissao em 0x460970, pool da fase sem mudar"); g_alloc_patched = -1; return; }
+        nodepool_movsx_edx(ins, (uint32_t)(ULONG_PTR)&g_node_count);
+        memcpy(a, ins, 7);
+        VirtualProtect(a, 7, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), a, 7);
+        g_alloc_patched = 1;
+    }
+    if (g_alloc_patched < 0) return;
+    logf_("nos do jogo: a fase pediu %d, o mod deu %d", cnt, want);
+}
+static void install_node_pool(void) {
+    static const BYTE e0[] = { 0xe8, 0x97, 0xa2, 0x02, 0x00,                 // 0x4365e4: call 0x460880 (prepara o pool)
+                               0x0f, 0xbf, 0x05, 0x70, 0x54, 0x4d, 0x00 };    // 0x4365e9: movsx eax, word [0x4d5470]
+    if (memcmp((void *)0x4365e4, e0, sizeof e0)) { logf_("nos do jogo: bytes inesperados em 0x4365e4, pool da fase sem mudar"); return; }
+    BYTE *s0 = stub_mem(64), *q = s0;
+    if (!s0) { logf_("nos do jogo: sem memoria para o gancho, pool da fase sem mudar"); return; }
+    *q++ = 0x60;                                                              // pushad
+    *q++ = 0xe8; *(DWORD *)q = (DWORD)node_pool_swap - (DWORD)(q + 4); q += 4;   // call node_pool_swap
+    *q++ = 0x61;                                                              // popad
+    memcpy(q, e0 + 5, 7); q += 7;                                             // movsx eax, word [0x4d5470]
+    put_jmp(q, (void *)0x4365f0);
+    write_site(0x4365e9, e0 + 5, 7, s0, "nos do jogo (pool maior)");
+}
 static void install_text_hook(void) {
     if (!cfg.center_menus) return;
     static const BYTE e0[] = { 0x81, 0xec, 0xcc, 0x00, 0x00, 0x00 };   // 0x466ce0: sub esp, 0xcc (função de texto)
@@ -7544,6 +7693,7 @@ static void init(HMODULE self) {
     install_widescreen();
     install_draw_distance();
     install_object_hooks();
+    install_node_pool();
     hd_load_list();
     cena_load_index();
     {   char d[MAX_PATH]; snprintf(d, sizeof d, "%s\\hd", g_dir); DWORD at = GetFileAttributesA(d);

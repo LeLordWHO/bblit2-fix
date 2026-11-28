@@ -28,6 +28,10 @@ int ip_jump(const float a[3], const float b[3], double K, double jump, int sprit
 // chave de sprite: k0 = IP_K0_SPRITE | (ocorrência >> 4, 8 bits) << 23 | local da chamada (código do jogo < 0x800000);
 // k1 = ip_key1(ocorrência, n, i). Cabem 4096 ocorrências por local (ip_key1 sozinho guarda só 16).
 void ip_sprite_key(unsigned site, unsigned oc, unsigned n, unsigned i, unsigned *k0, unsigned *k1);
+// chave de sprite pela identidade do jogo (o nó do objeto, estável entre ticks) em vez da ocorrência: 22 bits de
+// id >> 3 (8 em k0 no lugar da ocorrência alta, 14 no alto de k1), n (4 bits) e i (14 bits). Para locais em que a
+// ordem muda quando uma peça some (o HUD pisca: 0x464bb4); o grupo de falha continua sendo o local inteiro
+void ip_sprite_key_id(unsigned site, unsigned id, unsigned n, unsigned i, unsigned *k0, unsigned *k1);
 // grupo que sai inteiro como em B quando um ponto falha (sem par ou salto): (k0, ocorrência & 15) para cenário e
 // malhas; para sprites, o local da chamada inteiro, para peças vizinhas do mesmo desenho (as faixas do céu, por
 // exemplo) não ficarem metade interpoladas e metade como em B, com um vão entre elas
