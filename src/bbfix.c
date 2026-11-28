@@ -193,9 +193,8 @@ static void game_log_flush(void) {                     // repetições pendentes
 static volatile LONG g_level_loads;                   // "Level %d Loaded" do jogo: zera o pico de nós por fase
 static void game_say(const char *tag, const char *fmt, const unsigned *args) {
     DWORD a = (DWORD)(size_t)fmt;
-    if (a < 0x481000 || a >= 0x640000) return;                            // o jogo também chama 0x40ae00 com números
-    if (gl_text_ok(fmt) && !strncmp(fmt, "Level ", 6) && strstr(fmt, "Loaded")) InterlockedIncrement(&g_level_loads);
-    if (g_gl_n >= GAME_LOG_MAX) return;
+    if (a == 0x4cec74) InterlockedIncrement(&g_level_loads);              // "\nLevel %i Loaded, %s\n\n" (só 0x43696f)
+    if (a < 0x481000 || a >= 0x640000 || g_gl_n >= GAME_LOG_MAX) return;   // o jogo também chama 0x40ae00 com números
     EnterCriticalSection(&g_lock);
     int i, h = (int)((a >> 2) & 255);
     for (i = 0; i < 256 && g_gl_tab[(h + i) & 255].fmt && g_gl_tab[(h + i) & 255].fmt != a; i++) ;
@@ -6634,6 +6633,7 @@ static void diag_nodes(int *used, int *total, DWORD *base_out) {
     if (cnt <= 0 || !base) return;
     MEMORY_BASIC_INFORMATION mi;
     if (!VirtualQuery((LPCVOID)(uintptr_t)base, &mi, sizeof mi) || mi.State != MEM_COMMIT
+        || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS))
         || (BYTE *)mi.BaseAddress + mi.RegionSize < (BYTE *)(uintptr_t)base + (size_t)cnt * 0x78) return;
     *total = cnt; *base_out = base;
     *used = diag_pool_used((const uint8_t *)(uintptr_t)base, cnt, 0x78, 4);
@@ -7258,6 +7258,9 @@ static BYTE *g_node_pool;
 static void __cdecl node_pool_swap(void) {
     short cnt = *(volatile short *)0x4d28c8;
     int want = nodepool_target(cnt);
+    if (cnt >= NODEPOOL_MAX) {              // o carregador recortou o bloco da fase com a quantidade do mod: inesperado
+        static int nl; if (nl++ < 5) logf_("nos do jogo: AVISO a fase chegou com %d nos (quantidade do mod reaproveitada)", cnt);
+    }
     if (want <= cnt) return;
     if (!g_node_pool) {
         g_node_pool = VirtualAlloc(NULL, (SIZE_T)NODEPOOL_MAX * NODEPOOL_STRIDE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
