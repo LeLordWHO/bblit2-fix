@@ -2,7 +2,7 @@
 
 Parte da 0.15.1, que o Night prefere lançar só com o HUD completo. A 0.15.1 junta três coisas:
 - o pool de nós maior (ramo `pool-nos`, já feito; falta o teste em VICA01 passando de 605 nós);
-- o HUD piscando ao levar dano (defeito da suavização para 144 fps, investigação à parte);
+- o HUD piscando ao levar dano: defeito dos quadros extras (suavização para 144 fps). Confirmado pelo Night em 28/11: com o F3 (quadros extras desligados) o HUD fica certo. A correção vem **antes** desta barra, num ramo próprio, e este trabalho parte dela;
 - **a barra do poder com moldura**, assunto deste documento.
 
 ## Intenção
@@ -84,7 +84,14 @@ No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada e
 
 **Corte:** o mesmo da vida. O PC estica a textura inteira na largura mostrada; o mod corta na largura, ancorado do lado do medalhão (o Taz à direita). A cheia é 79 × sx, como já está em `fill_crop`.
 
-**Altura do preenchimento:** o quad do jogo é reduzido em volta do próprio centro, para caber no interior mais fino. Cuidado com a interpolação: ver Riscos.
+**Altura do preenchimento:** o quad do jogo é reduzido em volta do próprio centro, para caber no interior mais fino. Os quadros extras passam pelos mesmos `h_Begin`/`h_End`, então a redução vale também para eles.
+
+**Começo da barra, junto ao medalhão (escolha do Night: opção b, imagem `barra_poder_inicio.png`).**
+- O jogo começa o preenchimento do poder no mesmo x da vida: registros `0x4cf1a8`/`0x4cf1d8` com x 57 no Pernalonga, e x 3 nos dois do Taz, ancorados à direita.
+- Como a linha do poder fica 54 px (em 1440) abaixo da linha da vida, a borda do medalhão ali já recuou. Sobra um vão de uns 20 px entre o medalhão e o começo do azul.
+- A arte da moldura `p_` traz uma **ponta azul fixa**: o interior da moldura, de baixo do medalhão até o começo da faixa do jogo, já vem pintado com a cor do começo do degradê (o azul escuro), com o mesmo brilho. Assim o azul sai de baixo do medalhão, como na montagem aprovada.
+- Custo aceito pelo Night: com o poder quase no fim, essa ponta continua lá, e a barra parece um pouco mais cheia do que está.
+- Com o poder em 0 o jogo esconde o preenchimento (`0x462c6c`) e a moldura some junto, então a ponta nunca aparece sozinha.
 
 **O que fica do jogo:** a posição, quanto enche e esvazia, o deslize do HUD, a pausa, o escurecimento e o piscar do preenchimento (se o jogo fizer o poder piscar, ele continua piscando dentro da moldura parada).
 
@@ -105,7 +112,7 @@ Os nomes `p_`/`q_` são uma sugestão; o construtor pode escolher outros, desde 
 
 - **Reconhecer o preenchimento do poder.** É um quad `HUD_BAR_FILL` com a textura do preenchimento de um personagem, abaixo da faixa da vida dele. A regra exata (posição em relação à silhueta do quadro, ou o y esperado a partir dos registros) fica para o construtor. Ela precisa funcionar quando a vida não é desenhada no quadro (piscar do dano) e no Taz.
 - **Trocar a textura** do quad do poder pelo `q_…` e aplicar o corte de sempre.
-- **Desenhar a moldura** logo antes do preenchimento do poder, presa ao quad da silhueta do mesmo personagem, só quando a word +2 do registro do poder for maior que 0 e diferente de -1.
+- **Desenhar a moldura** (com a ponta azul) no `glEnd` da silhueta do mesmo personagem, **antes do medalhão**, presa ao quad dela. Assim o medalhão fica por cima da ponta de dentro, e o preenchimento do poder vem por cima da moldura. Ela só é desenhada quando a word +2 do registro do poder é maior que 0 e diferente de -1.
 - Seguir as mesmas regras do medalhão para cor (escurecimento e pausa), sombra do HUD e ordem de desenho.
 
 ## Verificação
@@ -137,9 +144,10 @@ Os nomes `p_`/`q_` são uma sugestão; o construtor pode escolher outros, desde 
 ## Riscos e perguntas em aberto
 
 - **Interpolação para 144 fps:**
-  - O mod identifica as peças do HUD pela ordem de desenho (local da chamada e ocorrência). Isso já causa o defeito do piscar.
-  - Mexer na geometria do preenchimento do poder (reduzir a altura) precisa acontecer depois da interpolação, ou em cima dela, para não criar outro "bloco".
-  - A correção do piscar (investigação à parte) pode mudar como as peças são identificadas. O construtor deve fazer as duas coisas no mesmo ramo, ou a do piscar antes.
-- **O jogo desenha o poder com largura 0?** Se desenha uma faixa de largura 0, nada muda. Se deixa de desenhar, a moldura (que depende da word +2) continua coerente.
-- **Qual dos dois `[0x4d294d]`/`[0x4d294e]` é de quem** está inferido pela ordem dos registros e pelo dono. Confirmar no jogo com o Taz.
+  - O mod identifica as peças do HUD pela ordem de desenho (local da chamada e ocorrência). Quando uma peça some (o piscar do dano, ou o poder aparecendo e sumindo), as seguintes trocam de par, e os quadros extras emendam peças diferentes. É o "bloco" amarelo-rosa.
+  - A correção disso é feita **antes**, num ramo próprio (diagnóstico e desenho próprios). Este trabalho parte dela, e a regra de reconhecer o poder deve ser conferida contra a identificação nova das peças.
+  - Sem essa correção, a anti-meta "a moldura não pisca com o dano" não dá para garantir.
+- **Largura 0:** o jogo esconde o nó do preenchimento quando a largura chega a 0 (`0x462c6c`), então não desenha uma faixa vazia.
+- **`[0x4d294d]` é do Pernalonga** e `[0x4d294e]` é do Taz, pelo código. O mod não precisa desses bytes: usa a word +2 dos registros.
+- **Cores do A1:** de (20,70,200) na ponta do medalhão a (110,215,255) na ponta de fora, como em `segunda_barra_opcoes.png`; o construtor pode ajustar para combinar com o acabamento do gerador.
 - **O pacote precisa ser regerado** no PC do Night (e de quem usar) para ter as peças novas. As notas da 0.15.1 devem dizer isso.
