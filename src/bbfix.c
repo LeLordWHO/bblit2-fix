@@ -189,9 +189,12 @@ static int g_gl_n, g_gl_rep; static char g_gl_last[256];
 static void game_log_flush(void) {                     // repetições pendentes da última mensagem
     if (g_gl_rep) { logf_("jogo: (a anterior mais %d vez(es))", g_gl_rep); g_gl_rep = 0; }
 }
+static volatile LONG g_level_loads;                   // "Level %d Loaded" do jogo: zera o pico de nós por fase
 static void game_say(const char *tag, const char *fmt, const unsigned *args) {
     DWORD a = (DWORD)(size_t)fmt;
-    if (a < 0x481000 || a >= 0x640000 || g_gl_n >= GAME_LOG_MAX) return;   // o jogo também chama 0x40ae00 com números
+    if (a < 0x481000 || a >= 0x640000) return;                            // o jogo também chama 0x40ae00 com números
+    if (gl_text_ok(fmt) && !strncmp(fmt, "Level ", 6) && strstr(fmt, "Loaded")) InterlockedIncrement(&g_level_loads);
+    if (g_gl_n >= GAME_LOG_MAX) return;
     EnterCriticalSection(&g_lock);
     int i, h = (int)((a >> 2) & 255);
     for (i = 0; i < 256 && g_gl_tab[(h + i) & 255].fmt && g_gl_tab[(h + i) & 255].fmt != a; i++) ;
@@ -6622,6 +6625,18 @@ static void diag_mem(char *buf, size_t n) {
     snprintf(buf, n, "enderecos usados %lu MB de %lu, maior bloco livre %lu MB",
              (unsigned long)((ms.ullTotalVirtual - ms.ullAvailVirtual) >> 20), (unsigned long)(ms.ullTotalVirtual >> 20), (unsigned long)(big >> 20));
 }
+// pool de nós de 0x78 bytes do jogo (base em 0x4d28c4, quantidade em 0x4d28c8, vem da fase + 5): quando ele
+// enche, o pedido de nó (0x460970) devolve 0 e o jogo fica preso num "jmp $" (0x469142..0x469158)
+static void diag_nodes(int *used, int *total, DWORD *base_out) {
+    *used = -1; *total = 0; *base_out = 0;
+    short cnt = *(volatile short *)0x4d28c8; DWORD base = *(volatile DWORD *)0x4d28c4;
+    if (cnt <= 0 || !base) return;
+    MEMORY_BASIC_INFORMATION mi;
+    if (!VirtualQuery((LPCVOID)(uintptr_t)base, &mi, sizeof mi) || mi.State != MEM_COMMIT
+        || (BYTE *)mi.BaseAddress + mi.RegionSize < (BYTE *)(uintptr_t)base + (size_t)cnt * 0x78) return;
+    *total = cnt; *base_out = base;
+    *used = diag_pool_used((const uint8_t *)(uintptr_t)base, cnt, 0x78, 4);
+}
 static DWORD WINAPI heartbeat(LPVOID p) {
     (void)p;
     HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, g_main_tid);
@@ -6637,11 +6652,17 @@ static DWORD WINAPI heartbeat(LPVOID p) {
     }
     // depois da abertura, vigia a sessão toda: jogo parado (nenhum quadro novo) anota onde a thread principal está,
     // e a cada 2 minutos anota a memória (o jogo é de 32 bits, sem LAA: 2 GB de endereços)
-    long last = g_frames; int stalled = 0, reports = 0;
+    long last = g_frames; int stalled = 0, reports = 0, node_peak = 0, node_logged = -1, node_total = 0; LONG node_level = 0;
     for (unsigned tick = 1; th; tick++) {
         Sleep(1000);
         long f = g_frames;
         if (f > 0 && f == last) stalled++; else { stalled = 0; last = f; }
+        int nu, nt; DWORD nb; diag_nodes(&nu, &nt, &nb); (void)nb;
+        if (g_level_loads != node_level || nt != node_total) { node_level = g_level_loads; node_total = nt; node_peak = 0; node_logged = -1; }
+        if (nu > node_peak) node_peak = nu;
+        if (!stalled && tick % 10 == 0 && nt && node_peak != node_logged) {
+            logf_("nos do jogo (0x78): %d de %d em uso, pico %d nesta fase", nu, nt, node_peak); node_logged = node_peak;
+        }
         if (!stalled && tick % 120 == 0) { char m[160]; diag_mem(m, sizeof m); logf_("memoria: %s", m); }
         if (!stalled || !diag_stall_report(stalled) || reports >= 20) continue;
         reports++;
@@ -6670,6 +6691,7 @@ static DWORD WINAPI heartbeat(LPVOID p) {
             at += (size_t)snprintf(line + at, sizeof line - at, "%s%s", i ? ", " : "", one);
         }
         logf_("  pilha: %s", nr ? line : "(nada)");
+        logf_("  nos do jogo (0x78): %d de %d em uso, pico %d nesta fase", nu, nt, node_peak);
     }
     if (th) CloseHandle(th);
     return 0;

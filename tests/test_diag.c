@@ -34,6 +34,18 @@ int main(void) {
     CHECK(diag_ret_addrs(stk, 0, fake_code, NULL, out, 8) == 0);
     CHECK(diag_ret_addrs(NULL, 7, fake_code, NULL, out, 8) == 0);
 
+    // pool de nós do jogo: entradas de 0x78 bytes; bit 0 da palavra +4 LIGADO = livre (0x460880 liga, 0x460970 zera)
+    static uint8_t pool[0x78 * 5];
+    for (int i = 0; i < 5; i++) pool[0x78 * i + 4] = 1;                      // recém-iniciado: tudo livre
+    CHECK(diag_pool_used(pool, 5, 0x78, 4) == 0);
+    pool[0x78 * 1 + 4] = 0; pool[0x78 * 3 + 4] = 0; pool[0x78 * 4 + 4] = 2;  // 2 tem o bit 0 desligado: em uso
+    CHECK(diag_pool_used(pool, 5, 0x78, 4) == 3);
+    CHECK(diag_pool_used(pool, 3, 0x78, 4) == 1);
+    pool[0x78 * 0 + 5] = 1;                                                  // byte alto não decide
+    CHECK(diag_pool_used(pool, 5, 0x78, 4) == 3);
+    CHECK(diag_pool_used(NULL, 5, 0x78, 4) == -1);
+    CHECK(diag_pool_used(pool, 0, 0x78, 4) == -1);
+
     printf("%d/%d verificações ok\n", ok, ok + bad);
     return bad != 0;
 }
