@@ -34,13 +34,14 @@
 #include "gamelog.h"
 #include "fx.h"
 #include "glnames.h"
+#include "cena.h"
 
 #define FIX_VERSION "0.14"
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs, hd_scene;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30, 1 };
 // pós-processamento [postfx]: valores em %
 static struct { int on, bloom, threshold, sharpen, saturation, contrast, vignette, brightness; } fx = { 1, 25, 70, 40, 110, 105, 20, 100 };
 
@@ -119,6 +120,7 @@ static void load_config(void) {
     cfg.dump_tex  = ini_int("fix", "dump_textures", 0);
     cfg.keep_logs = ini_int("fix", "keep_logs", 30);   // logs das sessões anteriores em bin\logs (0 = não guarda)
     cfg.hd_tex    = ini_int("video", "hd_textures", 1);
+    cfg.hd_scene  = ini_int("video", "hd_scene", 1);   // B6: texturas do cenário de hd\cena
     cfg.menu_fill = ini_int("video", "menu_fill", 3);
     cfg.menu_hd = ini_int("video", "menu_hd", 1);
     cfg.hud_hd = ini_int("video", "hud_hd", 1);
@@ -1933,7 +1935,10 @@ static int icon_index(unsigned long long h) { for (size_t i = 0; i < sizeof k_ic
 // texturas que trocam com o controle (Enter / Esc): nome do GL e as duas versões
 static struct { GLuint name; int w, h; GLint ifmt; DWORD *orig, *icon; } g_swap[8]; static int g_swap_n, g_swap_state = -1;
 static int enter_btn(void) { return cfg.swap_ab ? BTN_B : BTN_A; }
-static GLuint g_hd_names[512]; static int g_hd_names_n;
+#define HD_NAMES_MAX 8192   // marcas HD (letras, HUD e o cenário do B6)
+static GLuint g_hd_names[HD_NAMES_MAX]; static int g_hd_names_n;
+// B6: assinaturas com BMP em hd\cena, as já avisadas no log, a tabela por nome e o estado (1 = texturas novas)
+static CENA_IDX g_cena_idx, g_cena_avisos; static CENA_TAB g_cena_tab; static int g_cena_on = 1, g_cena_n;
 static void swap_forget(GLuint name) {
     for (int i = 0; i < g_swap_n; i++) if (g_swap[i].name == name) { free(g_swap[i].orig); free(g_swap[i].icon); g_swap[i] = g_swap[--g_swap_n]; return; }
 }
@@ -2015,11 +2020,12 @@ static void hd_load_list(void) {
 // texturas do GL que estão em HD (para os glTexSubImage2D seguintes): g_hd_names, declarado acima
 static void hd_mark(GLuint t, int on) {
     for (int i = 0; i < g_hd_names_n; i++) if (g_hd_names[i] == t) { if (!on) g_hd_names[i] = g_hd_names[--g_hd_names_n]; return; }
-    if (on && g_hd_names_n < 512) { g_hd_names[g_hd_names_n++] = t; g_hd_rc = wglGetCurrentContext(); }
+    if (on && g_hd_names_n < HD_NAMES_MAX) { g_hd_names[g_hd_names_n++] = t; g_hd_rc = wglGetCurrentContext(); }
 }
 static int hd_is(GLuint t) { for (int i = 0; i < g_hd_names_n; i++) if (g_hd_names[i] == t) return 1; return 0; }
 static void hd_reset(void) {
     g_hd_names_n = 0;
+    cena_tab_free(&g_cena_tab);                   // nomes do contexto que acabou
     for (int i = 0; i < g_swap_n; i++) { free(g_swap[i].orig); free(g_swap[i].icon); }
     g_swap_n = 0; g_swap_state = -1;
 }
@@ -2235,6 +2241,37 @@ static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *
     if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; logf_("HUD HD: %016llx do pacote%s (%d texturas)", hs, g_hudp_med ? " dos medalhoes" : "", ++g_hudp_loaded); }
     return px;
 }
+// B6: lista os nomes de hd\cena (sem ler os arquivos) ao abrir
+static void cena_load_index(void) {
+    g_cena_on = cfg.hd_scene != 0;
+    if (!cfg.hd_scene) return;
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\hd\\cena\\*.bmp", g_dir);
+    WIN32_FIND_DATAA fd; HANDLE fh = FindFirstFileA(pat, &fd);
+    if (fh == INVALID_HANDLE_VALUE) { logf_("cenario: sem texturas em hd\\cena"); return; }
+    do {
+        unsigned long long sg;
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && cena_sig_from_name(fd.cFileName, &sg)) cena_idx_add(&g_cena_idx, sg);
+    } while (FindNextFileA(fh, &fd));
+    FindClose(fh);
+    cena_idx_sort(&g_cena_idx);
+    logf_("cenario: %d texturas em hd\\cena", g_cena_idx.n);
+}
+// B6: o BMP 4x pronto para enviar (borda espalhada), ou NULL (ausente, inválido ou fora do tamanho: fica a original;
+// o log avisa uma vez por assinatura)
+static DWORD *cena_read(unsigned long long sig, int w, int h) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\cena\\%016llx.bmp", g_dir, sig);
+    size_t n = 0; unsigned char *b = file_read(p, &n);
+    int W = 0, H = 0; DWORD *px = NULL;
+    if (b && bmp32_parse(b, n, &W, &H, NULL) && cena_size_ok(w, h, W, H) && (px = malloc((size_t)W * H * 4)))
+        bmp32_parse(b, n, &W, &H, (uint32_t *)px);
+    free(b);
+    if (px) { tex_dilate(px, W, H); return px; }
+    if (!cena_idx_has(&g_cena_avisos, sig) && cena_idx_add(&g_cena_avisos, sig)) {
+        cena_idx_sort(&g_cena_avisos);
+        logf_("cenario: %s invalido ou fora do tamanho (%dx%d, esperado %dx%d, BMP 32 bits)", p, W, H, w * 4, h * 4);
+    }
+    return NULL;
+}
 // envia a versão HD (xBR) ou o ícone do controle no lugar da textura, se ela estiver na lista; 1 = enviou
 static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, unsigned long long hs, GLuint name) {
     int ic = (cfg.xinput && cfg.pad_prompts == 2) ? icon_index(hs) : -1;
@@ -2274,6 +2311,19 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
             return 1;
         }
     }
+    // B6: textura do cenário com BMP em hd\cena (letras, HUD e ícones vêm antes e não entram aqui). Entra na tabela
+    // mesmo com as originais ligadas (Ctrl+F12), para trocar depois.
+    if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)) {
+        if (!cena_tab_put(&g_cena_tab, name, hs, w, h, ifmt, (const uint32_t *)rgba) || !g_cena_on) return 0;
+        DWORD *nv = cena_read(hs, w, h);
+        if (!nv) return 0;
+        upload_rgba(t, ifmt, W, H, nv);
+        free(nv);
+        hd_mark(name, 1);
+        g_cena_n++;
+        if (g_cena_n <= 4 || g_cena_n % 100 == 0) logf_("cenario: %016llx do pacote (%d texturas)", hs, g_cena_n);
+        return 1;
+    }
     if (!hd_has(hs)) return 0;
     if (cfg.hud_hd && g_hud_dir && hud_kind(hs) == HUD_NONE) {   // letras e símbolos dos menus (Opção 1)
         unsigned char *fl = hudp_flags(hs);
@@ -2305,7 +2355,7 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
 // glTexImage2D nível 0: decide se vai a versão HD. O nome da textura sempre perde a marca HD antes (nomes são
 // reaproveitados pelo jogo e entre contextos: uma marca velha estragaria texturas atualizadas por pedaços).
 static unsigned long long g_dbg_hash; static int g_dbg_name;
-static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2); }
+static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2) || (cfg.hd_scene && g_cena_idx.n); }
 // tipo de HUD de cada textura do jogo (HUD_NONE/SPRITE/BAR_FILL/3D), por nome, marcado no envio
 static unsigned char g_hud_kind_by_name[8192];
 static void hud_mark_tex(GLuint name, int kind) { if (name < sizeof g_hud_kind_by_name) g_hud_kind_by_name[name] = (unsigned char)kind; }
@@ -2314,10 +2364,10 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
     if (t != GL_TEXTURE_2D) return 0;
     GLint name = 0;
     g_dbg_hash = 0;
-    if (g_hd_names_n || g_swap_n || tex_hooks_on()) {
+    if (g_hd_names_n || g_swap_n || g_cena_tab.n || tex_hooks_on()) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
         g_dbg_name = name;
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name);
     }
     if (!px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
     if (!tex_hooks_on()) return 0;
@@ -2340,26 +2390,32 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
 // do mesmo tamanho assim): vale como um glTexImage2D novo — vai em HD se estiver na lista, senão volta ao 1x.
 static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *px) {
     if (t != GL_TEXTURE_2D || !px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
-    if (!g_hd_names_n && !tex_hooks_on()) return 0;
+    if (!g_hd_names_n && !g_cena_tab.n && !tex_hooks_on()) return 0;
     if (!tex_bpp(f, ty)) return 0;
     GLint name = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
     int is_hd = hd_is((GLuint)name);
-    if (!is_hd && (x || y)) return 0;               // pedaço de uma textura comum
+    CENA_TEX *ce = g_cena_tab.n ? cena_tab_get(&g_cena_tab, (GLuint)name) : NULL;   // B6: a original guardada recebe o pedaço
+    if (!is_hd && (x || y) && !ce) return 0;        // pedaço de uma textura comum
     GLint TW = 0, TH = 0;
     glGetTexLevelParameteriv(t, 0, GL_TEXTURE_WIDTH, &TW); glGetTexLevelParameteriv(t, 0, GL_TEXTURE_HEIGHT, &TH);
     int LW = is_hd ? TW / 4 : TW, LH = is_hd ? TH / 4 : TH;            // tamanho do ponto de vista do jogo
     if (is_hd && (x + w > LW || y + h > LH)) {      // não cabe: a textura não é mais a nossa
         static int nl; if (nl++ < 20) logf_("textura %d: marca HD velha descartada (pedaco %d,%d %dx%d, textura %dx%d)", name, x, y, w, h, TW, TH);
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name);
         return 0;
     }
     int full = x == 0 && y == 0 && w == LW && h == LH;
-    if (!is_hd && !full) return 0;
+    if (!is_hd && !full && !ce) return 0;
     void *tmp; const void *src = tex_gather(w, h, f, ty, px, &tmp);
     DWORD *rgba = src ? malloc((size_t)w * h * 4) : NULL;
     int ok = 0;
     if (rgba && tex_to_rgba(w, h, f, ty, src, rgba)) {
-        if (!full) {                                // pedaço de textura HD
+        if (!full && ce) {                          // B6: o Ctrl+F12 para as originais leva o pedaço junto
+            cena_tab_patch(ce, x, y, w, h, (const uint32_t *)rgba);
+            static int nl; if (nl++ < 4) logf_("cenario: pedaco %d,%d %dx%d na textura %d", x, y, w, h, name);
+        }
+        if (!full && !is_hd) {                      // pedaço numa textura do cenário com a original: vai em 1x
+        } else if (!full) {                         // pedaço de textura HD
             DWORD *big = malloc((size_t)w * h * 64);
             if (big) {
                 xbr4x(rgba, w, h, big); tex_dilate(big, w * 4, h * 4);
@@ -2378,7 +2434,7 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
             if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, 0, rgba);
             GLint ifmt = 0; glGetTexLevelParameteriv(t, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
             if (ifmt < 5) ifmt = GL_RGBA;           // 1-4 = componentes; usa o formato genérico
-            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name);
+            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name);
             ok = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
             if (!ok && is_hd) {                     // conteúdo comum numa textura que estava em HD: volta ao 1x
                 r_TexImage2D(t, 0, ifmt, w, h, 0, f, ty, px);
@@ -2391,17 +2447,17 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
     return ok;
 }
 static void hd_forget_bound(void) {
-    if (!g_hd_names_n && !g_swap_n) return;
+    if (!g_hd_names_n && !g_swap_n && !g_cena_tab.n) return;
     GLint name = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
-    hd_mark((GLuint)name, 0); swap_forget((GLuint)name);
+    hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name);
 }
 typedef void (APIENTRY *PFN_DelTex)(GLsizei, const GLuint *);
 static PFN_DelTex r_DeleteTextures;
 static void APIENTRY h_DeleteTextures(GLsizei n, const GLuint *t) {
     rec_invalidate();
-    if (t && (g_hd_names_n || g_swap_n || g_sh_n)) {
+    if (t && (g_hd_names_n || g_swap_n || g_sh_n || g_cena_tab.n)) {
         int was = 0;
-        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); sh_forget(t[i]); medal_forget(t[i]); }
+        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); cena_tab_drop(&g_cena_tab, t[i]); sh_forget(t[i]); medal_forget(t[i]); }
         static int nl; if (cfg.debug && was && nl++ < 20) logf_("glDeleteTextures: %d texturas (%d estavam em HD)", (int)n, was);
     }
     r_DeleteTextures(n, t);
@@ -7319,6 +7375,7 @@ static void init(HMODULE self) {
     install_draw_distance();
     install_object_hooks();
     hd_load_list();
+    cena_load_index();
     {   char d[MAX_PATH]; snprintf(d, sizeof d, "%s\\hd", g_dir); DWORD at = GetFileAttributesA(d);
         g_hud_dir = at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_DIRECTORY);
         if (cfg.hud_hd && g_hud_dir) logf_("HUD HD: pasta hd encontrada (texturas do HUD exportadas para hd\\hud\\fonte)"); }
