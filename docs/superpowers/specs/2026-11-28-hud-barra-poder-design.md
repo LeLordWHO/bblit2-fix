@@ -1,0 +1,145 @@
+# HUD novo: barra do poder com moldura (0.15.1)
+
+Parte da 0.15.1, que o Night prefere lançar só com o HUD completo. A 0.15.1 junta três coisas:
+- o pool de nós maior (ramo `pool-nos`, já feito; falta o teste em VICA01 passando de 605 nós);
+- o HUD piscando ao levar dano (defeito da suavização para 144 fps, investigação à parte);
+- **a barra do poder com moldura**, assunto deste documento.
+
+## Intenção
+
+Em VICA01 apareceu uma segunda barra debaixo da barra de vida do Pernalonga. É a energia de um poder novo (a armadura): o poder só pode ser usado enquanto essa energia durar.
+
+No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada em 6 partes como se fosse vida, sem moldura. O Night quer que ela faça parte do HUD novo, com moldura no mesmo estilo da barra de vida.
+
+- **Metas:**
+  - moldura própria para a barra do poder do Pernalonga e do Taz;
+  - preenchimento próprio, para não confundir com a vida;
+  - o comportamento continua o do jogo: posição, deslize de entrada e saída do HUD, pausa, escurecimento, quanto enche e esvazia.
+- **Fora da meta:**
+  - contadores, números e ícones 3D (cenoura, moeda, claquete): ficam como estão;
+  - a terceira barra do jogo (registro `0x4cf1c8`, dono 28, máximo 128, largura 88, sprite 1): não se sabe ainda o que é e não usa o preenchimento da vida.
+- **Anti-metas:**
+  - HUD maior que o de hoje, tapando a fase;
+  - moldura vazia aparecendo quando não há poder (por exemplo, nas fases antes do poder existir);
+  - a moldura piscar junto com o dano;
+  - qualquer imagem do jogo no repositório: a arte é gerada no PC do jogador, como o resto do pacote.
+
+## O que o jogo faz (lido no `bblit2.exe`)
+
+**Registros das barras.** São dados estáticos de 16 bytes; a word +2 é alterada em tempo de execução. Campos:
+- byte +0: posição;
+- byte +1: dono (1 = Pernalonga, 3 = Taz);
+- word +2: largura mostrada;
+- byte +7: x;
+- byte +8: y;
+- byte +9: valor máximo;
+- byte +0xA: largura máxima;
+- byte +0xB: sprite do preenchimento.
+
+| Registro | Barra | Valor lido de | Máx. valor | Largura máx. | y | Sprite |
+|---|---|---|---|---|---|---|
+| `0x4cf1a8` | vida do Pernalonga | `[obj+0x3c]` | 6 | 80 | 0x16 | 0x0d |
+| `0x4cf1d8` | poder do Pernalonga | byte `[0x4d294d]` | 240 | 80 | 0x1f | 0x0d |
+| `0x4cf1b8` | vida do Taz | `[obj+0x3c]` | 6 | 80 | 0x18 | 0x0e |
+| `0x4cf1e8` | poder do Taz | byte `[0x4d294e]` | 240 | 80 | 0x21 | 0x0e |
+
+**Como a largura anda.** A rotina `0x4627b0(registro, valor, …)` calcula o alvo como `valor × largura máx. / valor máx.`. A largura mostrada (word +2) anda 1 por chamada até esse alvo. O valor -1 quer dizer "ainda não iniciada".
+
+**O que isso implica:**
+- A barra do poder **cheia tem a mesma largura da vida** (80 da base). O 240 é o valor, não o comprimento. A escolha do Night ("mesmo comprimento da vida, enchendo proporcionalmente") já é o que o jogo faz, então não é preciso esticar nada.
+- O poder de cada personagem usa **o mesmo sprite de preenchimento da vida dele**: no PC, `16463c6abc682e5c` (Pernalonga) e `6da516a4789678d7` (Taz). Ele fica **9 unidades da base abaixo** da vida.
+- As silhuetas originais (`6153c0570df99ae9`, `3ff28889dc2f9625`) só têm a moldura da vida. No jogo original, o poder é só a faixa, sem moldura.
+
+**Medidas na captura de VICA01** (2560x1440, `bblit2_20261128_143421_712.bmp`):
+- preenchimento da vida: y 241–273 da tela;
+- preenchimento do poder: y 294–325;
+- os dois vão de x 579 a 875.
+
+## Abordagens
+
+1. **Moldura presa à silhueta, visível só com poder; preenchimento azul trocado pelo mod (escolhida pelo Night).**
+   - O gerador do pacote cria a moldura e o preenchimento azul.
+   - O mod reconhece o preenchimento do poder pela posição e troca a textura dele.
+   - A moldura é uma peça a mais, desenhada pelo mod presa à silhueta, como o medalhão. Assim desliza, pausa e escurece junto com o HUD.
+   - Ela aparece enquanto a largura mostrada do poder (word +2 do registro) for maior que 0. Por isso não depende do piscar do preenchimento.
+2. **Moldura desenhada dentro da textura da silhueta.** Quase sem código, mas a moldura vazia apareceria sempre (anti-meta). Descartada.
+3. **O mod desenha a barra inteira lendo a memória.** Teria que recriar deslize, pausa e piscar, justamente o que o HUD novo da 0.15 evitou. Descartada.
+
+## Como fica (aprovado pelo Night sobre a imagem `segunda_barra_opcoes.png`, versão A1)
+
+**Comprimento:** o da barra de vida. O poder cheio ocupa a mesma largura que a vida cheia, e a ponta de fora termina na mesma altura da ponta da vida.
+
+**Moldura:**
+- o mesmo estilo da moldura da vida: cápsula com borda dourada com brilho, contorno escuro e interior escuro;
+- ponta redonda do lado de fora; a ponta de dentro some atrás do medalhão;
+- **sem divisórias**;
+- **mais fina que a da vida**: o interior tem cerca de 3/4 da altura do preenchimento da vida (na captura, cerca de 23 px contra 31 px), com as bordas da mesma grossura da vida;
+- centrada na linha do preenchimento do poder.
+
+**Preenchimento:**
+- degradê **azul** (A1): azul mais escuro na ponta do medalhão até ciano na ponta de fora, como a vida vai do vermelho ao amarelo;
+- o mesmo brilho em cima da vida;
+- **sem divisórias** (o poder não é contado em pontos);
+- no Taz, espelhado, com o azul escuro do lado do medalhão dele.
+
+**Corte:** o mesmo da vida. O PC estica a textura inteira na largura mostrada; o mod corta na largura, ancorado do lado do medalhão (o Taz à direita). A cheia é 79 × sx, como já está em `fill_crop`.
+
+**Altura do preenchimento:** o quad do jogo é reduzido em volta do próprio centro, para caber no interior mais fino. Cuidado com a interpolação: ver Riscos.
+
+**O que fica do jogo:** a posição, quanto enche e esvazia, o deslize do HUD, a pausa, o escurecimento e o piscar do preenchimento (se o jogo fizer o poder piscar, ele continua piscando dentro da moldura parada).
+
+**Configuração:**
+- vale só com `[hud] style=1` (medalhões) e com o pacote novo em `hd\hud\medalhao`;
+- sem as peças novas no pacote, ou com `style=0`, a barra do poder fica como hoje.
+
+## Peças novas no pacote (`tools/hd_menu/hud_medalhao.py`)
+
+O pacote é gerado no PC do jogador a partir das texturas exportadas e não vem com o mod. Seguindo o padrão do medalhão (`m_<hash da silhueta>.bmp` + `.txt`), são duas peças por personagem:
+
+- **Moldura do poder:** `p_<hash da silhueta>.bmp`, com um `.txt` de posicionamento (por exemplo, retângulo em frações do quad da silhueta já alargado, deslocamento vertical em relação à linha da vida). O formato exato do `.txt` fica para o construtor.
+- **Preenchimento do poder:** `q_<hash do preenchimento>.bmp`, 512x32 como o da vida (4x de 128x8), mesma faixa U0..U1 e as mesmas 3/4 de cima visíveis (`FILL_QH`).
+
+Os nomes `p_`/`q_` são uma sugestão; o construtor pode escolher outros, desde que não colidam com assinaturas do jogo.
+
+## No mod (`src/bbfix.c`, HUD novo)
+
+- **Reconhecer o preenchimento do poder.** É um quad `HUD_BAR_FILL` com a textura do preenchimento de um personagem, abaixo da faixa da vida dele. A regra exata (posição em relação à silhueta do quadro, ou o y esperado a partir dos registros) fica para o construtor. Ela precisa funcionar quando a vida não é desenhada no quadro (piscar do dano) e no Taz.
+- **Trocar a textura** do quad do poder pelo `q_…` e aplicar o corte de sempre.
+- **Desenhar a moldura** logo antes do preenchimento do poder, presa ao quad da silhueta do mesmo personagem, só quando a word +2 do registro do poder for maior que 0 e diferente de -1.
+- Seguir as mesmas regras do medalhão para cor (escurecimento e pausa), sombra do HUD e ordem de desenho.
+
+## Verificação
+
+**Testes em Python (`tools/hd_menu/test_hud_medalhao.py`):**
+- tamanho 4x das duas peças;
+- transparência fora da cápsula;
+- nenhuma divisória;
+- degradê azul na direção certa e espelhado no Taz;
+- interior com ~3/4 da altura do preenchimento da vida;
+- ponta de fora alinhada com a da moldura da vida.
+
+**Testes em C (funções puras):**
+- reconhecer vida e poder pela posição, com a vida presente e ausente;
+- visibilidade da moldura pela largura mostrada (-1, 0, >0);
+- posição da moldura a partir do quad da silhueta;
+- redução da altura em volta do centro.
+
+**No jogo (Night):**
+- em VICA01, poder ativo: moldura e preenchimento azul;
+- poder acabando: a moldura some quando a barra zera;
+- entrada e saída do HUD;
+- pausa;
+- levar dano com o poder ativo;
+- os dois personagens na tela;
+- `style=0` igual a hoje;
+- uma fase sem poder sem nada novo.
+
+## Riscos e perguntas em aberto
+
+- **Interpolação para 144 fps:**
+  - O mod identifica as peças do HUD pela ordem de desenho (local da chamada e ocorrência). Isso já causa o defeito do piscar.
+  - Mexer na geometria do preenchimento do poder (reduzir a altura) precisa acontecer depois da interpolação, ou em cima dela, para não criar outro "bloco".
+  - A correção do piscar (investigação à parte) pode mudar como as peças são identificadas. O construtor deve fazer as duas coisas no mesmo ramo, ou a do piscar antes.
+- **O jogo desenha o poder com largura 0?** Se desenha uma faixa de largura 0, nada muda. Se deixa de desenhar, a moldura (que depende da word +2) continua coerente.
+- **Qual dos dois `[0x4d294d]`/`[0x4d294e]` é de quem** está inferido pela ordem dos registros e pelo dono. Confirmar no jogo com o Taz.
+- **O pacote precisa ser regerado** no PC do Night (e de quem usar) para ter as peças novas. As notas da 0.15.1 devem dizer isso.
