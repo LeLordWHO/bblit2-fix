@@ -47,7 +47,7 @@
 
 ---
 
-### Tarefa 1: preenchimento azul do poder (gerador)
+### Task 1 (Tarefa 1): preenchimento azul do poder (gerador)
 
 **Arquivos:**
 - Modificar: `tools/hd_menu/hud_medalhao.py`, com constantes junto de `COL` e a função depois de `fill_texture`.
@@ -102,7 +102,7 @@ git add tools/hd_menu/hud_medalhao.py tools/hd_menu/test_hud_medalhao.py
 git commit -m "HUD novo: preenchimento azul da barra do poder (gerador)"
 ```
 
-### Tarefa 2: moldura do poder com a ponta azul, e o pacote (gerador)
+### Task 2 (Tarefa 2): moldura do poder com a ponta azul, e o pacote (gerador)
 
 **Arquivos:**
 - Modificar: `tools/hd_menu/hud_medalhao.py` (`power_frame_texture`, `power_place`, `build_medalhao_pack`, `preview`)
@@ -192,7 +192,7 @@ git add tools/hd_menu/hud_medalhao.py tools/hd_menu/test_hud_medalhao.py
 git commit -m "HUD novo: moldura da barra do poder com ponta azul (gerador e pacote)"
 ```
 
-### Tarefa 3: contas puras do poder (mod)
+### Task 3 (Tarefa 3): contas puras do poder (mod)
 
 **Arquivos:**
 - Modificar: `src/hud_math.h`, `src/hud_math.c`
@@ -261,7 +261,7 @@ git add src/hud_math.h src/hud_math.c tests/test_hud_math.c
 git commit -m "HUD novo: contas do poder (linha, reconhecimento e visibilidade)"
 ```
 
-### Tarefa 4: moldura e preenchimento do poder no jogo (mod)
+### Task 4 (Tarefa 4): moldura e preenchimento do poder no jogo (mod)
 
 **Arquivos:**
 - Modificar: `src/glnames.h`, com a faixa `GLN_POWER_BASE 0x7B1B0134u` e `GLN_POWER_N 4u` (2 molduras + 2 preenchimentos), sem cruzar as outras faixas.
@@ -328,7 +328,7 @@ git add src/glnames.h src/bbfix.c
 git commit -m "HUD novo: moldura e preenchimento azul da barra do poder no jogo"
 ```
 
-### Tarefa 5: no jogo, notas e documentação
+### Task 5 (Tarefa 5): no jogo, notas e documentação
 
 **Arquivos:**
 - Modificar: `CHANGELOG.md` (seção `## 0.15.1`, entrada da barra do poder), `README.md` (parágrafo do HUD novo: barra do poder; regerar o pacote) e `tools/hd_menu/README.md` (arquivos `p_`/`q_`).
