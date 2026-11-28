@@ -81,7 +81,7 @@ Letra sem imagem no pacote fica como antes (xBR).
 
 - **Fita do título:** o título branco de uma lista (como "PAUSA JOGADOR 1") ganha uma fita creme atrás.
 - **Cenoura:** o item escolhido (a linha amarela) ganha uma cenoura à esquerda, que vai e volta um pouco.
-- **Botões do controle** (`pad_prompts=2`): A, B, X e Y ficam redondos, cheios na cor do botão, com brilho e letra
+- **Botões do controle** (`[pad] button_prompts=2`): A, B, X e Y ficam redondos, cheios na cor do botão, com brilho e letra
   branca.
 - **Ícones 3D do HUD:** a claquete, as folhas da cenoura e a moeda ganham textura nova, no mesmo lugar da original.
 - **Menu principal e Configuração:** o texto que o jogo desenha pelo Windows (fonte Brady Bunch) passa para a Lilita

@@ -36,7 +36,7 @@
 #include "glnames.h"
 #include "cena.h"
 
-#define FIX_VERSION "0.14"
+#define FIX_VERSION "0.15"
 
 // ---------------------------------------------------------------- config / log
 static struct {
