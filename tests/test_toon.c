@@ -515,6 +515,71 @@ static void test_light_factor(void) {    // fator final sobre a cor do jogo, de 
     toon_light_factor(0, hot, 0, 1, o);                             // nunca passa de 2 nem fica negativo
     CHECK(o[0] <= 2.0f && o[1] >= 0 && o[2] >= 0);
 }
+// profundidade do pré-passe (28/11): captura do Night em Granwich. Dois triângulos do chão quase no mesmo plano (1,5°)
+// e com a mesma cor, com um canto muito perto da câmera (D = 108, fora da tela). Com a profundidade interpolada em
+// linha reta na tela, as sombras de contato viam uma dobra falsa de ~90° e riscavam a aresta de preto; a profundidade
+// certa (1/D em linha reta) deixa o chão liso.
+#define PG 128
+static float PD[PG * PG];
+static const float T301[3][3] = { { 17272.9f, -6866.5f, -108.2f }, { 2520.0f, -476.3f, -997.1f }, { 816.0f, -217.1f, -1434.8f } };
+static const float T302[3][3] = { { 816.0f, -217.1f, -1434.8f }, { 983.6f, -1155.5f, -530.2f }, { 17272.9f, -6866.5f, -108.2f } };
+static const TOON_CAM CAMG = { 0, 0, PG, PG, 936, 1064, -354, -226, 1500, 65536 };   // 1 pixel = 1 unidade, em volta da aresta
+static int bary(const float (*t)[3], float x, float y, float w[3]) {
+    float d = (t[1][1] - t[2][1]) * (t[0][0] - t[2][0]) + (t[2][0] - t[1][0]) * (t[0][1] - t[2][1]);
+    w[0] = ((t[1][1] - t[2][1]) * (x - t[2][0]) + (t[2][0] - t[1][0]) * (y - t[2][1])) / d;
+    w[1] = ((t[2][1] - t[0][1]) * (x - t[2][0]) + (t[0][0] - t[2][0]) * (y - t[2][1])) / d;
+    w[2] = 1 - w[0] - w[1];
+    return w[0] >= -1e-6f && w[1] >= -1e-6f && w[2] >= -1e-6f;
+}
+static void pd_fill(int certo) {   // certo = 1: toon_pre_depth01; 0: D em linha reta na tela (como era)
+    for (int y = 0; y < PG; y++) for (int x = 0; x < PG; x++) {
+        float sx = CAMG.l + (x + 0.5f), sy = CAMG.b + (y + 0.5f), w[3], D[3], v = 1;
+        const float (*t)[3] = bary(T301, sx, sy, w) ? T301 : bary(T302, sx, sy, w) ? T302 : NULL;
+        if (t) {
+            for (int k = 0; k < 3; k++) D[k] = toon_pre_dist(t[k][2]);
+            v = certo ? toon_pre_depth01(D, w, 65536) : (w[0] * D[0] + w[1] * D[1] + w[2] * D[2]) / 65536;
+        }
+        PD[y * PG + x] = v;
+    }
+}
+static float pd_edge_max(void) {   // maior sombra a até 4 pixels da aresta comum
+    float mx = 0, ax = 816.0f, ay = -217.1f, ex = 17272.9f - ax, ey = -6866.5f - ay, L = sqrtf(ex * ex + ey * ey);
+    for (int y = 16; y < PG - 16; y++) for (int x = 16; x < PG - 16; x++) {
+        float sx = CAMG.l + (x + 0.5f) - ax, sy = CAMG.b + (y + 0.5f) - ay;
+        if (fabsf(ex * sy - ey * sx) / L > 4) continue;
+        float a = toon_ao_ref(PD, PG, PG, x, y, &CAMG, 120, (x & 3) + 4 * (y & 3));
+        if (a > mx) mx = a;
+    }
+    return mx;
+}
+static void test_pre_depth(void) {
+    CHECK(toon_pre_dist(-1434.8f) == 1434.8f && toon_pre_dist(0) == 1 && toon_pre_dist(5) == 6);   // regra do ip_div
+    float D[3] = { 100, 400, 1000 }, a[3] = { 1, 0, 0 }, m[3] = { 0.5f, 0.5f, 0 };
+    CHECK(near1(toon_pre_depth01(D, a, 65536), 100 / 65536.f, 1e-7f));      // no canto: a distância do canto
+    CHECK(near1(toon_pre_depth01(D, m, 65536), 160 / 65536.f, 1e-7f));      // no meio: 1/(0,5/100 + 0,5/400) = 160
+    float far[3] = { 70000, 70000, 70000 };
+    CHECK(toon_pre_depth01(far, a, 65536) == 1);                           // além do plano de longe: 1 (céu)
+}
+static void test_pre_depth_granwich(void) {
+    pd_fill(0); CHECK(pd_edge_max() > 0.15f);   // como era: a aresta escurece (a linha preta das fotos)
+    pd_fill(1); CHECK(pd_edge_max() < 0.02f);   // profundidade certa: chão liso
+}
+// longe (28/11): com a profundidade certa, as dobras côncavas do fundo do cenário (o "céu" de Granwich, a ~20000)
+// apareciam riscadas. Sombra de contato é para perto: some aos poucos entre 10000 e 16000.
+static float g_far;
+static const TOON_CAM CAMK = { 0, 0, AG, AG, -32, 32, -32, 32, 1500, 65536 };   // K e raio do jogo (1500, 120)
+static float d_concave_far(int x, int y) { (void)x; return y >= 32 ? g_far : g_far - 2.56f * (g_far / 1500) * (32 - y); }   // canto de ~69°
+static float ao_at(float D) {
+    g_far = D; ad_fill(d_concave_far); float m = 0;
+    for (int y = 26; y <= 34; y++) { float a = toon_ao_ref(AD, AG, AG, 32, y, &CAMK, 120, 0); if (a > m) m = a; }
+    return m;
+}
+static void test_ao_far(void) {
+    CHECK(ao_at(5000) > 0.15f);                              // perto: o canto escurece como antes
+    CHECK(ao_at(20000) == 0);                                // fundo do cenário: nada
+    float mid = ao_at(13000), ref = ao_at(9000);
+    CHECK(ref > 0.3f && mid > 0.4f * ref && mid < 0.6f * ref);   // 13000, no meio do caminho: metade (o canto é o mesmo, maior)
+}
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
     test_edge(); test_radius(); test_gl_names();
@@ -524,7 +589,7 @@ int main(void) {
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
-    test_ao_shallow_crease();
+    test_ao_shallow_crease(); test_pre_depth(); test_pre_depth_granwich(); test_ao_far();
     test_bounce_chroma(); test_bounce_same_color(); test_light_factor();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

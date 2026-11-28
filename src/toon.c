@@ -301,6 +301,10 @@ static int ao_tangent(const float *d, int w, int h, int x, int y, int dx, int dy
     return got;
 }
 
+float toon_ao_fade(float D) {
+    float f = (float)((TOON_AO_FAR1 - D) / (TOON_AO_FAR1 - TOON_AO_FAR0));
+    return f < 0 ? 0 : f > 1 ? 1 : f;
+}
 #define AO_BIAS 0.766f   // sen 50°: dobras de até ~45° do terreno não escurecem
 #define AO_GAIN 2.2f   // o canto de parede e o contato sob os personagens com a mesma força de antes
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot) {
@@ -330,10 +334,17 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
         float cs = (dot3(v, n) / L - AO_BIAS) / (1 - AO_BIAS) * AO_GAIN;   // dobras do terreno não escurecem
         if (cs > 0) sum += cs * (1 - (L / R) * (L / R));
     }
-    float occ = 1.5f * 2 * sum / 12;
+    float occ = 1.5f * 2 * sum / 12 * toon_ao_fade(-P[2]);
     return occ > 1 ? 1 : occ;
 }
 
+float toon_pre_dist(float z) { return z >= 0 ? z + 1 : -z; }
+float toon_pre_depth01(const float D[3], const float w[3], float zfar) {
+    float iD = w[0] / D[0] + w[1] / D[1] + w[2] / D[2];
+    if (!(iD > 0)) return 1;
+    float d = 1 / (iD * zfar);
+    return d < 0 ? 0 : d > 1 ? 1 : d;
+}
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
 void toon_bounce_chroma(const float acc[3], float ws, int n, const float self[3], float out[3]) {

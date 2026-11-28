@@ -101,8 +101,19 @@ float toon_ao_radius_px(const TOON_CAM *c, float R, float D);
 // Normal pela profundidade dos vizinhos (em cada eixo, o lado mais parecido), 12 amostras numa espiral de 3 voltas
 // (ângulo inicial rot·π/8); amostra fora da viewport, no céu ou mais longe que R não conta; termo =
 // max(0, dot(v/|v|, n) - sen 50°)/(1 - sen 50°)·2,2·(1 - (|v|/R)²) (dobras de até ~45° do terreno não escurecem; o
-// canto de parede como antes); oclusão = min(1, 1,5·2·soma/12)
+// canto de parede como antes); oclusão = min(1, 1,5·2·soma/12·toon_ao_fade(D))
 float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_CAM *c, float R, int rot);
+// sombras de contato só perto: inteiras até TOON_AO_FAR0, somem em linha reta até TOON_AO_FAR1 (distância D).
+// O fundo do cenário (o "céu" de Granwich, a ~20000) tem dobras côncavas de verdade que ficavam riscadas.
+#define TOON_AO_FAR0 10000.0   // sem sufixo: o shader usa o mesmo texto (bbfix.c)
+#define TOON_AO_FAR1 16000.0
+float toon_ao_fade(float D);
+// distância D de um vértice do jogo pelo z gravado (regra do ip_div): z >= 0 -> z + 1; senão -z
+float toon_pre_dist(float z);
+// profundidade (0 a 1) que o pré-passe grava no ponto de pesos baricêntricos w (soma 1) de um triângulo com as
+// distâncias D[3] nos cantos: 1/D em linha reta na tela (o certo na perspectiva), D = 1/(w0/D0 + w1/D1 + w2/D2);
+// resultado D/zfar, cortado em 0 a 1. O vertex shader do pré-passe passa 1/D e o fragment shader inverte.
+float toon_pre_depth01(const float D[3], const float w[3], float zfar);
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
 // referência dos shaders da luz rebatida (passe das sombras de contato + composição 2×)

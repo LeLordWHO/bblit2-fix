@@ -1371,6 +1371,15 @@ static void shot_save(const char *suffix) {
         fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f); fwrite(px, 1, (size_t)stride * h, f); fclose(f);
         logf_("captura: %s (%dx%d)", path, w, h);
     }
+    if (cfg.debug && !*suffix && g_rec_ok && !g_show.overflow && g_show.n > 0) {   // debug: comandos do quadro (cena.bin)
+        snprintf(path, sizeof path, "%s\\cena.bin", dir);
+        if ((f = fopen(path, "wb")) != NULL) {
+            float K = toon_keff(); int n = g_show.n, sz = (int)sizeof(GR_CMD);
+            fwrite("CENA", 1, 4, f); fwrite(&n, 4, 1, f); fwrite(&sz, 4, 1, f); fwrite(&K, 4, 1, f);
+            fwrite(g_show.cmd, sizeof(GR_CMD), (size_t)n, f); fclose(f);
+            logf_("captura: cena.bin com %d comandos (K %.4f)", n, K);
+        }
+    }
     if (cfg.debug && !*suffix && w >= 640 && h >= 360) {   // debug: cópia pequena (640x360) com nome fixo, para conferir rápido
         int sw = 640, sh = 360, ss = sw * 3;
         BYTE *sp = malloc((size_t)ss * sh);
@@ -3083,16 +3092,20 @@ static GLuint g_toon_bfb; static int g_toon_bnc_ok;  // luz rebatida: alvo da co
 static int g_toon_ao_ok, g_toon_aw, g_toon_ah;
 #define GL_DEPTH_STENCIL_EXT_ 0x84F9
 #define GL_UNSIGNED_INT_24_8_EXT_ 0x84FA
-static const char *toon_vs_pre =
+static const char *toon_vs_pre =                   // iD = 1/D do canto (regra de toon_pre_dist, toon.c): na tela, 1/D varia em linha reta
     "#version 110\n"
-    "varying vec3 tc;\n"
-    "void main() { tc = gl_MultiTexCoord0.xyw; gl_Position = ftransform(); }\n";
+    "varying vec3 tc; varying float iD;\n"
+    "void main() { float z = gl_Vertex.z; tc = gl_MultiTexCoord0.xyw; iD = 1.0 / (z >= 0.0 ? z + 1.0 : -z); gl_Position = ftransform(); }\n";
 static const char *toon_fs_pre =                   // máscara: 1 = objeto; recorte descarta o transparente da textura
+    // profundidade: D/zfar com D = 1/iD, a mesma regra de toon_pre_depth01 (toon.c). O jogo grava D em linha reta na
+    // tela, e nos triângulos grandes do chão isso dobrava a superfície que as sombras de contato enxergam (linhas pretas
+    // nas arestas, 28/11). zfar = 0: sem glOrtho, a profundidade do próprio GL.
     "#version 110\n"
-    "uniform sampler2D tex; uniform float cut, obj, usetex; varying vec3 tc;\n"
+    "uniform sampler2D tex; uniform float cut, obj, usetex, zfar; varying vec3 tc; varying float iD;\n"
     "void main() {\n"
     "  if (cut > 0.5 && usetex > 0.5 && texture2DProj(tex, tc).a < 0.9) discard;\n"
     "  gl_FragColor = vec4(obj, 0.0, 0.0, 1.0);\n"
+    "  gl_FragDepth = zfar > 0.0 ? (iD > 0.0 ? clamp(1.0 / (iD * zfar), 0.0, 1.0) : 1.0) : gl_FragCoord.z;\n"
     "}\n";
 static const char *toon_fs_edge =                  // mesma regra de toon_edge_ref (toon.c): 8 direções em 2 anéis
     "#version 110\n"
@@ -3126,6 +3139,10 @@ static const char *toon_fs_edge =                  // mesma regra de toon_edge_r
     "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"   // um pouco à frente da superfície: passa no GL_LEQUAL
     "}\n";
 // sombras de contato (etapa A5): mesma regra de toon_ao_ref (toon.c), na grade da meia resolução (asz pixels)
+#define TOON_STR_(x) #x
+#define TOON_STR(x) TOON_STR_(x)
+#define TOON_AO_FAR0_S TOON_STR(TOON_AO_FAR0)   // TOON_AO_FAR0 e TOON_AO_FAR1 (toon.h) como texto para o shader
+#define TOON_AO_FAR1_S TOON_STR(TOON_AO_FAR1)
 static const char *toon_fs_ao =
     "#version 110\n"
     "uniform sampler2D dtex; uniform sampler2D ctex; uniform sampler2D stex; uniform vec2 asz, dsz;\n"
@@ -3193,7 +3210,8 @@ static const char *toon_fs_ao =
     "    vec3 f = sm > 1e-4 ? acc / s3 - me / sm : e; float dn = dot(e, e);\n"
     "    ch += e * amt * (dn > 1e-12 ? min(1.0, sqrt(dot(f, f) / dn)) : 0.0);\n"
     "  }\n"
-    "  gl_FragColor = vec4(min(1.0, 1.5 * 2.0 * sum / 12.0), 0.75, ch.r, ch.g);\n"
+    "  float fade = clamp((" TOON_AO_FAR1_S " + P.z) / (" TOON_AO_FAR1_S " - " TOON_AO_FAR0_S "), 0.0, 1.0);\n"   // só perto (toon_ao_fade)
+    "  gl_FragColor = vec4(min(1.0, 1.5 * 2.0 * sum / 12.0 * fade), 0.75, ch.r, ch.g);\n"
     "}\n";
 static const char *toon_fs_blur =                  // desfoque que respeita a profundidade: 9 amostras na direção dir
     "#version 110\n"                               // (oclusão e rebatida)
@@ -3523,6 +3541,7 @@ static void toon_frame_run(int interp) {
     y_UseProgram(g_toon_pre);
     y_Uniform1i(y_GetUniformLocation(g_toon_pre, "tex"), 0);
     GLint u_cut = y_GetUniformLocation(g_toon_pre, "cut"), u_obj = y_GetUniformLocation(g_toon_pre, "obj"), u_use = y_GetUniformLocation(g_toon_pre, "usetex");
+    GLint u_zf = y_GetUniformLocation(g_toon_pre, "zfar");
     int vp = -2, orr = -2, cut = -1, obj = -1, inb = 0, nvr = 0; unsigned tex = 0xFFFFFFFFu;
     GLint vr[4][4];                                  // viewports usadas (tela dividida): a borda não cruza de uma para outra
     float vo[4][4], zfar = 65536;                    // glOrtho de cada viewport (sombras de contato); l == r: sem glOrtho
@@ -3545,6 +3564,10 @@ static void toon_frame_run(int interp) {
             glMatrixMode(GL_PROJECTION); glLoadIdentity();
             if (t->ortho >= 0) replay_cmd(&g_show.cmd[t->ortho], NULL);
             glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+            {   // profundidade do pré-passe: D/(longe - perto) do glOrtho, como as sombras de contato a leem
+                const GR_CMD *oc = t->ortho >= 0 ? &g_show.cmd[t->ortho] : NULL;
+                y_Uniform1f(u_zf, oc && oc->d[5] > oc->d[4] ? (GLfloat)(oc->d[5] - oc->d[4]) : 0.f);
+            }
             vp = t->vp; orr = t->ortho;
         }
         if (t->tex != tex || t->cut != cut || t->obj != obj) {
