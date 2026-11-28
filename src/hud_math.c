@@ -145,6 +145,20 @@ int hud_medal_parse(const char *txt, float m[4]) {
     return 1;
 }
 
+int hud_power_parse(const char *txt, float *dy) {
+    float v;
+    if (!txt || sscanf(txt, "%f", &v) != 1 || !isfinite(v) || !(v > 0 && v < 0.5f)) return 0;
+    *dy = v;
+    return 1;
+}
+
+int hud_power_is(float yc, float y0, float ay, float cy, float dy) {
+    float y_life = y0 + ay * (1 - cy), y_pow = y0 + ay * (1 - cy - dy);
+    return fabsf(yc - y_pow) < fabsf(yc - y_life);
+}
+
+int hud_power_visible(int w) { return w > 0; }
+
 void hud_widen(float *x, int n, int k, float e) {
     if (k < 1) return;
     for (int g = 0; g + k <= n; g += k) {

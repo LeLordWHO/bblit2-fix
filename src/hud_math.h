@@ -37,6 +37,14 @@ void hud_widen(float *x, int n, int k, float e);
 // silhueta na tela em X(s) = x0 + ax*s, Y(t) = y0 + ay*t (t = 0 embaixo da imagem). qx[0], qx[1] = x do medalhão em
 // s = 0 e 1; qy[0], qy[1] = y em t = 0 e 1 (seguem o sentido dos eixos da silhueta)
 void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], float qx[2], float qy[2]);
+// barra do poder (0.15.1). p_<silhueta>.txt: "dy" = linha do poder abaixo da linha da vida, em frações da altura da
+// silhueta (0 < dy < 0,5); 1 se válido
+int hud_power_parse(const char *txt, float *dy);
+// 1 se o centro yc de um preenchimento está mais perto da linha do poder que da linha da vida. Silhueta na tela em
+// Y(t) = y0 + ay*t (t = 0 embaixo da imagem); vida em t = 1 - cy, poder em t = 1 - (cy + dy) (cy e dy de cima)
+int hud_power_is(float yc, float y0, float ay, float cy, float dy);
+// a moldura do poder aparece? w = largura mostrada da barra no jogo (-1 = não iniciada)
+int hud_power_visible(int w);
 // moldura nova (hd\hud\medalhao): usa o arquivo da pasta dos medalhões? Uma silhueta só com o medalhão carregado
 // (a moldura foi desenhada para o quad alargado); sem ele fica a de hd\hud
 int hud_frame_from_medal(int medal_file_ok, int is_silhouette, int medal_ok);
