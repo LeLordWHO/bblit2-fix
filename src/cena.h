@@ -27,4 +27,14 @@ int cena_tab_drop(CENA_TAB *t, unsigned name);                      // 1 se tiro
 // pedaço (linhas contíguas de w pixels) copiado para a original; 0 e nada muda se sai da textura
 int cena_tab_patch(CENA_TEX *e, int x, int y, int w, int h, const uint32_t *px);
 void cena_tab_free(CENA_TAB *t);
+
+// cores exatas da original que cada BMP refaz (hd\cena\cores.txt, linhas "<assinatura> <rgba_hash>" em hex; a mesma
+// assinatura pode ter mais de uma linha). A assinatura é do desenho e não vê as cores: uma variante de cor da mesma
+// textura em outra fase não pode receber o BMP.
+typedef struct { unsigned long long sig, cor; } CENA_COR;
+typedef struct { CENA_COR *v; int n, cap; } CENA_CORES;
+int cena_cores_parse(CENA_CORES *c, const char *text);             // quantas linhas válidas; ordena
+// 1 se a assinatura não tem linha (como antes) ou se uma das linhas dela tem essas cores
+int cena_cores_ok(const CENA_CORES *c, unsigned long long sig, unsigned long long cor);
+void cena_cores_free(CENA_CORES *c);
 #endif

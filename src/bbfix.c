@@ -1943,6 +1943,7 @@ static int enter_btn(void) { return cfg.swap_ab ? BTN_B : BTN_A; }
 static GLuint g_hd_names[HD_NAMES_MAX]; static int g_hd_names_n;
 // B6: assinaturas com BMP em hd\cena, as já avisadas no log, a tabela por nome e o estado (1 = texturas novas)
 static CENA_IDX g_cena_idx, g_cena_avisos; static CENA_TAB g_cena_tab; static int g_cena_on = 1, g_cena_n;
+static CENA_CORES g_cena_cores;                // cores exatas das originais curadas (hd\cena\cores.txt)
 static void swap_forget(GLuint name) {
     for (int i = 0; i < g_swap_n; i++) if (g_swap[i].name == name) { free(g_swap[i].orig); free(g_swap[i].icon); g_swap[i] = g_swap[--g_swap_n]; return; }
 }
@@ -2258,7 +2259,10 @@ static void cena_load_index(void) {
     } while (FindNextFileA(fh, &fd));
     FindClose(fh);
     cena_idx_sort(&g_cena_idx);
-    logf_("cenario: %d texturas em hd\\cena", g_cena_idx.n);
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\cena\\cores.txt", g_dir);
+    size_t n = 0; unsigned char *b = file_read(p, &n), *t = b ? realloc(b, n + 1) : NULL;
+    if (t) { t[n] = 0; cena_cores_parse(&g_cena_cores, (const char *)t); free(t); } else free(b);
+    logf_("cenario: %d texturas em hd\\cena, %d com as cores conferidas (cores.txt)", g_cena_idx.n, g_cena_cores.n);
 }
 // B6: o BMP 4x pronto para enviar (borda espalhada), ou NULL (ausente, inválido ou fora do tamanho: fica a original;
 // o log avisa uma vez por assinatura)
@@ -2358,7 +2362,13 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
     }
     // B6: textura do cenário com BMP em hd\cena (letras, HUD e ícones vêm antes e não entram aqui). Entra na tabela
     // mesmo com as originais ligadas (Ctrl+F12), para trocar depois.
-    if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)) {
+    if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)
+        && !cena_cores_ok(&g_cena_cores, hs, rgba_hash((const uint32_t *)rgba, (size_t)w * h))) {
+        if (!cena_idx_has(&g_cena_avisos, hs) && cena_idx_add(&g_cena_avisos, hs)) {   // a mesma textura com outras cores
+            cena_idx_sort(&g_cena_avisos);
+            logf_("cenario: %016llx com outras cores (%dx%d): fica a original", hs, w, h);
+        }
+    } else if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)) {
         if (!cena_tab_put(&g_cena_tab, name, hs, w, h, ifmt, (const uint32_t *)rgba)) return 0;
         g_hd_rc = wglGetCurrentContext();           // os nomes da tabela valem neste contexto (hd_reset quando ele acaba)
         if (!g_cena_on) return 0;

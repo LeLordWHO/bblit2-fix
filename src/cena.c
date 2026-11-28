@@ -89,3 +89,44 @@ void cena_tab_free(CENA_TAB *t) {
     for (int i = 0; i < t->n; i++) free(t->e[i].orig);
     free(t->e); t->e = NULL; t->n = t->cap = 0;
 }
+
+static int hex16(const char *p, unsigned long long *v) {          // exatamente 16 dígitos hex
+    unsigned long long x = 0;
+    for (int i = 0; i < 16; i++) { int d = hexval(p[i]); if (d < 0) return 0; x = x << 4 | (unsigned)d; }
+    *v = x;
+    return 1;
+}
+static int cmp_cor(const void *a, const void *b) {
+    const CENA_COR *x = a, *y = b;
+    return x->sig < y->sig ? -1 : x->sig > y->sig ? 1 : x->cor < y->cor ? -1 : x->cor > y->cor;
+}
+int cena_cores_parse(CENA_CORES *c, const char *text) {
+    int got = 0;
+    for (const char *p = text; p && *p; ) {
+        const char *e = p; while (*e && *e != '\n') e++;
+        unsigned long long sg, cr;
+        if (e - p >= 33 && p[16] == ' ' && hex16(p, &sg) && hex16(p + 17, &cr) && (e - p == 33 || p[33] == '\r' || p[33] == ' ')) {
+            if (c->n == c->cap) {
+                int nc = c->cap ? c->cap * 2 : 64;
+                CENA_COR *v = realloc(c->v, (size_t)nc * sizeof *v);
+                if (!v) break;
+                c->v = v; c->cap = nc;
+            }
+            c->v[c->n].sig = sg; c->v[c->n].cor = cr; c->n++; got++;
+        }
+        p = *e ? e + 1 : e;
+    }
+    if (c->n > 1) qsort(c->v, (size_t)c->n, sizeof *c->v, cmp_cor);
+    return got;
+}
+int cena_cores_ok(const CENA_CORES *c, unsigned long long sig, unsigned long long cor) {
+    int lo = 0, hi = c->n - 1, first = -1;
+    while (lo <= hi) {                                             // primeira linha da assinatura
+        int m = lo + (hi - lo) / 2;
+        if (c->v[m].sig < sig) lo = m + 1; else { if (c->v[m].sig == sig) first = m; hi = m - 1; }
+    }
+    if (first < 0) return 1;
+    for (int i = first; i < c->n && c->v[i].sig == sig; i++) if (c->v[i].cor == cor) return 1;
+    return 0;
+}
+void cena_cores_free(CENA_CORES *c) { free(c->v); c->v = NULL; c->n = c->cap = 0; }

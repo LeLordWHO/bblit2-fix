@@ -73,8 +73,27 @@ static void test_patch(void) {
     cena_tab_free(&t);
 }
 
+static void test_cores(void) {   // revisão do B6: a mesma assinatura de desenho com outras cores fica com a original
+    CENA_CORES c = { 0 };
+    const char *txt = "# assinatura cores\n"
+                      "0046662713ca5455 1111111111111111\n"
+                      "\n"
+                      "lixo\n"
+                      "021219ac762ede6d aaaaaaaaaaaaaaaa\r\n"
+                      "021219ac762ede6d bbbbbbbbbbbbbbbb\n"
+                      "00000000000000zz 1\n";
+    CHECK(cena_cores_parse(&c, txt) == 3);
+    CHECK(cena_cores_ok(&c, 0x0046662713ca5455ULL, 0x1111111111111111ULL) == 1);   // as cores da curada
+    CHECK(cena_cores_ok(&c, 0x0046662713ca5455ULL, 0x2222222222222222ULL) == 0);   // outra variante de cor
+    CHECK(cena_cores_ok(&c, 0x021219ac762ede6dULL, 0xbbbbbbbbbbbbbbbbULL) == 1);   // mais de uma aceita
+    CHECK(cena_cores_ok(&c, 0x021219ac762ede6dULL, 0xaaaaaaaaaaaaaaaaULL) == 1);
+    CHECK(cena_cores_ok(&c, 0x021219ac762ede6dULL, 0xccccccccccccccccULL) == 0);
+    CHECK(cena_cores_ok(&c, 0x0123456789abcdefULL, 0x5ULL) == 1);                  // sem linha: como antes
+    cena_cores_free(&c);
+    CHECK(c.n == 0 && cena_cores_ok(&c, 0x0046662713ca5455ULL, 0x2ULL) == 1);
+}
 int main(void) {
-    test_sig_from_name(); test_idx(); test_size_ok(); test_tab(); test_patch();
+    test_sig_from_name(); test_idx(); test_size_ok(); test_tab(); test_patch(); test_cores();
     printf("%d/%d verificações ok\n", checks - fails, checks);
     return fails ? 1 : 0;
 }
