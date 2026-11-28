@@ -454,24 +454,13 @@ static void test_power_parse(void) {         // p_<silhueta>.txt: linha do poder
     CHECK(hud_power_parse("0.1929\n", &dy) && fabsf(dy - 0.1929f) < 1e-4f);
     CHECK(!hud_power_parse("", &dy) && !hud_power_parse("0", &dy) && !hud_power_parse("0.7", &dy) && !hud_power_parse("x", &dy));
 }
-static void test_power_is_without_life(void) {   // só o poder no quadro (vida piscando): ainda é poder
-    float y0 = 1000, ay = -280, cy = 0.5427f, dy = 0.1929f;
-    float y_life = y0 + ay * (1 - cy), y_pow = y0 + ay * (1 - cy - dy);
-    CHECK(hud_power_is(y_pow, y0, ay, cy, dy) == 1);
-    CHECK(hud_power_is(y_life, y0, ay, cy, dy) == 0);
-    CHECK(hud_power_is(y_pow + 3, y0, ay, cy, dy) == 1);   // arredondamento de pixel
-}
-static void test_power_is_follows_silhouette(void) {   // HUD deslizando: tudo anda junto
-    for (float off = -300; off <= 300; off += 75) {
-        float y0 = 1000 + off, ay = -280, cy = 0.5427f, dy = 0.1929f;
-        CHECK(hud_power_is(y0 + ay * (1 - cy - dy), y0, ay, cy, dy) == 1);
-        CHECK(hud_power_is(y0 + ay * (1 - cy), y0, ay, cy, dy) == 0);
-    }
-}
-static void test_power_is_flipped_axis(void) {   // eixo da tela para cima (ay > 0) e Taz (cy 0.5855)
-    float y0 = -400, ay = 280, cy = 0.5855f, dy = 0.1929f;
-    CHECK(hud_power_is(y0 + ay * (1 - cy - dy), y0, ay, cy, dy) == 1);
-    CHECK(hud_power_is(y0 + ay * (1 - cy), y0, ay, cy, dy) == 0);
+static void test_power_slot_of(void) {         // peça do jogo (1º argumento da primitiva = nó + 8) -> barra do poder
+    const unsigned NB = 0x0e93a578, NT = NB + 5 * 0x78;   // nós do poder (tabela 0x4d6140, posições 4 e 5)
+    CHECK(hud_power_slot_of(NB + 8, NB, NT) == 1);         // Pernalonga
+    CHECK(hud_power_slot_of(NT + 8, NB, NT) == 2);         // Taz
+    CHECK(hud_power_slot_of(NB, NB, NT) == 0);             // sem o + 8 não é a peça
+    CHECK(hud_power_slot_of(NB + 0x78 + 8, NB, NT) == 0);  // nó vizinho (a vida, a silhueta)
+    CHECK(hud_power_slot_of(8, 0, 0) == 0);                // barra ainda não criada (nó 0)
 }
 static void test_power_visible(void) {           // largura mostrada da barra do poder (word +2 do registro do jogo)
     CHECK(!hud_power_visible(-1) && !hud_power_visible(0) && hud_power_visible(1) && hud_power_visible(80));
@@ -521,7 +510,7 @@ int main(void) {
     test_menu_find_two_items(); test_menu_find_wide_middle(); test_menu_find_message_row(); test_menu_carrot_clear_bob();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
-    test_power_parse(); test_power_is_without_life(); test_power_is_follows_silhouette(); test_power_is_flipped_axis();
+    test_power_parse(); test_power_slot_of();
     test_power_visible();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail ? 1 : 0;

@@ -281,7 +281,7 @@ def test_power_fill_texture():                  # barra do poder (0.15.1): azul,
 
 def test_power_place():
     for h, info in hm.SIL.items():
-        assert abs(hm.power_place(info) - 54.0 / (4.375 * 64)) < 1e-4      # 0,1929 nas duas silhuetas
+        assert abs(hm.power_place(info) - 9 / 48) < 1e-4                  # 9 unidades da base; a silhueta (64 texels) tem 48
 
 
 def test_power_frame_texture():                 # moldura do poder: fina, sem divisórias, ponta azul, ponta de fora da vida

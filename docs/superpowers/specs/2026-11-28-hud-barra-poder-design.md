@@ -47,7 +47,8 @@ No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada e
 
 **O que isso implica:**
 - A barra do poder **cheia tem a mesma largura da vida** (80 da base). O 240 é o valor, não o comprimento. A escolha do Night ("mesmo comprimento da vida, enchendo proporcionalmente") já é o que o jogo faz, então não é preciso esticar nada.
-- O poder de cada personagem usa **o mesmo sprite de preenchimento da vida dele**: no PC, `16463c6abc682e5c` (Pernalonga) e `6da516a4789678d7` (Taz). Ele fica **9 unidades da base abaixo** da vida.
+- O poder de cada personagem usa **o mesmo sprite de preenchimento da vida dele**: no PC, `16463c6abc682e5c` (Pernalonga) e `6da516a4789678d7` (Taz). Ele fica **9 unidades da base abaixo** da vida: 52,5 px em 1440, porque a silhueta de 64 texels ocupa 280 px = 48 unidades.
+- Cada elemento do HUD tem um nó do jogo na tabela `0x4d6140`, indexada pelo byte +0 do registro: vida do Pernalonga 0, poder do Pernalonga 4, vida do Taz 2, poder do Taz 5. O nó é a "peça" que a primitiva de sprite recebe em 0x464bae (1º argumento = nó + 8). (Acréscimo da implementação.)
 - As silhuetas originais (`6153c0570df99ae9`, `3ff28889dc2f9625`) só têm a moldura da vida. No jogo original, o poder é só a faixa, sem moldura.
 
 **Medidas na captura de VICA01** (2560x1440, `bblit2_20261128_143421_712.bmp`):
@@ -84,7 +85,7 @@ No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada e
 
 **Corte:** o mesmo da vida. O PC estica a textura inteira na largura mostrada; o mod corta na largura, ancorado do lado do medalhão (o Taz à direita). A cheia é 79 × sx, como já está em `fill_crop`.
 
-**Altura do preenchimento:** o quad do jogo é reduzido em volta do próprio centro, para caber no interior mais fino. Os quadros extras passam pelos mesmos `h_Begin`/`h_End`, então a redução vale também para eles.
+**Altura do preenchimento:** a textura azul `q_` já traz a faixa com 3/4 da altura visível, centrada, e é transparente em cima e embaixo. O mod não muda a geometria do jogo nem a dos quadros extras. (Mudança feita no plano, no lugar de reduzir o quad.)
 
 **Começo da barra, junto ao medalhão (escolha do Night: opção b, imagem `barra_poder_inicio.png`).**
 - O jogo começa o preenchimento do poder no mesmo x da vida: registros `0x4cf1a8`/`0x4cf1d8` com x 57 no Pernalonga, e x 3 nos dois do Taz, ancorados à direita.
@@ -96,8 +97,9 @@ No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada e
 **O que fica do jogo:** a posição, quanto enche e esvazia, o deslize do HUD, a pausa, o escurecimento e o piscar do preenchimento (se o jogo fizer o poder piscar, ele continua piscando dentro da moldura parada).
 
 **Configuração:**
-- vale só com `[hud] style=1` (medalhões) e com o pacote novo em `hd\hud\medalhao`;
-- sem as peças novas no pacote, ou com `style=0`, a barra do poder fica como hoje.
+- vale com o HUD de medalhões (pacote em `hd\hud\medalhao`, como na 0.15; a chave `[hud] style` não existe mais);
+- sem as peças novas no pacote (as duas: moldura e preenchimento), a barra do poder fica como hoje;
+- o reconhecimento usa as chaves dos sprites dos quadros extras; com `fps=30` e o contorno desligado (sem chaves), a barra do poder também fica como hoje.
 
 ## Peças novas no pacote (`tools/hd_menu/hud_medalhao.py`)
 
@@ -110,7 +112,7 @@ Os nomes `p_`/`q_` são uma sugestão; o construtor pode escolher outros, desde 
 
 ## No mod (`src/bbfix.c`, HUD novo)
 
-- **Reconhecer o preenchimento do poder.** É um quad `HUD_BAR_FILL` com a textura do preenchimento de um personagem, abaixo da faixa da vida dele. A regra exata (posição em relação à silhueta do quadro, ou o y esperado a partir dos registros) fica para o construtor. Ela precisa funcionar quando a vida não é desenhada no quadro (piscar do dano) e no Taz.
+- **Reconhecer o preenchimento do poder pela peça do jogo.** O sprite cuja peça é o nó da barra do poder (tabela `0x4d6140`, posições 4 e 5) marca as posições do pool que desenha; a marca segue com cada vértice, também nos quadros extras. (A primeira versão reconhecia pela posição em relação à silhueta; a revisão mostrou que erra quando o HUD recolhe, com os quadros extras e sem limite de distância.)
 - **Trocar a textura** do quad do poder pelo `q_…` e aplicar o corte de sempre.
 - **Desenhar a moldura** (com a ponta azul) no `glEnd` da silhueta do mesmo personagem, **antes do medalhão**, presa ao quad dela. Assim o medalhão fica por cima da ponta de dentro, e o preenchimento do poder vem por cima da moldura. Ela só é desenhada quando a word +2 do registro do poder é maior que 0 e diferente de -1.
 - Seguir as mesmas regras do medalhão para cor (escurecimento e pausa), sombra do HUD e ordem de desenho.

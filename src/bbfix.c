@@ -460,11 +460,14 @@ static int g_tag_on;
 static DWORD g_tag_list[TAG_CAP]; static int g_tag_n;   // posições marcadas neste quadro
 // medição A1 (debug F2, 3º estado): de onde veio cada posição do pool (cenário, peça de malha por local de chamada, sprite)
 static unsigned char g_tag_cls[TAG_CAP], g_tag_cur_cls;
+// barra do poder (0.15.1): posição do pool desenhada pela peça da barra do poder (1 = Pernalonga, 2 = Taz); vai em d[5]
+// do vértice gravado e em g_vtx_pow, que o HUD lê ao guardar o vértice (vale também nos quadros extras)
+static unsigned char g_tag_pow[TAG_CAP], g_tag_cur_pow, g_vtx_pow;
 static long g_cls_pieces[TOON_CLS_N];   // peças de malha marcadas por local de chamada
 static void tag_slot(DWORD slot, unsigned k0, unsigned k1) {
     if (slot >= TAG_CAP) return;
     if (g_tag_fr[slot] != g_tag_frame) { g_tag_fr[slot] = g_tag_frame; g_tag_list[g_tag_n++] = slot; }
-    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1; g_tag_cls[slot] = g_tag_cur_cls;
+    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1; g_tag_cls[slot] = g_tag_cur_cls; g_tag_pow[slot] = g_tag_cur_pow;
 }
 // tabela do pool de cada instantâneo: todos os pontos com chave do quadro, desenhados ou não (o casamento de A usa
 // esta tabela: um triângulo que só aparece em B ainda acha os pontos dele em A)
@@ -485,16 +488,20 @@ static void pt_capture(PT_TAB *t) {                    // no fim do quadro, o po
     }
 }
 static void rec_vtx(const void *p, double x, double y, double z, double w) {
-    double d[5] = { x, y, z, w, TOON_CLS_NONE };          // d[4]: origem do ponto (toon.h), para o contorno
+    double d[6] = { x, y, z, w, TOON_CLS_NONE, 0 };       // d[4]: origem do ponto (toon.h), para o contorno; d[5]: poder
     unsigned k0 = 0, k1 = 0;
-    if (p && g_tag_on && g_rec_on && !g_replaying) {
+    if (!g_replaying) g_vtx_pow = 0;                     // nos quadros extras quem põe é a repetição (d[5])
+    if (p && g_tag_on && !g_replaying) {
         DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
         if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
             DWORD sl = (a - start) >> 4;
-            if (g_tag_fr[sl] == g_tag_frame) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; d[4] = g_tag_cls[sl]; }
+            if (g_tag_fr[sl] == g_tag_frame) {
+                g_vtx_pow = g_tag_pow[sl]; d[5] = g_vtx_pow;
+                if (g_rec_on) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; d[4] = g_tag_cls[sl]; }
+            }
         }
     }
-    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 5);
+    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 6);
 }
 static void rec_invalidate(void) { g_rec_bad = 1; g_rec_ok = 0; g_pair_ok = 0; }
 static int pair_alloc(void);
@@ -2179,9 +2186,10 @@ static int medal_load(unsigned long long hs, GLuint sil) {
 // barra do poder (0.15.1): moldura hd\hud\medalhao\p_<silhueta>.bmp (do tamanho da moldura nova, desenhada no mesmo
 // quad alargado da silhueta, antes do medalhão) + p_<silhueta>.txt (linha do poder abaixo da vida) e preenchimento azul
 // q_<preenchimento>.bmp. A moldura aparece enquanto a largura mostrada do poder no jogo for > 0 (word +2 dos registros
-// 0x4cf1d8 / 0x4cf1e8); o preenchimento do poder (a mesma textura da vida) é reconhecido pela linha em relação à
-// silhueta do mesmo quadro. Sem as peças, a barra do poder fica como antes.
-typedef struct { int ok, fill_ok, nr, logged; GLuint fill_game; float dy, y0[4], ay[4]; long frame; } POWER;
+// 0x4cf1d8 / 0x4cf1e8); o preenchimento do poder (a mesma textura da vida) é reconhecido pela peça do jogo (os nós
+// da tabela 0x4d6140, posições 4 e 5: g_vtx_pow, marcado com as chaves dos sprites; sem as chaves, com fps=30 e sem
+// contorno, fica como antes). Sem as peças do pacote, a barra do poder fica como antes.
+typedef struct { int ok, fill_ok, logged; GLuint fill_game; float dy; } POWER;
 static POWER g_power[2];
 static void power_reset(void) { memset(g_power, 0, sizeof g_power); }   // contexto apagado
 static void power_forget(GLuint name) { for (int i = 0; i < 2; i++) if (g_power[i].fill_ok && g_power[i].fill_game == name) g_power[i].fill_ok = 0; }
@@ -2210,7 +2218,7 @@ static int power_load(unsigned long long hs) {
     tex_upload_mip(tex, px, W, H);
     sh_store(tex, (const DWORD *)px, W, H);         // sombra da moldura pelo mesmo caminho das silhuetas
     free(px);
-    p->dy = dy; p->ok = 1; p->nr = 0; p->logged = 0;
+    p->dy = dy; p->ok = 1; p->logged = 0;
     static int nl; if (nl++ < 4) logf_("HUD novo: moldura do poder %016llx (%dx%d), linha %.4f abaixo da vida", hs, W, H, dy);
     return 1;
 }
@@ -2626,7 +2634,7 @@ static void (APIENTRY *r_TexCoord2fv)(const GLfloat *);
 // Sem o glBegin real, as chamadas de cor/coordenada/normal do jogo (qualquer variante, com gancho ou não) só mudam o
 // valor corrente do OpenGL, que é lido em cada vértice guardado (fora do glBegin o glGet vale).
 typedef struct { float x, y, s, t; } hud_vert;
-typedef struct { float x, y, z, tc[4], c[4], n[3]; } SH_VERT;
+typedef struct { float x, y, z, tc[4], c[4], n[3]; unsigned char pow; } SH_VERT;   // pow: barra do poder (g_vtx_pow)
 typedef struct { float tc[4], c[4], n[3]; } SH_CUR;
 static SH_VERT sh_v[48]; static int sh_n, sh_cap, sh_do; static GLenum sh_mode;
 enum { SH_DO_SHADOW = 1, SH_DO_FILL = 2, SH_DO_MEDAL = 4, SH_DO_GLYPH = 8 };
@@ -2667,7 +2675,7 @@ static int sh_vtx(float x, float y, float z) {
     SH_CUR cur; sh_cur_get(&cur);
     if (sh_n == (int)(sizeof sh_v / sizeof *sh_v)) { sh_replay(&cur); sh_cap = 0; return 0; }
     SH_VERT *v = &sh_v[sh_n++];
-    v->x = x; v->y = y; v->z = z;
+    v->x = x; v->y = y; v->z = z; v->pow = g_vtx_pow;
     memcpy(v->tc, cur.tc, sizeof v->tc); memcpy(v->c, cur.c, sizeof v->c); memcpy(v->n, cur.n, sizeof v->n);
     return 1;
 }
@@ -2849,20 +2857,15 @@ static void medal_draw(void) {
             e->tex, (qx[0] + qx[1]) / 2, (qy[0] + qy[1]) / 2, fabsf(qx[1] - qx[0]), r.x0, r.ax, r.y0, r.ay, r.c[0], r.c[1], r.c[2], r.c[3]); }
     }
 }
-// barra do poder: no fim da silhueta, antes do medalhão. Guarda a silhueta do quadro (para reconhecer o preenchimento
-// do poder) e desenha a moldura p_ com os mesmos vértices e texcoords da silhueta (a imagem tem o tamanho dela)
+// barra do poder: no fim da silhueta, antes do medalhão, a moldura p_ com os mesmos vértices e texcoords da silhueta
+// (a imagem tem o tamanho dela)
 static void power_draw(void) {
     MEDAL *e = medal_find(sh_tex);
     if (!e) return;
     int slot = (int)(e - g_medal); POWER *p = &g_power[slot];
-    if (p->frame != g_frames) { p->frame = g_frames; p->nr = 0; }
     int k = sh_mode == GL_QUADS ? 4 : 6;
-    for (int g = 0; g + k <= sh_n; g += k) {
-        SH_RECT r;
-        if (p->nr < 4 && sh_rect(g, k, &r)) { p->y0[p->nr] = r.y0; p->ay[p->nr] = r.ay; p->nr++; }
-    }
     short w = *(volatile short *)(slot ? 0x4cf1ea : 0x4cf1da);
-    if (!p->ok || !p->fill_ok || !hud_power_visible(w)) return;   // pacote pela metade: fica como antes
+    if (!g_tag_on || !p->ok || !p->fill_ok || !hud_power_visible(w)) return;   // pacote pela metade ou sem chaves: como antes
     GLuint tex = GLN_POWER_BASE + (GLuint)slot;
     for (int g = 0; g + k <= sh_n; g += k) {
         SH_RECT r;
@@ -2886,22 +2889,19 @@ static void power_draw(void) {
     for (int i = 0; i < sh_n; i++) { glColor4fv(sh_v[i].c); glTexCoord4fv(sh_v[i].tc); glVertex3f(sh_v[i].x, sh_v[i].y, sh_v[i].z); }
     glEnd();
     glPopAttrib();
-    if (cfg.debug && p->logged < 2) { p->logged++; logf_("barra do poder: moldura do personagem %d desenhada (largura %d, %d silhuetas no quadro)", slot, w, p->nr); }
+    if (cfg.debug && p->logged < 2) { p->logged++; logf_("barra do poder: moldura do personagem %d desenhada (largura %d)", slot, w); }
 }
-// preenchimento do poder: a textura do jogo é a da vida; é poder se o centro fica na linha do poder da silhueta mais
-// próxima deste quadro. Devolve a textura azul, ou 0 (fica a do jogo)
+// preenchimento do poder: a textura do jogo é a da vida; é poder se os vértices vieram da peça da barra do poder
+// (g_vtx_pow guardado em cada vértice, também nos quadros extras). Devolve a textura azul, ou 0 (fica a do jogo)
 static GLuint power_fill_tex(void) {
     for (int slot = 0; slot < 2; slot++) {
         POWER *p = &g_power[slot];
-        if (!p->fill_ok || p->fill_game != sh_tex || !p->ok || p->frame != g_frames || !p->nr || !g_medal[slot].sil) continue;
-        float yc = 0; for (int i = 0; i < sh_n; i++) yc += sh_v[i].y;
-        yc /= sh_n > 0 ? sh_n : 1;
-        float cy = g_medal[slot].m[1]; int best = 0;
-        for (int j = 1; j < p->nr; j++)
-            if (fabsf(yc - (p->y0[j] + p->ay[j] * (1 - cy))) < fabsf(yc - (p->y0[best] + p->ay[best] * (1 - cy)))) best = j;
-        if (!hud_power_is(yc, p->y0[best], p->ay[best], cy, p->dy)) return 0;
-        static int nl; if (cfg.debug && nl < 4) { nl++; logf_("barra do poder: preenchimento do personagem %d em y %.0f (%d vertices no desenho)", slot, yc, sh_n); }
-        return GLN_POWER_BASE + 2 + (GLuint)slot;
+        if (!p->fill_ok || p->fill_game != sh_tex || !p->ok) continue;
+        int pw = 0, other = 0;
+        for (int i = 0; i < sh_n; i++) { if (sh_v[i].pow == slot + 1) pw++; else other++; }
+        if (!pw) continue;
+        static int nl; if (cfg.debug && nl < 4) { nl++; logf_("barra do poder: preenchimento do personagem %d (%d vertices do poder, %d de outra peca no desenho)", slot, pw, other); }
+        return other ? 0 : GLN_POWER_BASE + 2 + (GLuint)slot;   // vida e poder no mesmo desenho: não troca (fica o do jogo)
     }
     return 0;
 }
@@ -3157,6 +3157,7 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
     case GR_END: h_End(); break;
     case GR_VERTEX: {
         GLfloat v[3] = { (GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2] };
+        g_vtx_pow = (unsigned char)d[5];
         toon_vertex_color(c);
         if (d[3] == 1) h_Vertex3fv(v); else h_Vertex4f(v[0], v[1], v[2], (GLfloat)d[3]);
         break; }
@@ -3282,7 +3283,7 @@ static void replay_cmd_ip(const GR_CMD *c, void *ctx) {
         else h_Color4f(tint[w][0], tint[w][1], tint[w][2], (GLfloat)c->d[3]);
         return;
     }
-    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); toon_vertex_color(c); h_Vertex3fv(o); return; }
+    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); g_vtx_pow = (unsigned char)c->d[5]; toon_vertex_color(c); h_Vertex3fv(o); return; }
     if (c->op == GR_TEXCOORD && g_ip_tc[i] >= 0 && g_ip_a[g_ip_tc[i]] >= 0) {
         float o[3]; double t[4]; ip_point(g_ip_tc[i], o); ip_texcoord(c->d, o[2], t);
         h_TexCoord4f((GLfloat)t[0], (GLfloat)t[1], (GLfloat)t[2], (GLfloat)t[3]);
@@ -4117,11 +4118,14 @@ static void tag_sprite(DWORD site, DWORD before, DWORD after, DWORD piece) {
     DWORD n = after - before, oc = tag_occ(site), node = piece;
     int by_node = site == TAG_SITE_NODE && piece >= 0x10000;
     g_tag_cur_cls = TOON_CLS_SPRITE;
+    g_tag_cur_pow = by_node ? (unsigned char)hud_power_slot_of(piece, *(volatile DWORD *)0x4d6150, *(volatile DWORD *)0x4d6154) : 0;
+    if (g_tag_cur_pow && cfg.debug) { static int nl; if (nl < 2) { nl++; logf_("barra do poder: peca %08lx e a do personagem %d", piece, g_tag_cur_pow - 1); } }
     for (DWORD i = 0; i < n; i++) {
         unsigned k0, k1;
         if (by_node) ip_sprite_key_id(site, node, n, i, &k0, &k1); else ip_sprite_key(site, oc, n, i, &k0, &k1);
         tag_slot(before + i, k0, k1);
     }
+    g_tag_cur_pow = 0;
 }
 void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before, DWORD arg0) { tag_sprite(site, before, G_POOL_USED, arg0); }
 // Invólucro em assembly: guarda o contador, copia os 4 argumentos para a própria pilha (só lê os do jogo: em C o

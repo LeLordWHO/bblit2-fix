@@ -40,9 +40,9 @@ void hud_medal_quad(float x0, float ax, float y0, float ay, const float m[4], fl
 // barra do poder (0.15.1). p_<silhueta>.txt: "dy" = linha do poder abaixo da linha da vida, em frações da altura da
 // silhueta (0 < dy < 0,5); 1 se válido
 int hud_power_parse(const char *txt, float *dy);
-// 1 se o centro yc de um preenchimento está mais perto da linha do poder que da linha da vida. Silhueta na tela em
-// Y(t) = y0 + ay*t (t = 0 embaixo da imagem); vida em t = 1 - cy, poder em t = 1 - (cy + dy) (cy e dy de cima)
-int hud_power_is(float yc, float y0, float ay, float cy, float dy);
+// barra do poder de uma peça do jogo: piece = 1º argumento da primitiva de sprite (nó + 8); node_bugs/node_taz = nós
+// da barra do poder (tabela 0x4d6140, posições 4 e 5; 0 = ainda não criada). 1 = Pernalonga, 2 = Taz, 0 = outra peça
+int hud_power_slot_of(unsigned piece, unsigned node_bugs, unsigned node_taz);
 // a moldura do poder aparece? w = largura mostrada da barra no jogo (-1 = não iniciada)
 int hud_power_visible(int w);
 // moldura nova (hd\hud\medalhao): usa o arquivo da pasta dos medalhões? Uma silhueta só com o medalhão carregado

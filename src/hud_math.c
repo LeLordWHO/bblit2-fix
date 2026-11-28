@@ -152,9 +152,10 @@ int hud_power_parse(const char *txt, float *dy) {
     return 1;
 }
 
-int hud_power_is(float yc, float y0, float ay, float cy, float dy) {
-    float y_life = y0 + ay * (1 - cy), y_pow = y0 + ay * (1 - cy - dy);
-    return fabsf(yc - y_pow) < fabsf(yc - y_life);
+int hud_power_slot_of(unsigned piece, unsigned node_bugs, unsigned node_taz) {
+    if (piece < 8) return 0;
+    unsigned node = piece - 8;
+    return node_bugs && node == node_bugs ? 1 : node_taz && node == node_taz ? 2 : 0;
 }
 
 int hud_power_visible(int w) { return w > 0; }
