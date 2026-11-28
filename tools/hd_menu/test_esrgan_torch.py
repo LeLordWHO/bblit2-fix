@@ -72,10 +72,37 @@ def test_pth_sem_params_ema(modelo, tmp_path):
     assert np.array_equal(a, b)
 
 
+def _chaves_tf32():
+    return torch.backends.cudnn.conv.fp32_precision, torch.backends.cuda.matmul.fp32_precision
+
+
 def test_tf32_volta_como_estava(modelo):
-    antes = (torch.backends.cudnn.allow_tf32, torch.backends.cuda.matmul.allow_tf32)
+    antes = _chaves_tf32()
     esrgan_torch.SessaoTorch(str(modelo / esrgan_torch.PTH), 'cpu').run(None, {'input': _entrada(4, 4)})
-    assert (torch.backends.cudnn.allow_tf32, torch.backends.cuda.matmul.allow_tf32) == antes
+    assert _chaves_tf32() == antes
+
+
+def test_tf32_volta_mesmo_se_a_rede_falhar(modelo):
+    s = esrgan_torch.SessaoTorch(str(modelo / esrgan_torch.PTH), 'cpu')
+
+    def quebra(x):
+        assert _chaves_tf32() == ('ieee', 'ieee')
+        raise RuntimeError('falhou no meio')
+
+    s.rede = quebra
+    antes = _chaves_tf32()
+    with pytest.raises(RuntimeError):
+        s.run(None, {'input': _entrada(4, 4)})
+    assert _chaves_tf32() == antes
+
+
+def test_tf32_pela_api_nova_misturada_nao_quebra(modelo, monkeypatch):
+    """com conv e rnn diferentes, ler o allow_tf32 antigo lança erro: a sessão usa as chaves novas"""
+    monkeypatch.setattr(torch.backends.cudnn.conv, 'fp32_precision', 'tf32')
+    monkeypatch.setattr(torch.backends.cudnn.rnn, 'fp32_precision', 'ieee')
+    y = esrgan_torch.SessaoTorch(str(modelo / esrgan_torch.PTH), 'cpu').run(None, {'input': _entrada(4, 4)})[0]
+    assert y.shape == (1, 3, 16, 16)
+    assert torch.backends.cudnn.conv.fp32_precision == 'tf32'
 
 
 def test_sem_cuda_nao_usa_a_placa(modelo, monkeypatch):
@@ -125,19 +152,106 @@ def test_placa_que_falha_cai_para_o_processador(modelo, monkeypatch, capsys):
     assert 'CUDA out of memory' in capsys.readouterr().out
 
 
+class _Placa:
+    nome = 'placa de vídeo (teste)'
+
+    def __init__(self, erro=None, saida=None):
+        self.erro, self.saida, self.chamadas = erro, saida, 0
+
+    def run(self, _, entrada):
+        self.chamadas += 1
+        if self.erro:
+            raise self.erro
+        if self.saida is not None:
+            return [self.saida]
+        x = entrada['input']
+        return [np.repeat(np.repeat(x, 4, axis=2), 4, axis=3)]
+
+
 def test_get_session_prefere_a_placa(modelo, monkeypatch):
     pedidos = []
-
-    class Falsa:
-        nome = 'placa de vídeo (teste)'
+    placa = _Placa()
 
     def gpu(pasta, baixar=False, dispositivo='cuda'):
         pedidos.append((pasta, baixar))
-        return Falsa()
+        return placa
 
     monkeypatch.setattr(esrgan_torch, 'sessao_gpu', gpu)
-    assert isinstance(make_pack.get_session(str(modelo)), Falsa)
+    s = make_pack.get_session(str(modelo))
     assert pedidos == [(str(modelo), True)]
+    s.run(None, {'input': _entrada(4, 4)})
+    assert placa.chamadas == 1 and s.nome == 'placa de vídeo (teste)'
+
+
+def test_get_session_segue_no_processador_se_a_placa_falhar_no_meio(modelo, monkeypatch, capsys):
+    placa = _Placa(erro=RuntimeError('CUDA out of memory'))
+    monkeypatch.setattr(esrgan_torch, 'sessao_gpu', lambda *a, **k: placa)
+    s = make_pack.get_session(str(modelo))
+    x = _entrada(6, 6)
+    esperado = ort.InferenceSession(str(modelo / 'anime6b.onnx'), providers=['CPUExecutionProvider']).run(None, {'input': x})[0]
+    assert np.array_equal(s.run(None, {'input': x})[0], esperado)
+    assert np.array_equal(s.run(None, {'input': x})[0], esperado)
+    assert placa.chamadas == 1 and s.nome == 'processador'
+    assert capsys.readouterr().out.count('CUDA out of memory') == 1
+
+
+def test_reserva_abre_o_processador_so_quando_precisa():
+    abertos = []
+    s = esrgan_torch.SessaoComReserva(_Placa(), lambda: abertos.append(1) or _Placa())
+    s.run(None, {'input': _entrada(4, 4)})
+    assert abertos == []
+
+
+def test_placa_que_falha_no_aquecimento_fica_de_fora(modelo, monkeypatch, capsys):
+    monkeypatch.setattr(esrgan_torch, 'cuda_ok', lambda: True)
+    monkeypatch.setattr(esrgan_torch, 'SessaoTorch', lambda *a, **k: _Placa(erro=RuntimeError('no kernel image')))
+    assert esrgan_torch.sessao_gpu(str(modelo), dispositivo='cpu') is None
+    assert 'no kernel image' in capsys.readouterr().out
+    monkeypatch.setattr(esrgan_torch, 'SessaoTorch', lambda *a, **k: _Placa(saida=np.zeros((1, 3, 8, 8), np.float32)))
+    assert esrgan_torch.sessao_gpu(str(modelo), dispositivo='cpu') is None
+
+
+def test_pth_corrompido_avisa_e_nao_usa_a_placa(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(esrgan_torch, 'cuda_ok', lambda: True)
+    (tmp_path / esrgan_torch.PTH).write_bytes(b'lixo')
+    assert esrgan_torch.sessao_gpu(str(tmp_path), dispositivo='cpu') is None
+    assert 'corrompido' in capsys.readouterr().out
+
+
+def test_pth_corrompido_baixa_de_novo_quando_pode(modelo, tmp_path, monkeypatch):
+    monkeypatch.setattr(esrgan_torch, 'cuda_ok', lambda: True)
+    (tmp_path / esrgan_torch.PTH).write_bytes(b'lixo')
+
+    def baixar(destino):
+        assert not os.path.exists(destino)
+        with open(modelo / esrgan_torch.PTH, 'rb') as a, open(destino, 'wb') as b:
+            b.write(a.read())
+
+    monkeypatch.setattr(esrgan_torch, 'baixar_pth', baixar)
+    assert esrgan_torch.sessao_gpu(str(tmp_path), baixar=True, dispositivo='cpu') is not None
+
+
+def test_baixar_pth_so_grava_o_arquivo_inteiro(tmp_path, monkeypatch):
+    import urllib.request
+    destino = str(tmp_path / esrgan_torch.PTH)
+
+    def ok(url, arq):
+        assert url == esrgan_torch.MODEL_URL and not os.path.exists(destino)
+        open(arq, 'wb').write(b'modelo')
+
+    monkeypatch.setattr(urllib.request, 'urlretrieve', ok)
+    esrgan_torch.baixar_pth(destino)
+    assert open(destino, 'rb').read() == b'modelo' and os.listdir(tmp_path) == [esrgan_torch.PTH]
+
+    def corta(url, arq):
+        open(arq, 'wb').write(b'mod')
+        raise OSError('conexão caiu')
+
+    os.remove(destino)
+    monkeypatch.setattr(urllib.request, 'urlretrieve', corta)
+    with pytest.raises(OSError):
+        esrgan_torch.baixar_pth(destino)
+    assert os.listdir(tmp_path) == []
 
 
 def test_get_session_sem_placa_usa_o_onnx_no_processador(modelo, monkeypatch):

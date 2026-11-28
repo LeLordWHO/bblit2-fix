@@ -10,23 +10,34 @@ def linha(ok, txt):
     return ok
 
 
-def ampliador_na_placa(pasta, abrir=None):
-    """(ok, texto): o Real-ESRGAN abre na placa de vídeo e amplia um bloco pequeno"""
+def ampliador_na_placa(pasta, modulo=None, abrir_cpu=None, achar=None):
+    """(ok, texto): o Real-ESRGAN amplia um bloco na placa de vídeo e dá o mesmo resultado que no processador"""
     import numpy as np
-    if abrir is None:
-        import ampliar
-        abrir = ampliar._sessao_gpu
+    import ampliar
+    m = modulo or (achar or ampliar._modulo_gpu)()
+    nome = 'ampliador na placa de vídeo: '
+    if m is None:
+        return False, nome + 'falta o esrgan_torch.py em ferramentas; rode o montar_ia.bat de novo'
+    if not m.cuda_ok():
+        return False, nome + 'o PyTorch não enxerga uma placa com CUDA'
+    pth = os.path.join(pasta, m.PTH)
+    if not os.path.exists(pth):
+        return False, nome + 'falta o %s; rode o montar_ia.bat de novo' % pth
     try:
-        s = abrir(pasta)
+        s = m.sessao_gpu(pasta)
         if s is None:
-            return False, ('ampliador na placa de vídeo: indisponível (sem CUDA ou sem o RealESRGAN_x4plus_anime_6B.pth '
-                           'em %s); rode o montar_ia.bat de novo' % pasta)
-        y = s.run(None, {'input': np.zeros((1, 3, 8, 8), np.float32)})[0]
-        if y.shape != (1, 3, 32, 32):
-            return False, 'ampliador na placa de vídeo: saída com tamanho errado %s' % (y.shape,)
-        return True, 'ampliador Real-ESRGAN na %s' % s.nome
+            return False, nome + 'não abriu (veja a mensagem acima)'
+        x = np.random.default_rng(0).random((1, 3, 24, 24), dtype=np.float32)
+        y = s.run(None, {'input': x})[0]
+        if y.shape != (1, 3, 96, 96):
+            return False, nome + 'saída com tamanho errado %s' % (y.shape,)
+        ref = (abrir_cpu or (lambda: ampliar._abrir_cpu(pasta)))().run(None, {'input': x})[0]
+        d = float(np.abs(y - ref).max())
+        if d > 1e-3:
+            return False, nome + 'resultado diferente do processador (diferença máxima %.2g)' % d
+        return True, 'ampliador Real-ESRGAN na %s (igual ao processador: diferença máxima %.1g)' % (s.nome, d)
     except Exception as ex:                                      # noqa: BLE001
-        return False, 'ampliador na placa de vídeo: %s' % ex
+        return False, nome + str(ex)
 
 
 def main():

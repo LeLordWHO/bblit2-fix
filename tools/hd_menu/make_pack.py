@@ -9,7 +9,7 @@ Uso:  python make_pack.py <pasta data do jogo> <pasta bin do jogo>
 Requer: pip install numpy scipy pillow onnx onnxruntime
 As imagens geradas são do jogo: não distribua o pacote.
 """
-import argparse, os, re, sys, time, urllib.request
+import argparse, os, re, sys, time
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -17,20 +17,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from recolor import make_recolor, ring_model, radius, fill_profile, BIN
 
 import esrgan_torch
-from esrgan_torch import MODEL_URL
 
 def get_session(cache):
-    """Real-ESRGAN na placa de vídeo (PyTorch com CUDA, se houver) ou no processador (onnxruntime), mesma interface"""
+    """Real-ESRGAN na placa de vídeo (PyTorch com CUDA, se houver) ou no processador (onnxruntime), mesma interface.
+    A da placa vem com o processador de reserva: se ela falhar no meio, o pacote segue no processador."""
     s = esrgan_torch.sessao_gpu(cache, baixar=True)
     if s is not None:
         print('Real-ESRGAN na %s' % s.nome, flush=True)
-        return s
+        return esrgan_torch.SessaoComReserva(s, lambda: sessao_onnx(cache))
+    return sessao_onnx(cache)
+
+def sessao_onnx(cache):
     import onnxruntime as ort
     onnx_path = os.path.join(cache, 'anime6b.onnx')
     if not os.path.exists(onnx_path):
         pth = os.path.join(cache, esrgan_torch.PTH)
         if not os.path.exists(pth):
-            print('baixando o modelo do Real-ESRGAN...'); urllib.request.urlretrieve(MODEL_URL, pth)
+            esrgan_torch.baixar_pth(pth)
         import subprocess
         subprocess.check_call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_onnx.py'), pth, onnx_path])
     return ort.InferenceSession(onnx_path, providers=['CPUExecutionProvider'])

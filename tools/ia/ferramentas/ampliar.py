@@ -45,18 +45,25 @@ def ampliar_imagem(sessao, im, bloco=160, margem=12):
 
 def _modulo_gpu():
     """esrgan_torch.py: ao lado deste arquivo em C:\\IA\\ferramentas; no repositório, em tools/hd_menu"""
-    for pasta in (AQUI, os.path.join(AQUI, '..', '..', 'hd_menu')):
+    for pasta in (AQUI, os.path.normpath(os.path.join(AQUI, '..', '..', 'hd_menu'))):
         if os.path.exists(os.path.join(pasta, 'esrgan_torch.py')):
-            if pasta not in sys.path:
-                sys.path.insert(0, pasta)
+            if pasta not in (os.path.normpath(p) for p in sys.path):
+                sys.path.append(pasta)
             import esrgan_torch
             return esrgan_torch
     return None
 
 
+def _abrir_cpu(pasta):
+    import onnxruntime as ort
+    return ort.InferenceSession(os.path.join(pasta, MODELO), providers=['CPUExecutionProvider'])
+
+
 def _sessao_gpu(pasta):
+    """sessão na placa de vídeo, com o processador de reserva se ela falhar no meio; None sem a placa"""
     m = _modulo_gpu()
-    return m.sessao_gpu(pasta) if m else None
+    s = m.sessao_gpu(pasta) if m else None
+    return m.SessaoComReserva(s, lambda: _abrir_cpu(pasta)) if s is not None else None
 
 
 def abrir_sessao():
@@ -65,9 +72,8 @@ def abrir_sessao():
     if s is not None:
         print('ampliando na %s' % s.nome, flush=True)
         return s
-    import onnxruntime as ort
     print('ampliando no processador', flush=True)
-    return ort.InferenceSession(os.path.join(pasta, MODELO), providers=['CPUExecutionProvider'])
+    return _abrir_cpu(pasta)
 
 
 def main(argv, sessao=None):

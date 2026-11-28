@@ -27,7 +27,7 @@ rem 3. ampliador: anime6b.onnx (processador) e o .pth do Real-ESRGAN (placa de v
 copy /y "%ORIGEM%..\hd_cena\modelos\anime6b.onnx" "%DESTINO%\modelos\ampliadores\" >> "%LOG%" 2>&1
 set "PTH=%DESTINO%\modelos\ampliadores\RealESRGAN_x4plus_anime_6B.pth"
 if not exist "%PTH%" if exist "%ORIGEM%..\hd_cena\modelos\RealESRGAN_x4plus_anime_6B.pth" copy /y "%ORIGEM%..\hd_cena\modelos\RealESRGAN_x4plus_anime_6B.pth" "%PTH%" >> "%LOG%" 2>&1
-if not exist "%PTH%" powershell -NoProfile -Command "$t='%PTH%.parcial'; try { Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth' -OutFile $t; Move-Item -Force $t '%PTH%' } catch { Remove-Item -Force $t -ErrorAction SilentlyContinue; Write-Output ('FALHOU o download do .pth: ' + $_); exit 1 }" >> "%LOG%" 2>&1
+if not exist "%PTH%" powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; $t='%PTH%.parcial'; try { Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth' -OutFile $t; Move-Item -Force $t '%PTH%' } catch { Remove-Item -Force $t -ErrorAction SilentlyContinue; Write-Output ('FALHOU o download do .pth: ' + $_); exit 1 }" >> "%LOG%" 2>&1
 copy /y "%ORIGEM%..\hd_menu\esrgan_torch.py" "%DESTINO%\ferramentas\" >> "%LOG%" 2>&1
 rem 4. caminhos, LEIA-ME e ferramentas
 copy /y "%ORIGEM%caminhos.bat" "%DESTINO%\" >> "%LOG%" 2>&1
