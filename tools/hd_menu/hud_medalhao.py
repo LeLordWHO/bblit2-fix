@@ -122,9 +122,10 @@ def fill_tex_rect(info):
 
 
 # ---------------------------------------------------------------- moldura da barra
-def frame_texture(info, mirror=False):
-    """moldura nova (4x a textura da silhueta): cápsula com borda dourada e contorno escuro, vazio escuro com 5
-    divisórias; a ponta de dentro some embaixo do medalhão, a de fora é redonda. mirror = divisórias "\\"."""
+def _frame_axes(info):
+    """eixos da moldura nova (imagem 4x da silhueta, quad alargado), em px da tela em 1440: X, Y das amostras, U ao
+    longo da barra (de dentro para fora), uin (centro do medalhão em U), f1 (ponta de fora do vazio), linha e meia
+    altura do vazio da vida (ymid, hh), começo e fim do preenchimento do jogo em X (fx0, fx1)"""
     w, h = info['w'] * 4, info['h'] * 4
     px0, px1 = info['px']
     X, Y = _grid(w, h, px0 * WIDEN / 4, px1 / 4)
@@ -133,14 +134,24 @@ def frame_texture(info, mirror=False):
     fy0, fy1 = info['fill'][2] * px1, info['fill'][3] * px1
     right = info['side'] == 'right'
     xc = _medal_cx0(info) * info['w'] * px0
-    U = -X if right else X                                   # ao longo da barra, de dentro para fora
-    f1 = (-fx0 if right else fx1) + 1                        # ponta de fora do vazio
-    uin = -xc if right else xc
-    ymid, hh = (fy0 + fy1) / 2, (fy1 - fy0) / 2 + 1
+    U = -X if right else X
+    return dict(w=w, h=h, X=X, Y=Y, U=U, right=right, fx0=fx0, fx1=fx1, uin=-xc if right else xc,
+                f1=(-fx0 if right else fx1) + 1, ymid=(fy0 + fy1) / 2, hh=(fy1 - fy0) / 2 + 1)
 
-    def capsule(ext):                                        # retângulo até f1 e meia-lua de raio hh + ext depois
-        r = hh + ext
-        return (U >= uin) & (((U <= f1) & (np.abs(Y - ymid) <= r)) | (np.hypot(np.maximum(U - f1, 0), Y - ymid) <= r))
+
+def _capsule(g, ymid, hh, f1, ext):
+    """retângulo de uin até f1 e meia-lua de raio hh + ext depois (a ponta de fora redonda)"""
+    U, Y, r = g['U'], g['Y'], hh + ext
+    return (U >= g['uin']) & (((U <= f1) & (np.abs(Y - ymid) <= r)) | (np.hypot(np.maximum(U - f1, 0), Y - ymid) <= r))
+
+
+def frame_texture(info, mirror=False):
+    """moldura nova (4x a textura da silhueta): cápsula com borda dourada e contorno escuro, vazio escuro com 5
+    divisórias; a ponta de dentro some embaixo do medalhão, a de fora é redonda. mirror = divisórias "\\"."""
+    g = _frame_axes(info)
+    w, h, X, Y, U, uin, f1, ymid, hh = (g[k] for k in ('w', 'h', 'X', 'Y', 'U', 'uin', 'f1', 'ymid', 'hh'))
+    fx0, fx1 = g['fx0'], g['fx1']
+    capsule = lambda ext: _capsule(g, ymid, hh, f1, ext)
 
     rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
     _layer(rgb, a, capsule(BW + BW_OUT), _rgb('outline'), w, h)
@@ -185,6 +196,45 @@ def fill_texture(mirror=False):
 
 
 
+def _power_col(s, tb):
+    """cor da barra do poder em s (0 = ponta do medalhão, 1 = de fora) e tb (0 em cima da faixa, 1 embaixo):
+    degradê azul com o brilho em cima e um leve escuro embaixo, como o preenchimento da vida"""
+    t = np.clip(s, 0, 1)[..., None]
+    col = POWER_L * (1 - t) + POWER_R * t
+    sh = np.clip(1 - np.abs(tb - 0.22) / 0.12, 0, 1) * 0.45
+    col = col * (1 - sh[..., None]) + _rgb('shine') * sh[..., None]
+    return col * (1 - 0.18 * np.clip((tb - 0.75) / 0.25, 0, 1))[..., None]
+
+
+def power_place(info):
+    """linha do poder abaixo da linha da vida, em frações da altura da silhueta (p_<hash>.txt)"""
+    return POWER_DY_PX / (info['px'][1] * info['h'])
+
+
+def power_frame_texture(info, mirror=False):
+    """moldura da barra do poder (mesmo tamanho e mesmo quad alargado da moldura nova da silhueta): cápsula fina com
+    a borda da vida, POWER_DY_PX abaixo dela, sem divisórias; a ponta de fora termina onde a da vida termina. O
+    interior, de baixo do medalhão até o começo da faixa do jogo, já vem azul (a ponta azul): a faixa do jogo começa
+    no mesmo x da vida, e ali o medalhão já recuou. mirror não muda nada (sem divisórias); fica pela simetria."""
+    g = _frame_axes(info)
+    w, h, Y, U = g['w'], g['h'], g['Y'], g['U']
+    ymid = g['ymid'] + POWER_DY_PX
+    bh = POWER_H * BAR_H
+    hh = bh / 2 + 1
+    f1 = g['f1'] + (g['hh'] - hh)                            # ponta de fora redonda acaba onde a da vida acaba
+    rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
+    _layer(rgb, a, _capsule(g, ymid, hh, f1, BW + BW_OUT), _rgb('outline'), w, h)
+    t = (Y - (ymid - hh - BW)) / (2 * (hh + BW))
+    gold = np.where((t < 0.45)[..., None], _mix('gold_hi', 'gold', t / 0.45), _mix('gold', 'gold_lo', (t - 0.45) / 0.55))
+    _layer(rgb, a, _capsule(g, ymid, hh, f1, BW), gold, w, h)
+    inner = (np.abs(Y - ymid) <= hh) & (U >= g['uin']) & (U <= f1)
+    _layer(rgb, a, inner, _rgb('empty'), w, h)
+    start = -g['fx1'] if g['right'] else g['fx0']            # começo da faixa do jogo, em U
+    tb = (Y - (ymid - bh / 2)) / bh
+    _layer(rgb, a, inner & (U <= start), _power_col(np.zeros_like(U), tb), w, h)
+    return _to_rgba(rgb, a)
+
+
 def power_fill_texture(mirror=False):
     """preenchimento da barra do poder (512x32 = 4x 128x8, mesma faixa U0..U1 do da vida): degradê azul (POWER_L na
     ponta do medalhão -> POWER_R), brilho em cima e sem divisórias. Só uma faixa de POWER_H da altura visível, no meio
@@ -196,14 +246,9 @@ def power_fill_texture(mirror=False):
     s = X / BAR_W
     if mirror:
         s = 1 - s
-    t = np.clip(s, 0, 1)[..., None]
-    col = POWER_L * (1 - t) + POWER_R * t
     bh = POWER_H * BAR_H
     tb = (Y - (BAR_H - bh) / 2) / bh                      # 0 em cima da faixa, 1 embaixo
-    sh = np.clip(1 - np.abs(tb - 0.22) / 0.12, 0, 1) * 0.45
-    col = col * (1 - sh[..., None]) + _rgb('shine') * sh[..., None]
-    col = col * (1 - 0.18 * np.clip((tb - 0.75) / 0.25, 0, 1))[..., None]
-    rgb = _down(col, w, h)
+    rgb = _down(_power_col(s, tb), w, h)
     return _to_rgba(rgb, _down((tb >= 0) & (tb < 1), w, h), premul=False)
 
 
@@ -450,8 +495,9 @@ def _load_rgb(path):
     return np.asarray(Image.open(path).convert('RGB'))
 
 
-def preview(out_dir, frames, fills, medals, frac=4 / 6):
-    """prévia em 2560x1440 (só as duas pontas do HUD, como o mod desenha, com a barra em `frac`)"""
+def preview(out_dir, frames, fills, medals, frac=4 / 6, power=None, pfrac=0.6):
+    """prévia em 2560x1440 (só as duas pontas do HUD, como o mod desenha, com a barra em `frac`); power = (molduras
+    do poder por silhueta, preenchimentos do poder) mostra também a barra do poder em `pfrac`"""
     rows = []
     for h, info in SIL.items():
         px0, px1 = info['px']
@@ -478,6 +524,17 @@ def preview(out_dir, frames, fills, medals, frac=4 / 6):
         else:
             part = fill[:, b - int((b - a) * frac):b]; x = ox + fx1 * px0 - shown
         over(part, x, oy + fy0 * px1, shown, (fy1 - fy0) * px1)
+        if power:
+            pframes, pfills = power
+            over(pframes[h], ox - (WIDEN - 1) / 2 * W, oy, W * WIDEN, H)
+            pf = pfills[info['side'] == 'right']
+            vis = int(round(BAR_H / FILL_QH * pf.shape[0]))       # linhas que o jogo mostra (3/4 de cima)
+            pshown = full * pfrac
+            if info['side'] == 'left':
+                ppart = pf[:vis, a:a + int((b - a) * pfrac)]; px_ = ox + fx0 * px0
+            else:
+                ppart = pf[:vis, b - int((b - a) * pfrac):b]; px_ = ox + fx1 * px0 - pshown
+            over(ppart, px_, oy + fy0 * px1 + POWER_DY_PX, pshown, BAR_H)
         cx, cy, d, e = medal_place(info)
         side = d * H
         over(medals[h], ox - (e - 1) / 2 * W + cx * W * e - side / 2, oy + cy * H - side / 2, side, side)
@@ -496,7 +553,7 @@ def build_medalhao_pack(bin_dir, data_dir, sess, log=print):
     portraits = {'6153c0570df99ae9': portrait_bugs(_load_rgb(p1), sess), '3ff28889dc2f9625': portrait_taz(_load_rgb(pt), sess)}
     out = os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
     os.makedirs(out, exist_ok=True)
-    n, frames, medals = 0, {}, {}
+    n, frames, medals, pframes = 0, {}, {}, {}
     for h, info in SIL.items():
         frames[h] = frame_texture(info, mirror=info['side'] == 'right')   # divisórias como as do preenchimento do Taz
         write_bmp32(os.path.join(out, h + '.bmp'), frames[h]); n += 1
@@ -504,11 +561,17 @@ def build_medalhao_pack(bin_dir, data_dir, sess, log=print):
         write_bmp32(os.path.join(out, 'm_%s.bmp' % h), medals[h]); n += 1
         with open(os.path.join(out, 'm_%s.txt' % h), 'w') as f:
             f.write('%.4f %.4f %.4f %.3f\n' % medal_place(info))
+        pframes[h] = power_frame_texture(info, mirror=info['side'] == 'right')
+        write_bmp32(os.path.join(out, 'p_%s.bmp' % h), pframes[h]); n += 1
+        with open(os.path.join(out, 'p_%s.txt' % h), 'w') as f:
+            f.write('%.4f\n' % power_place(info))
     for h, mir in FILLS.items():
         write_bmp32(os.path.join(out, h + '.bmp'), fill_texture(mir)); n += 1
+        write_bmp32(os.path.join(out, 'q_%s.bmp' % h), power_fill_texture(mir)); n += 1
     for h, crossed in MIRRORS.items():
         write_bmp32(os.path.join(out, h + '.bmp'), watch_texture(crossed)); n += 1
-    preview(out, frames, (fill_texture(False), fill_texture(True)), medals)
+    preview(out, frames, (fill_texture(False), fill_texture(True)), medals,
+            power=(pframes, (power_fill_texture(False), power_fill_texture(True))))
     log('HUD com medalhões: %d imagens em %s' % (n, out))
     return n
 
