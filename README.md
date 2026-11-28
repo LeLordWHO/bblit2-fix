@@ -20,9 +20,9 @@ Embora tenha sido inspirado no [BBLIT Remaster](https://github.com/InLineR495/BB
 
 ## Vídeo
 
-[![Teaser do BBLIT2 Fix no YouTube](docs/teaser.jpg)](https://youtu.be/U_6izGr0n9c)
+[![Vídeo da versão 0.15 no YouTube](https://img.youtube.com/vi/6U3Ke2OkAiU/maxresdefault.jpg)](https://youtu.be/6U3Ke2OkAiU)
 
-Teaser de 55 segundos no YouTube: menus em 16:9, antes e depois com zoom nas bordas, nas letras e nos botões do controle, e o pacote HD dos menus.
+Vídeo da 0.15 (2 min 25 s): o visual de desenho animado nos personagens, as texturas do cenário remasterizadas, o HUD com medalhões, as letras novas e os menus em 16:9, cada um com antes e depois. Também há o [Shorts da 0.15](https://youtube.com/shorts/wn8yMQIpov4) e o [teaser da 0.12](https://youtu.be/U_6izGr0n9c) (menus em 16:9, antisserrilhado, letras e botões do controle).
 
 ## Antes e depois
 
