@@ -18,6 +18,7 @@
 #include "hud_math.h"
 #include "pad_cursor.h"
 #include "pad_icons.h"
+#include "glyph_adv.h"
 #include "menu_center.h"
 #include "glrec.h"
 #include "pacer.h"
@@ -7070,6 +7071,25 @@ static void install_pad_prompts(void) {
     logf_("dicas de botao: com controle conectado, as teclas viram botoes do Xbox (%s)", cfg.pad_prompts == 2 ? "icones" : "nomes");
 }
 
+// I largo (menus da Opção 1): com as letras novas, o pacote pode trazer o I 1 texel mais largo (hd\letras\i_largo.txt
+// diz quanto o avanço sobe); a tabela da fonte do jogo (um byte por caractere) ganha isso no I, i, Í e í
+static void install_wide_i(void) {
+    if (!cfg.hud_hd || !g_hud_dir) return;
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\i_largo.txt", g_dir);
+    FILE *f = fopen(p, "rb");
+    if (!f) return;
+    char b[16] = { 0 };
+    size_t n = fread(b, 1, sizeof b - 1, f); fclose(f); b[n] = 0;
+    int extra = glyph_i_extra(b);
+    if (!extra) { logf_("I largo: i_largo.txt com valor inesperado, avanco do I mantido"); return; }
+    unsigned char *adv = (unsigned char *)0x4cf370;
+    DWORD old; VirtualProtect(adv, 256, PAGE_READWRITE, &old);
+    int r = glyph_widen_i(adv, extra);
+    VirtualProtect(adv, 256, old, &old);
+    if (r > 0) logf_("I largo: avanco do I, i, I e i acentuados +%d (letras novas)", extra);
+    else logf_("I largo: tabela de avanco inesperada, mantida");
+}
+
 // debug=1: F9 passa por alcance/LOD do mod e originais (4 combinações); F11 liga/desliga os efeitos de imagem
 static void debug_keys(void) {
     static int prev2;
@@ -7275,6 +7295,7 @@ static void init(HMODULE self) {
         if (cfg.hud_hd && g_hud_dir) logf_("HUD HD: pasta hd encontrada (texturas do HUD exportadas para hd\\hud\\fonte)"); }
     install_pal_hook();
     install_pad_prompts();
+    install_wide_i();
     install_text_hook();
     menu_font_init();
     load_keymap();

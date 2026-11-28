@@ -22,6 +22,9 @@ DIGIT_ASPECT = 4.084 / 2.796     # números do HUD (quad de 86,25x126 em 1440)
 INK, SHADOW = (30, 26, 42), (0, 0, 0)
 I_OUTLINE = 0.3                # contorno do I de 3 texels: com 0,35, o miolo ficava mais fino que as pernas do N (9 px contra 11)
 I_SHADOW_ALPHA = 1.0           # sombra do I de 3 texels opaca: do lado ela só tem meia coluna e a meio-tom sumia (opção B do Night)
+I_EXTRA = 1                    # I largo: o mod dá ao I e ao Í I_AVANCO a mais na tabela de avanço do jogo (eram 4 e 6, com
+I_AVANCO = 2                   # 1 de folga contra 2 das outras letras): 1 texel a mais de letra e 1 de folga; com isso o
+                               # I tem o contorno e a sombra das outras. O pacote grava hd\letras\i_largo.txt para o mod
 WIDEN_X = 1.25                 # a Lilita é mais estreita que a letra do jogo: alarga até 25% (sem passar da original)
 # Ç de 16x32: o jogo desenha a textura num quadro de 18 linhas das letras de 16x16 (medido em capturas a 2560x1440:
 # 103,5 px contra 91,5 do O, com o mesmo topo), então cada linha dela vale 18/32 de uma linha normal. A linha de cima e a
@@ -146,7 +149,7 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
     if fit:                                                # letra do menu: o jogo a põe no espaço da original, nada passa dela
         left = x0 + FIT_MARGIN                             # o jogo mostra a textura a partir de 0,3 texel (s = 0,018)
         right = min(x1 + 0.5, w - FIT_MARGIN)              # o contorno pode usar meia coluna da sombra da original (se houver)
-        if right - left < 5:                               # letra fina (I, !): contorno mais fino, o miolo claro não some
+        if right - left < 5 and not (ch in I_FAMILY and I_EXTRA):   # letra fina (!, I sem o texel a mais): contorno mais fino
             outline = min(outline, I_OUTLINE if ch in I_FAMILY else 0.35)
             thin = ch in I_FAMILY
         outline = min(outline, 0.25 * (right - left))
@@ -160,9 +163,9 @@ def _render(ch, box, w, h, aspect, font, top, bottom, outline, shadow, inset, me
         gw = max(gw, fw * 0.7)                             # a fina (I) não deixa buraco no espaçamento do jogo
     if fit and ch in I_FAMILY and stem is not None:       # I acentuado: a caixa da original é mais larga por causa do acento;
         sl, sr = stem[0] + FIT_MARGIN, min(stem[1] + 0.5, w - FIT_MARGIN)   # a haste segue a regra do I, nas colunas dela,
-        outline = min(outline0 if sr - sl >= 5 else min(outline0, I_OUTLINE), 0.25 * (sr - sl))   # e o acento fica com a
-        thin = sr - sl < 5
-        sw = int(round(max(sr - sl - 2 * outline, 0.5 * (sr - sl)) * S))   # largura da fonte, sobre a haste
+        thin = sr - sl < 5 and not I_EXTRA                 # e o acento fica com a largura da fonte, sobre a haste
+        outline = min(min(outline0, I_OUTLINE) if thin else outline0, 0.25 * (sr - sl))
+        sw = int(round(max(sr - sl - 2 * outline, 0.5 * (sr - sl)) * S))
         a = np.asarray(m); nb = min(a.shape[0], int(round(tcap)))
         body, acc = a[a.shape[0] - nb:], a[:a.shape[0] - nb]
         bc = np.nonzero((body > 127).any(0))[0]; b0, b1 = bc.min(), bc.max() + 1
@@ -284,7 +287,9 @@ def render_glyph(ch, src, font, metrics=None, aspect=GLYPH_ASPECT):
     if ch in I_FAMILY[1:] and metrics:                     # haste de Í, Ì, Î e Ï: colunas das linhas do corpo da original
         cap, base = metrics
         stem = ink_box(src[max(0, base - cap):base])
-        stem = (stem[0], stem[2]) if stem else None
+        stem = (stem[0], stem[2] + I_EXTRA) if stem else None
+    if ch in I_FAMILY and I_EXTRA:                         # o texel a mais que o avanço novo do mod abre à direita
+        box = (box[0], box[1], min(w, box[2] + I_EXTRA), box[3])
     return _render(ch, box, w, h, aspect, font, (255, 255, 255), (206, 206, 214), 0.6, 0.5, 0.3, metrics,
                    stem=stem, ref_aspect=GLYPH_ASPECT)
 
@@ -326,6 +331,9 @@ def build_letras_pack(bin_dir, font, log=print):
                 out = render_glyph(CHARS[h], src, font, metrics.get(h) if src.shape[0] == 16 else None)
             if out is not None:
                 write_bmp32(os.path.join(out_dir, h + '.bmp'), out); n += 1
+                if CHARS[h] in I_FAMILY and I_EXTRA:       # o mod só alarga o avanço do I com o I largo no pacote
+                    with open(os.path.join(out_dir, 'i_largo.txt'), 'w') as f:
+                        f.write('%d\n' % I_AVANCO)
     hsrc, hout = os.path.join(bin_dir, 'hd', 'hud', 'fonte'), os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
     for ch, h in list(zip('0123456789', DIGITS)) + [('%', PERCENT)]:
         p = os.path.join(hsrc, h + '.bmp')

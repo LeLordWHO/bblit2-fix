@@ -240,10 +240,11 @@ def test_glyph_inside_original_box():                 # letra nova (com contorno
         src = _src(box=box)                                                        # sombra só até 1 coluna depois. O jogo
         for ch in ('D', 'I', 'M', '.', '1'):                                       # mostra a textura a partir de 0,3 texel:
             out = letras.render_glyph(ch, src, FONT, (7, 14))                      # a borda da esquerda fica depois disso
+            x1 = min(16, box[2] + (letras.I_EXTRA if ch == 'I' else 0))           # o I ganha o texel que o mod abre
             cols = np.nonzero((out[..., 3] > 16).any(0))[0]
-            assert cols.min() >= box[0] * 4 + 1 and cols.max() < (box[2] + 1) * 4, (box, ch, cols.min(), cols.max())
+            assert cols.min() >= box[0] * 4 + 1 and cols.max() < (x1 + 1) * 4, (box, ch, cols.min(), cols.max())
             body = np.nonzero((out[..., 3] > 200).any(0))[0]                       # o contorno usa no máximo meia coluna
-            assert body.max() < box[2] * 4 + 4, (box, ch, body.max())              # da sombra da original
+            assert body.max() < x1 * 4 + 4, (box, ch, body.max())                  # da sombra da original
             core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)              # e tem miolo claro (não vira mancha)
             assert core.any(), (box, ch)
 
@@ -312,7 +313,8 @@ def test_accented_i_has_outline_and_shadow_like_i():   # Í, Ì, Î e Ï (haste 
 
 @needs_lilita
 def test_thin_i_trim_only_removes_filter_tails(monkeypatch):   # o recorte da coluna do I só tira o rastro do filtro de redução
-    seen = []                                                  # (alfa baixo), nunca um pedaço do contorno ou da sombra
+    monkeypatch.setattr(letras, 'I_EXTRA', 0)                  # (alfa baixo), nunca um pedaço do contorno ou da sombra; vale
+    seen = []                                                  # para o I estreito (sem o avanço novo do mod)
     orig = letras._trim_column
 
     def spy(rgba, c0, c1):
@@ -340,3 +342,56 @@ def test_box_at_right_edge_keeps_outline():            # tinta até a última co
     dark = (out[..., 3] > 128) & (out[..., :3].max(-1) < 90)
     assert np.nonzero(dark.any(0))[0].max() > np.nonzero(core.any(0))[0].max()
     assert np.nonzero((out[..., 3] > 200).any(0))[0].max() < round((16 - letras.FIT_MARGIN) * 4)  # o jogo corta em 0,982
+
+
+# ---- I largo: o mod dá ao I (e ao Í) 2 de avanço a mais na tabela do jogo, como as outras letras têm: 1 texel a mais
+# de letra e 1 de folga. A letra nova usa esse texel com o contorno e a sombra das outras (o Night achou o I fino).
+
+def test_i_largo_usa_o_texel_que_o_mod_da():
+    assert letras.I_EXTRA == 1
+    out = letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14))
+    body = np.nonzero((out[..., 3] > 200).any(0))[0]
+    assert 4 * 4 <= body.max() < 4 * 4 + 4, body.max()                   # contorno até a meia coluna depois do texel novo
+    tudo = np.nonzero((out[..., 3] > 16).any(0))[0]
+    assert tudo.max() < (4 + 1) * 4, tudo.max()                           # sombra até 1 coluna depois (sobra 1 de folga)
+
+
+def test_i_largo_tem_miolo_das_pernas_das_outras():
+    out = letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14))
+    core = (out[..., 3] > 200) & (out[..., :3].min(-1) >= 100)            # meia altura do miolo (225): a borda conta
+    widths = [np.ptp(np.nonzero(r)[0]) + 1 for r in core if r.any()]
+    assert np.median(widths) >= 3 * 4, np.median(widths)                  # 3 texels (o estreito dava 2,6: 11 px)
+
+
+def test_i_largo_tem_contorno_e_sombra_iguais_aos_das_outras():
+    i = _dark_bands(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14)))
+    l = _dark_bands(letras.render_glyph('L', _src(box=(0, 7, 10, 14)), FONT, (7, 14)))
+    assert i[0] >= l[0] and all(abs(a - b) <= 1 for a, b in zip(i, l)), (i, l)   # o contorno fino de 0,3 acabou
+    out = letras.render_glyph('I', _src(box=(0, 7, 3, 14)), FONT, (7, 14))        # e a sombra é a meio-tom das outras
+    a = out[..., 3]
+    core = (a > 200) & (out[..., :3].min(-1) > 150)
+    ys, xs = np.nonzero(core); y = int(np.median(ys)); c = np.nonzero(core[y])[0]
+    lado = a[y, c.max() + 1 + 3:c.max() + 1 + 6]                                  # depois do contorno (0,6 = 2,4 px)
+    assert 60 < lado.max() < 180, lado
+
+
+@needs_lilita
+def test_i_acentuado_largo_como_o_i():
+    def miolo(out):
+        core = (out[..., 3] > 200) & (out[..., :3].min(-1) > 150)
+        return np.median([np.ptp(np.nonzero(r)[0]) + 1 for r in core[46:54] if r.any()])
+    wi = miolo(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), ACC_FONT, (7, 14)))
+    for ch, acc in (('Í', (0, 4)), ('Î', (0, 6))):
+        out = letras.render_glyph(ch, _accented(0, acc), ACC_FONT, (7, 14))
+        assert abs(miolo(out) - wi) <= 2 and miolo(out) >= 11, (ch, miolo(out), wi)
+        b, i = _dark_bands(out), _dark_bands(letras.render_glyph('I', _src(box=(0, 7, 3, 14)), ACC_FONT, (7, 14)))
+        assert all(abs(x - y) <= 1 for x, y in zip(b, i)), (ch, b, i)
+
+
+def test_pacote_avisa_o_mod_do_i_largo():
+    with tempfile.TemporaryDirectory() as d:
+        fl = os.path.join(d, 'hd', 'letras', 'fonte'); os.makedirs(fl)
+        h_i = next(h for h, c in letras.CHARS.items() if c == 'I')
+        hud.write_bmp32(os.path.join(fl, h_i + '.bmp'), _src(box=(0, 7, 3, 14)))
+        letras.build_letras_pack(d, FONT, log=lambda *a: None)
+        assert open(os.path.join(d, 'hd', 'letras', 'i_largo.txt')).read().strip() == '2'   # avanço a mais
