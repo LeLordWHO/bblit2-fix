@@ -59,7 +59,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 
 ---
 
-### Tarefa 1: dump e receita
+### Task 1: dump e receita
 
 **Arquivos:**
 - Criar: `tools/hd_cena/dump.py`, `tools/hd_cena/receita.py`, `tools/hd_cena/test_dump.py`,
@@ -97,7 +97,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 - [ ] **Passo 4:** rodar de novo. Esperado: 7 passam.
 - [ ] **Passo 5:** commit "B4: leitura do texdump e receita".
 
-### Tarefa 2: classificação e acabamento
+### Task 2: classificação e acabamento
 
 **Arquivos:**
 - Criar: `tools/hd_cena/classifica.py`, `tools/hd_cena/acabamento.py`, `tools/hd_cena/test_classifica.py`,
@@ -159,7 +159,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 - [ ] **Passo 4:** rodar de novo. Esperado: todos passam.
 - [ ] **Passo 5:** commit "B4: classificação, acabamento e emenda".
 
-### Tarefa 3: gerador e comandos `extrair`, `gerar`, `aplicar`
+### Task 3: gerador e comandos `extrair`, `gerar`, `aplicar`
 
 **Arquivos:**
 - Criar: `tools/hd_cena/gerador.py`, `tools/hd_cena/cena.py`, `tools/hd_cena/test_cena.py`
@@ -219,7 +219,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 - [ ] **Passo 4:** rodar de novo. Esperado: passam.
 - [ ] **Passo 5:** commit "B4: gerador e comandos extrair, gerar e aplicar".
 
-### Tarefa 4: folhas para as descrições
+### Task 4: folhas para as descrições
 
 **Arquivos:**
 - Criar: `tools/hd_cena/folhas.py`, `tools/hd_cena/test_folhas.py`
@@ -247,7 +247,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 - [ ] **Passo 4:** rodar. Esperado: passam.
 - [ ] **Passo 5:** commit "B4: folhas para as descrições".
 
-### Tarefa 5: página de escolha
+### Task 5: página de escolha
 
 **Arquivos:**
 - Criar: `tools/hd_cena/pagina.py`, `tools/hd_cena/pagina.html`, `tools/hd_cena/test_pagina.py`
@@ -295,7 +295,7 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 - [ ] **Passo 4:** rodar. Esperado: passam.
 - [ ] **Passo 5:** commit "B4: página de escolha".
 
-### Tarefa 6: no PC do Night, as 8 texturas do B2
+### Task 6: no PC do Night, as 8 texturas do B2
 
 **Arquivos:**
 - Criar:
@@ -325,11 +325,13 @@ gerador falso, e o real só roda no PC do Night. A página é um servidor `http.
 - [ ] **Passo 6:** trazer `receita.json` para `tools/hd_cena/receita.json` e fazer commit "B4: ferramenta no PC e as 8
   texturas do B2" (README, `.bat` e receita).
 
-### Tarefa 7: primeira rodada
+### Task 7: primeira rodada
 
 - [ ] **Passo 1:** `folhas`. Escrevo as descrições por folha (`respostas_NN.json`), marcando `texto`, `personagem` e
   `animada`, e rodo `ler_descricoes`.
 - [ ] **Passo 2:** combinar com o Night uma noite sem jogo nem Steam. Rodar `gerar.bat`. Esperado: no log, todas as
   descrições com Fiel e klein, e as que avisam emenda listadas.
-- [ ] **Passo 3:** trazer a receita e fazer commit "B4: primeira rodada (descrições e sementes)". A curadoria em si é o
+- [ ] **Passo 3:** rodar `aplicar`. Ele grava os BMPs das texturas que já começam com a Fiel (placas, personagens e
+  animações) e não roda o klein para elas. Esperado: no log, quantos BMPs foram gravados e nenhum "sem a candidata".
+- [ ] **Passo 4:** trazer a receita e fazer commit "B4: primeira rodada (descrições e sementes)". A curadoria em si é o
   B5.

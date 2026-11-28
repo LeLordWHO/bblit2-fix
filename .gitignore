@@ -8,3 +8,5 @@ build/
 tools/hd_menu/cache/
 __pycache__/
 .superpowers/
+tools/hd_cena/trabalho/
+tools/hd_cena/modelos/

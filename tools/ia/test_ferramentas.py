@@ -1,0 +1,120 @@
+"""ferramentas da pasta C:\\IA: o ampliador e o redesenho, com modelos falsos (os reais só existem no PC do Night)"""
+import os, sys
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ferramentas'))
+import ampliar, redesenhar
+
+
+class SessaoFalsa:
+    """faz o papel do anime6b.onnx: 4x por repetição de pixel, mesma entrada e saída (1, 3, h, w) em 0..1"""
+    def __init__(self):
+        self.blocos = 0
+
+    def run(self, _, entrada):
+        self.blocos += 1
+        x = entrada['input']
+        return [np.repeat(np.repeat(x, 4, axis=2), 4, axis=3)]
+
+
+def _img(w, h, alfa=None, semente=0):
+    a = np.random.default_rng(semente).integers(0, 256, (h, w, 3), dtype=np.uint8)
+    if alfa is None:
+        return Image.fromarray(a, 'RGB')
+    return Image.fromarray(np.dstack([a, np.full((h, w), alfa, np.uint8)]), 'RGBA')
+
+
+def test_saida_do_ampliador_fica_ao_lado():
+    assert ampliar.saida(os.path.join('pasta', 'pedra.jpg')) == os.path.join('pasta', 'pedra_4x.png')
+
+
+def test_amplia_4x_sem_transparencia():
+    im = _img(10, 7)
+    r = ampliar.ampliar_imagem(SessaoFalsa(), im)
+    assert r.mode == 'RGB' and r.size == (40, 28)
+    assert np.array_equal(np.asarray(r), np.repeat(np.repeat(np.asarray(im), 4, 0), 4, 1))
+
+
+def test_transparencia_ampliada_a_parte():
+    a = np.asarray(_img(8, 8, alfa=255)).copy()
+    a[:4, :, 3] = 0
+    r = np.asarray(ampliar.ampliar_imagem(SessaoFalsa(), Image.fromarray(a, 'RGBA')))
+    assert r.shape == (32, 32, 4)
+    assert (r[:16, :, 3] == 0).all() and (r[16:, :, 3] == 255).all()
+
+
+def test_blocos_montam_a_imagem_inteira():
+    im = _img(50, 37)
+    s = SessaoFalsa()
+    r = ampliar.ampliar_imagem(s, im, bloco=16, margem=4)
+    assert s.blocos == 4 * 3
+    assert np.array_equal(np.asarray(r), np.repeat(np.repeat(np.asarray(im), 4, 0), 4, 1))
+
+
+def test_um_arquivo_ruim_nao_para_os_outros(tmp_path, capsys):
+    bom = tmp_path / 'bom.png'; _img(6, 6).save(bom)
+    codigo = ampliar.main([str(tmp_path / 'nao_existe.png'), str(bom)], sessao=SessaoFalsa())
+    assert codigo == 1
+    assert Image.open(tmp_path / 'bom_4x.png').size == (24, 24)
+    assert 'nao_existe.png' in capsys.readouterr().out
+
+
+def test_sem_arquivos_mostra_o_uso(capsys):
+    assert ampliar.main([], sessao=SessaoFalsa()) == 2
+    assert 'Uso' in capsys.readouterr().out
+
+
+class PipeFalso:
+    def __init__(self):
+        self.chamadas = []
+
+    def __call__(self, **k):
+        self.chamadas.append(k)
+
+        class R:
+            images = [Image.new('RGB', (k['width'], k['height']), (10, 20, 30))]
+        return R()
+
+
+class Semente:
+    def __init__(self, s):
+        self.semente = s
+
+
+def test_tamanho_do_redesenho():
+    assert redesenhar.tamanho(32, 32) == (1024, 1024)
+    assert redesenhar.tamanho(64, 32) == (1024, 512)
+    assert redesenhar.tamanho(100, 30) == (1024, 304)
+    assert redesenhar.tamanho(30, 100) == (304, 1024)
+    assert redesenhar.tamanho(1000, 5) == (1024, 16)
+
+
+def test_saida_do_redesenho_tem_a_semente():
+    assert redesenhar.saida(os.path.join('p', 'casa.png'), 77) == os.path.join('p', 'casa_klein_77.png')
+
+
+def test_redesenha_com_os_ajustes_do_remaster(tmp_path):
+    p = tmp_path / 'casa.png'; _img(64, 32).save(p)
+    pipe = PipeFalso()
+    assert redesenhar.main([str(p), 'a small house', '7'], pipe=pipe, gerador=Semente) == 0
+    k = pipe.chamadas[0]
+    assert k['prompt'] == 'a small house' and (k['width'], k['height']) == (1024, 512)
+    assert k['guidance_scale'] == 1.0 and k['num_inference_steps'] == 4
+    assert k['image'].size == (1024, 512) and k['image'].mode == 'RGB'
+    assert k['generator'].semente == 7
+    assert Image.open(tmp_path / 'casa_klein_7.png').size == (1024, 512)
+
+
+def test_sem_semente_sorteia_e_mostra(tmp_path, capsys):
+    p = tmp_path / 'casa.png'; _img(16, 16).save(p)
+    assert redesenhar.main([str(p), 'a house'], pipe=PipeFalso(), gerador=Semente) == 0
+    out = capsys.readouterr().out
+    feitos = [f for f in os.listdir(tmp_path) if f.startswith('casa_klein_')]
+    assert len(feitos) == 1
+    assert feitos[0][len('casa_klein_'):-4] in out
+
+
+def test_redesenho_sem_descricao_mostra_o_uso(capsys):
+    assert redesenhar.main(['so_imagem.png'], pipe=PipeFalso(), gerador=Semente) == 2
+    assert 'Uso' in capsys.readouterr().out
