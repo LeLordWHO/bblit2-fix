@@ -1,9 +1,10 @@
+#include <math.h>
 #include "pad_icons.h"
 // ✕ □ △ ○ do PS1 ficam em 0xac-0xaf na tabela de glifos do jogo (0x4cf270: glifos 103-106); R1 0x10, L1 0x12,
 // Esc 0x13 e "START" 0x0b. LT e RT não têm símbolo na fonte.
 static const unsigned char k_char[BTN_N] = { 0xac, 0xaf, 0xad, 0xae, 0x12, 0x10, 0, 0, 0x13, 0x0b };
 unsigned char pad_icon_char(int btn) { return btn >= 0 && btn < BTN_N ? k_char[btn] : 0; }
-// Quadros em que o jogo desenha esses glifos na tela (2560x1440; medidos nos anéis das capturas e com o F10):
+// Quadros em que o jogo desenha esses glifos na tela (2560x1440; medidos nos anéis das capturas):
 // ícones do PS1 32x32 -> ~72,8x98 px, Enter/Esc 32x16 -> 101x90 px, "START" 64x16 -> 176x90 px, todos a partir do
 // topo das letras. As letras (16x16 -> 56x90) têm o miolo de 40 px centrado a 60 px do topo. Todo botão sai
 // redondo na tela, com 60 px de diâmetro e centrado na altura das letras.
@@ -27,4 +28,18 @@ int pad_icon_geom(int btn, int w, int h, ICON_GEOM *g) {
 int pad_icon_advance(int btn) { return btn == BTN_BACK ? 17 : 0; }
 int pad_menu_back(unsigned now, unsigned prompt_tick) {
     return prompt_tick != 0 && (unsigned)(now - prompt_tick) < 300u;
+}
+
+void pad_button_shade(float dx, float dy, const float col[3], float out[4]) {
+    float d = sqrtf(dx * dx + dy * dy);
+    if (d > 1) { out[0] = out[1] = out[2] = out[3] = 0; return; }
+    out[3] = 1;
+    if (d > 0.9f) { out[0] = 0.10f; out[1] = 0.08f; out[2] = 0.12f; return; }    // contorno escuro
+    float k = 1.18f - 0.36f * (dy + 1) / 2;                                       // mais claro em cima
+    if (d > 0.8f) k *= 0.82f;                                                    // aro um pouco mais escuro
+    float gx = dx / 0.62f, gy = (dy + 0.45f) / 0.30f, gl = gx * gx + gy * gy <= 1 ? 0.38f * (1 - gy * gy * 0.5f) : 0;
+    for (int i = 0; i < 3; i++) {
+        float v = col[i] * k; if (v > 1) v = 1;
+        out[i] = v + (1 - v) * gl;                                                // brilho em cima
+    }
 }

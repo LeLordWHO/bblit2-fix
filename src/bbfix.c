@@ -18,23 +18,30 @@
 #include "hud_math.h"
 #include "pad_cursor.h"
 #include "pad_icons.h"
+#include "glyph_adv.h"
 #include "menu_center.h"
-#include "stick_shape.h"
 #include "glrec.h"
 #include "pacer.h"
 #include "interp.h"
 #include "coloradj.h"
+#include "vastate.h"
+#include "toon.h"
+#include "menu16.h"
+#include "load16.h"
+#include "som16.h"
+#include "ctl16.h"
+#include "logkeep.h"
+#include "gamelog.h"
+#include "fx.h"
+#include "glnames.h"
+#include "cena.h"
 
 #define FIX_VERSION "0.14"
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, hud_probe, center_menus, hud_hd, hud_shadow, fps, fps_jump;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 0, 1, 1, 45, 0, 500 };
-// joystick analógico [pad]: o controle XInput oferecido ao jogo como joystick do DirectInput (live = o jogo abriu)
-static struct { int on, partner, dead, start, outer, outer_r, live; } aj = { 0, 0, 10, 20, 95, 90, 0 };
-// analógico direito no pacote do PS1 (bytes 4/5), escrito por xj_GetDeviceState e lido pelo bbfix_rs_stub
-volatile unsigned char bbfix_rx = 0x7f, bbfix_ry = 0x7f;
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs, hd_scene;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30, 1 };
 // pós-processamento [postfx]: valores em %
 static struct { int on, bloom, threshold, sharpen, saturation, contrast, vignette, brightness; } fx = { 1, 25, 70, 40, 110, 105, 20, 100 };
 
@@ -65,6 +72,22 @@ static void load_config(void) {
     cfg.vsync     = ini_int("video", "vsync", 1);
     cfg.fps       = ini_int("video", "fps", 0);
     cfg.fps_jump  = ini_int("video", "fps_jump", 500);
+    cfg.toon_outline  = ini_int("toon", "outline", 1) != 0;
+    cfg.toon_width    = ini_int("toon", "outline_width", 2);
+    if (cfg.toon_width < 1) cfg.toon_width = 1; else if (cfg.toon_width > 6) cfg.toon_width = 6;
+    cfg.toon_strength = ini_int("toon", "outline_strength", 85);
+    if (cfg.toon_strength < 0) cfg.toon_strength = 0; else if (cfg.toon_strength > 100) cfg.toon_strength = 100;
+    if (!cfg.toon_strength) cfg.toon_outline = 0;
+    cfg.toon_volume   = ini_int("toon", "volume", 60);
+    if (cfg.toon_volume < 0) cfg.toon_volume = 0; else if (cfg.toon_volume > 100) cfg.toon_volume = 100;
+    cfg.toon_rim      = ini_int("toon", "rim", 30);
+    if (cfg.toon_rim < 0) cfg.toon_rim = 0; else if (cfg.toon_rim > 100) cfg.toon_rim = 100;
+    cfg.toon_contact  = ini_int("toon", "contact_shadows", 0);   // 28/11: desligadas por padrão, em teste
+    if (cfg.toon_contact < 0) cfg.toon_contact = 0; else if (cfg.toon_contact > 100) cfg.toon_contact = 100;
+    cfg.toon_contact_r = ini_int("toon", "contact_radius", 120);
+    if (cfg.toon_contact_r < 10) cfg.toon_contact_r = 10; else if (cfg.toon_contact_r > 400) cfg.toon_contact_r = 400;
+    cfg.toon_bounce   = ini_int("toon", "bounce_light", 40);    // 0.15: luz rebatida (cor do que está perto)
+    if (cfg.toon_bounce < 0) cfg.toon_bounce = 0; else if (cfg.toon_bounce > 100) cfg.toon_bounce = 100;
     cfg.xinput    = ini_int("pad", "xinput", 1);
     cfg.unlock_joy= ini_int("pad", "unlock_dinput_joystick", 0);
     cfg.a_enter   = ini_int("pad", "a_is_enter", 1);
@@ -76,7 +99,6 @@ static void load_config(void) {
     cfg.game_res  = ini_int("video", "native_res", 1);
     cfg.background = ini_int("video", "background", 1);
     cfg.debug     = ini_int("fix", "debug", 0);
-    cfg.hud_probe = ini_int("debug", "hud_probe", 0);
     cfg.center_menus = ini_int("game", "center_menus", 1);
     cfg.inv_stick = ini_int("pad", "invert_camera_stick", 1);
     cfg.inv_trig  = ini_int("pad", "invert_camera_triggers", 1);
@@ -85,6 +107,7 @@ static void load_config(void) {
     if (cfg.ssaa < 1) cfg.ssaa = 1;
     if (cfg.ssaa > 4) cfg.ssaa = 4;
     cfg.mipmaps   = ini_int("video", "mipmaps", 1);
+    cfg.video_scene = ini_int("video", "color_adjust_scene", 1);   // 0.15: menu Vídeo no fim da cena (rosto da Vovó)
     cfg.aniso     = ini_int("video", "anisotropy", 16);
     cfg.actor_dist = ini_int("video", "object_distance", 200);
     if (cfg.actor_dist < 100) cfg.actor_dist = 100;
@@ -95,7 +118,9 @@ static void load_config(void) {
     if (cfg.lod_dist > 1000) cfg.lod_dist = 1000;
     cfg.force_gl  = ini_int("video", "force_opengl", 1);
     cfg.dump_tex  = ini_int("fix", "dump_textures", 0);
+    cfg.keep_logs = ini_int("fix", "keep_logs", 30);   // logs das sessões anteriores em bin\logs (0 = não guarda)
     cfg.hd_tex    = ini_int("video", "hd_textures", 1);
+    cfg.hd_scene  = ini_int("video", "hd_scene", 1);   // B6: texturas do cenário de hd\cena
     cfg.menu_fill = ini_int("video", "menu_fill", 3);
     cfg.menu_hd = ini_int("video", "menu_hd", 1);
     cfg.hud_hd = ini_int("video", "hud_hd", 1);
@@ -116,12 +141,6 @@ static void load_config(void) {
     CLAMP_(fx.bloom, 0, 100); CLAMP_(fx.threshold, 0, 100); CLAMP_(fx.sharpen, 0, 100);
     CLAMP_(fx.saturation, 0, 200); CLAMP_(fx.contrast, 50, 150); CLAMP_(fx.vignette, 0, 100);
     CLAMP_(fx.brightness, 50, 200);
-    aj.on      = ini_int("pad", "analog_joystick", 0);
-    aj.partner = ini_int("pad", "right_stick_partner", 0);
-    aj.dead    = ini_int("pad", "analog_deadzone", 10);  CLAMP_(aj.dead, 3, 60);
-    aj.start   = ini_int("pad", "analog_start", 20);     CLAMP_(aj.start, 0, 60);
-    aj.outer   = ini_int("pad", "analog_outer", 95);     CLAMP_(aj.outer, aj.dead + 10, 100);
-    aj.outer_r = ini_int("pad", "analog_outer_right", 90); CLAMP_(aj.outer_r, aj.dead + 10, 100);
     if (cfg.draw_dist < 50) cfg.draw_dist = 50;
     if (cfg.draw_dist > 400) cfg.draw_dist = 400;
 }
@@ -137,6 +156,69 @@ static int patch_bytes(DWORD va, const char *expect, int n, const char *repl) {
     FlushInstructionCache(GetCurrentProcess(), p, n);
     logf_("patch %08lx aplicado", va);
     return 1;
+}
+
+// ---------------------------------------------------------------- mensagens de depuração do próprio jogo
+// O printf de depuração do jogo (0x40ae00, 164 chamadas: "Last Texture id to high", "Nombre de textures loadees",
+// "SoundFXBuffer too small"...) e o aviso de erro (0x40aca0) foram compilados vazios. Com debug=1 o mod os desvia para
+// o log. O texto do formato só é lido se estiver nos dados do exe, e cada %s só até onde a memória pode ser lida
+// (VirtualQuery: IsBadStringPtrA provocaria exceções que o tratador de quedas do mod registraria como se fossem do jogo).
+static int mem_readable_len(const char *p, int want) {   // quantos dos `want` bytes a partir de p podem ser lidos
+    int got = 0;
+    while (got < want) {
+        MEMORY_BASIC_INFORMATION mi;
+        if (!VirtualQuery(p + got, &mi, sizeof mi) || mi.State != MEM_COMMIT || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS))
+            || !(mi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE
+                               | PAGE_EXECUTE_WRITECOPY)))
+            break;
+        got += (int)((const char *)mi.BaseAddress + mi.RegionSize - (p + got));
+    }
+    return got < want ? got : want;
+}
+static const char *gl_text_ok(const char *s) {        // texto que pode ser lido até o zero ou até GL_STR_MAX letras
+    if ((size_t)s < 0x10000) return NULL;
+    int n = mem_readable_len(s, GL_STR_MAX);
+    return n == GL_STR_MAX || (n > 0 && memchr(s, 0, n)) ? s : NULL;
+}
+static const char *gl_str_at(unsigned a) { return gl_text_ok((const char *)(size_t)a); }
+#define GAME_LOG_MAX 3000        // linhas do jogo no log, no total
+#define GAME_LOG_PER_FMT 100     // linhas de uma mesma mensagem (a mesma frase em todo quadro não tapa as outras)
+static struct { DWORD fmt; int n; } g_gl_tab[256];
+static int g_gl_n, g_gl_rep; static char g_gl_last[256];
+static void game_log_flush(void) {                     // repetições pendentes da última mensagem
+    if (g_gl_rep) { logf_("jogo: (a anterior mais %d vez(es))", g_gl_rep); g_gl_rep = 0; }
+}
+static void game_say(const char *tag, const char *fmt, const unsigned *args) {
+    DWORD a = (DWORD)(size_t)fmt;
+    if (a < 0x481000 || a >= 0x640000 || g_gl_n >= GAME_LOG_MAX) return;   // o jogo também chama 0x40ae00 com números
+    EnterCriticalSection(&g_lock);
+    int i, h = (int)((a >> 2) & 255);
+    for (i = 0; i < 256 && g_gl_tab[(h + i) & 255].fmt && g_gl_tab[(h + i) & 255].fmt != a; i++) ;
+    int slot = (h + i) & 255;
+    if (i < 256 && g_gl_tab[slot].n <= GAME_LOG_PER_FMT && gl_text_ok(fmt)) {
+        char buf[256]; int len = gl_format(buf, sizeof buf, fmt, args, 8, gl_str_at);
+        while (len > 0 && buf[len - 1] == ' ') buf[--len] = 0;    // o \n do fim vira espaço no formatador
+        if (len && !strcmp(buf, g_gl_last)) g_gl_rep++;
+        else if (len) {
+            game_log_flush();
+            snprintf(g_gl_last, sizeof g_gl_last, "%s", buf);
+            g_gl_tab[slot].fmt = a;
+            if (++g_gl_tab[slot].n > GAME_LOG_PER_FMT)
+                logf_("jogo: (\"%.40s\" repetida demais; as próximas dela ficam fora do log)", buf);
+            else logf_("jogo%s: %s", tag, buf);
+            if (++g_gl_n == GAME_LOG_MAX) logf_("jogo: (limite de %d linhas do jogo no log atingido)", GAME_LOG_MAX);
+        }
+    }
+    LeaveCriticalSection(&g_lock);
+}
+static void __cdecl game_dbg(const char *fmt, ...) { game_say("", fmt, (const unsigned *)(&fmt + 1)); }
+static int __cdecl game_err(const char *msg, ...) { game_say(" (erro)", msg, (const unsigned *)(&msg + 1)); return 1; }
+static void game_log_install(void) {
+    char j[5]; DWORD rel;
+    j[0] = (char)0xE9; rel = (DWORD)(ULONG_PTR)game_dbg - (0x40ae00 + 5); memcpy(j + 1, &rel, 4);
+    patch_bytes(0x40ae00, "\xc3\x90\x90\x90\x90", 5, j);
+    j[0] = (char)0xE9; rel = (DWORD)(ULONG_PTR)game_err - (0x40aca0 + 5); memcpy(j + 1, &rel, 4);
+    patch_bytes(0x40aca0, "\xb8\x01\x00\x00\x00", 5, j);
 }
 
 static DWORD crc32_buf(DWORD crc, const BYTE *p, size_t n) {
@@ -300,8 +382,37 @@ static PFN_wglGetProc r_wglGetProcAddress;
 
 static int n_vp, n_sc, n_or, n_fr, n_lm, n_rp, n_ct, n_dp;
 static GLenum g_mode = GL_MODELVIEW;
-static void fp_add(int type, int mode, DWORD ptr, DWORD ret, const float *f, int nf);
-enum { FP_ORTHO_ = 4, FP_VIEWPORT_ = 5, FP_CLEAR_ = 6, FP_ENABLE_ = 8, FP_DISABLE_ = 9 };   // = FP_* da medição dos 60 fps
+// estabilidade (0.16, G0): com debug=1, a saída de depuração do OpenGL (KHR_debug) registra cada erro com o texto do
+// driver e o trecho em que o mod estava (g_where: "jogo" = desenho do próprio jogo)
+static const char *g_where = "jogo";
+static void APIENTRY gl_debug_cb(GLenum src, GLenum type, GLuint id, GLenum sev, GLsizei len, const char *msg, const void *u) {
+    (void)src; (void)len; (void)u;
+    if (type != 0x824C && sev != 0x9146) return;      // GL_DEBUG_TYPE_ERROR ou GL_DEBUG_SEVERITY_HIGH
+    static struct { GLuint id; const char *where; int n; } seen[48]; static int ns, total;
+    int k = 0;
+    for (; k < ns; k++) if (seen[k].id == id && seen[k].where == g_where) break;
+    if (k == ns) { if (ns >= 48) return; seen[ns].id = id; seen[ns].where = g_where; seen[ns].n = 0; ns++; }
+    if (seen[k].n++ >= 3 || total >= 60) return;      // até 3 por (erro, trecho)
+    total++;
+    void *bt[6] = { 0 }; USHORT nb = RtlCaptureStackBackTrace(1, 6, bt, NULL);
+    char st[160] = ""; int o = 0;
+    for (USHORT i = 0; i < nb && o < 140; i++) o += snprintf(st + o, sizeof st - o, " %p", bt[i]);
+    logf_("GL debug [%s] id %u: %s | pilha:%s", g_where, id, msg ? msg : "?", st);
+}
+static HGLRC g_dbg_rc;                               // contexto com a saída de depuração ligada
+static void gl_debug_on(void) {                      // uma vez por contexto, com debug=1
+    HGLRC rc = wglGetCurrentContext();
+    if (!cfg.debug || !rc || rc == g_dbg_rc) return;
+    g_dbg_rc = rc;
+    PROC (WINAPI *gp)(LPCSTR) = r_wglGetProcAddress;
+    if (!gp && g_gl) gp = (void *)GetProcAddress(g_gl, "wglGetProcAddress");
+    void (APIENTRY *cb)(void *, const void *) = gp ? (void *)gp("glDebugMessageCallback") : NULL;
+    if (!cb && gp) cb = (void *)gp("glDebugMessageCallbackARB");
+    if (!cb) { logf_("estabilidade: sem KHR_debug neste driver (so a contagem de erros)"); return; }
+    cb((void *)gl_debug_cb, NULL);
+    glEnable(0x92E0); glEnable(0x8242);               // GL_DEBUG_OUTPUT, GL_DEBUG_OUTPUT_SYNCHRONOUS
+    logf_("estabilidade: saida de depuracao do OpenGL ligada (erros no log, com o trecho do mod)");
+}
 // ---------------------------------------------------------------- 60 fps (etapa 1): instantâneo do desenho do tick
 // Com [video] fps > 30, os ganchos gravam cada comando de desenho do jogo (argumentos crus, antes das camadas do mod).
 // Na espera do jogo, o instantâneo é repetido pelos mesmos ganchos nos quadros extras (Task 4). fps=30: nada disso roda.
@@ -311,6 +422,21 @@ static int g_prev_ok, g_pair_ok;        // A completo; par A, B válido para int
 static LONGLONG g_show_t, g_prev_t;     // QPC do fim de B e de A
 static DWORD g_show_tick, g_prev_tick;  // contador de ticks do jogo ([0x4d0708]) em B e em A
 static int g_rec_on, g_replaying, g_rec_ok, g_rec_bad, g_rec_draws;   // gravando; repetindo agora; instantâneo pronto; invalidado
+static int g_extra_on;   // quadros extras (fps > 30); sem eles a gravação pode servir só ao contorno
+static int toon_light_on(void) { return cfg.toon_contact || cfg.toon_bounce; }   // passe da luz: contato e rebatida
+static void toon_light_off(void) { cfg.toon_contact = cfg.toon_bounce = 0; }
+static int toon_on(void) { return cfg.toon_outline || cfg.toon_volume || cfg.toon_rim || toon_light_on(); }   // Projeto A: algum efeito que precisa da gravação
+static int toon_pre_on(void) { return cfg.toon_outline || toon_light_on(); }   // contorno ou luz da cena: pré-passe e FBO
+// distância focal nas unidades da tela: o motor projeta com K = [0x639eb4] (400, em pixels da base 512x240 do
+// PlayStation) e a matriz da câmera já vem na escala da tela, sx = [0x639ef0] (largura 4:3 / 512; a linha de y traz a
+// correção de aspecto). Com K sozinho, o lado sai sx vezes maior que a profundidade e as formas "achatam".
+static float toon_keff(void) {
+    float K = *(volatile float *)0x639eb4, sx = *(volatile float *)0x639ef0;
+    float k = K * (sx > 0.1f && sx < 100 ? sx : 1.0f);
+    static float last;
+    if (k != last && cfg.debug) { last = k; logf_("volume e sombras: K %.0f x escala %.3f = %.0f", K, sx, k); }
+    return k;
+}
 static void rec(unsigned op, unsigned u0, unsigned u1, unsigned u2, const double *d, int nd) {
     if (!g_rec_on || g_replaying) return;
     unsigned u[3] = { u0, u1, u2 };
@@ -328,10 +454,13 @@ static void rec_col(double r, double g, double b, double a) { double d[4] = { r,
 static unsigned g_tag_k0[TAG_CAP], g_tag_k1[TAG_CAP], g_tag_fr[TAG_CAP], g_tag_frame = 1;
 static int g_tag_on;
 static DWORD g_tag_list[TAG_CAP]; static int g_tag_n;   // posições marcadas neste quadro
+// medição A1 (debug F2, 3º estado): de onde veio cada posição do pool (cenário, peça de malha por local de chamada, sprite)
+static unsigned char g_tag_cls[TAG_CAP], g_tag_cur_cls;
+static long g_cls_pieces[TOON_CLS_N];   // peças de malha marcadas por local de chamada
 static void tag_slot(DWORD slot, unsigned k0, unsigned k1) {
     if (slot >= TAG_CAP) return;
     if (g_tag_fr[slot] != g_tag_frame) { g_tag_fr[slot] = g_tag_frame; g_tag_list[g_tag_n++] = slot; }
-    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1;
+    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1; g_tag_cls[slot] = g_tag_cur_cls;
 }
 // tabela do pool de cada instantâneo: todos os pontos com chave do quadro, desenhados ou não (o casamento de A usa
 // esta tabela: um triângulo que só aparece em B ainda acha os pontos dele em A)
@@ -352,16 +481,16 @@ static void pt_capture(PT_TAB *t) {                    // no fim do quadro, o po
     }
 }
 static void rec_vtx(const void *p, double x, double y, double z, double w) {
-    double d[4] = { x, y, z, w };
+    double d[5] = { x, y, z, w, TOON_CLS_NONE };          // d[4]: origem do ponto (toon.h), para o contorno
     unsigned k0 = 0, k1 = 0;
     if (p && g_tag_on && g_rec_on && !g_replaying) {
         DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
         if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
             DWORD sl = (a - start) >> 4;
-            if (g_tag_fr[sl] == g_tag_frame) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; }
+            if (g_tag_fr[sl] == g_tag_frame) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; d[4] = g_tag_cls[sl]; }
         }
     }
-    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 4);
+    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 5);
 }
 static void rec_invalidate(void) { g_rec_bad = 1; g_rec_ok = 0; g_pair_ok = 0; }
 static int pair_alloc(void);
@@ -374,11 +503,13 @@ static void rec_init(void) {
     cfg.fps = pacer_fps(want, hz);
     if (want == 0) logf_("fps=0: taxa do monitor, %d quadros por segundo", cfg.fps);
     else if (cfg.fps == 30 && want != 30) logf_("fps=%d nao suportado (0, 30 ou de 31 a 360): usando 30", want);
-    if (cfg.fps <= 30) return;
+    g_extra_on = cfg.fps > 30;
+    if (!g_extra_on && !toon_on()) return;
     GR_CMD *b = malloc(sizeof(GR_CMD) * REC_CAP * 3);
     if (!b || !pair_alloc()) { logf_("fps=%d: sem memoria para o instantaneo, usando 30", cfg.fps); cfg.fps = 30; return; }
     gr_init(&g_rec, b, REC_CAP); gr_init(&g_show, b + REC_CAP, REC_CAP); gr_init(&g_prev, b + 2 * REC_CAP, REC_CAP); g_rec_on = 1;
-    logf_("fps=%d: gravando o desenho de cada tick para os quadros extras", cfg.fps);
+    if (g_extra_on) logf_("fps=%d: gravando o desenho de cada tick para os quadros extras", cfg.fps);
+    else logf_("contorno: gravando o desenho de cada quadro (fps=30, sem quadros extras)");
 }
 // começo do instantâneo (fim do after_swap): estado inicial lido do OpenGL, para a repetição começar igual
 static void tag_new_frame(void);
@@ -416,34 +547,40 @@ static void rec_close(void) {
     g_rec_bad = 0;
 }
 static int pr_proj;                                  // diagnóstico do HUD: última projeção (1 glOrtho, 2 glFrustum, 3 glLoadMatrix)
-static float g_ortho_h = 1440; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
+static float g_ortho_h = 1440, g_ortho_cx; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
 static void sh_reset(void);
-static void pr_tick(void);
+static void medal_reset(void);
+static void hud_mark_tex(GLuint name, int kind);
 static void sh_tick(void);
 static int g_scissor_on;
 static long g_frames;
+// o fim da cena deste quadro (limpeza só da profundidade com cena nova) já fez o bloom da cena (fx_scene_bloom) e
+// zerou o alfa do alvo, que guarda a cobertura do HUD desenhado depois (hud_mark); valem até o fim do quadro
+static int g_fx_bloom_scene, g_hud_cov;
+static void frame_flags_reset(void) { g_fx_bloom_scene = g_hud_cov = 0; }
 #define LOGN(counter, lim, ...) do { if (cfg.log_gl && (counter)++ < (lim)) logf_(__VA_ARGS__); } while (0)
 
+static VA_STATE g_vas;                               // 0.15: desenho 3D (|z| >= 50) e viewports desde o último ajuste (vastate.c)
 static void APIENTRY h_Viewport(GLint x, GLint y, GLsizei w, GLsizei h) {
     { double d[4] = { x, y, w, h }; rec(GR_VIEWPORT, 0, 0, 0, d, 4); }
     update_rect();
     LOGN(n_vp, 40, "glViewport(%d,%d,%d,%d) jogo %dx%d janela %dx%d", x, y, w, h, g_gw, g_gh, g_winw, g_winh);
-    { float f[4] = { (float)x, (float)y, (float)w, (float)h }; fp_add(FP_VIEWPORT_, 0, 0, (DWORD)__builtin_return_address(0), f, 4); }
     map_rect(&x, &y, &w, &h); r_Viewport(x, y, w, h);
+    vas_viewport(&g_vas, x, y, w, h);
 }
 static void APIENTRY h_Scissor(GLint x, GLint y, GLsizei w, GLsizei h) {
     { double d[4] = { x, y, w, h }; rec(GR_SCISSOR, 0, 0, 0, d, 4); }
     LOGN(n_sc, 20, "glScissor(%d,%d,%d,%d)", x, y, w, h);
     map_rect(&x, &y, &w, &h); r_Scissor(x, y, w, h);
 }
-static void APIENTRY h_Enable(GLenum c) { rec(GR_ENABLE, c, 0, 0, NULL, 0); fp_add(FP_ENABLE_, 0, c, (DWORD)__builtin_return_address(0), NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 1; r_Enable(c); }
-static void APIENTRY h_Disable(GLenum c) { rec(GR_DISABLE, c, 0, 0, NULL, 0); fp_add(FP_DISABLE_, 0, c, (DWORD)__builtin_return_address(0), NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 0; r_Disable(c); }
+static void APIENTRY h_Enable(GLenum c) { rec(GR_ENABLE, c, 0, 0, NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 1; r_Enable(c); }
+static void APIENTRY h_Disable(GLenum c) { rec(GR_DISABLE, c, 0, 0, NULL, 0); if (c == GL_SCISSOR_TEST) g_scissor_on = 0; r_Disable(c); }
 static void APIENTRY h_Ortho(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f) {
     pr_proj = 1;
     { double d[6] = { l, r, b, t, n, f }; rec(GR_ORTHO, 0, 0, 0, d, 6); }
     if (t != b) { g_ortho_h = (float)fabs(t - b); g_ortho_up = t > b; }
+    g_ortho_cx = (float)((l + r) / 2);
     LOGN(n_or, 30, "glOrtho(%g,%g,%g,%g,%g,%g) modo %04x", l, r, b, t, n, f, g_mode);
-    { float fv[6] = { (float)l, (float)r, (float)b, (float)t, (float)n, (float)f }; fp_add(FP_ORTHO_, 0, 0, (DWORD)__builtin_return_address(0), fv, 6); }
     r_Ortho(l, r, b, t, n, f);
 }
 static void APIENTRY h_Frustum(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f) {
@@ -467,7 +604,25 @@ static void APIENTRY h_LoadMatrixd(const GLdouble *m) {
         LOGN(n_lm, 30, "glLoadMatrixd(PROJ) %g %g %g %g | %g %g %g %g", m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13]);
     r_LoadMatrixd(m);
 }
-static void APIENTRY h_Clear(GLbitfield mask) { rec(GR_CLEAR, mask, 0, 0, NULL, 0); fp_add(FP_CLEAR_, 0, mask, (DWORD)__builtin_return_address(0), NULL, 0); r_Clear(mask); }
+static void toon_snap(void);
+static void fx_scene_bloom(void);
+static void hud_mark(void);
+static void mn_new_pass(void);
+static int va_scene_end(void);
+static void va_frame_end(void);
+static inline void va_mark(float z) { vas_vertex(&g_vas, z); }
+static void APIENTRY h_Clear(GLbitfield mask) {
+    rec(GR_CLEAR, mask, 0, 0, NULL, 0);
+    if (mask == GL_DEPTH_BUFFER_BIT) {                    // fim da cena 3D, antes do HUD
+        // na pausa há uma 2ª limpeza depois do HUD (medalhões, relógio) e da claquete: o bloom fica o da 1ª, só da cena
+        const char *w = g_where; g_where = "menu Video"; int fresh = va_scene_end(); g_where = "copia da cena"; toon_snap();
+        if (fresh) { fx_scene_bloom(); hud_mark(); }
+        g_where = w;
+    }
+    else if (cfg.debug) { static int nl; if (nl < 6 && (mask & GL_DEPTH_BUFFER_BIT)) { nl++; logf_("menu Video: limpeza %04x (3D antes: %d)", mask, g_vas.dirty); } }
+    if (mask & GL_COLOR_BUFFER_BIT) { mn_new_pass(); vas_color_clear(&g_vas); frame_flags_reset(); }
+    r_Clear(mask);
+}
 static void APIENTRY h_ReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p) {
     LOGN(n_rp, 20, "glReadPixels(%d,%d,%d,%d)", x, y, w, h);
     r_ReadPixels(x, y, w, h, f, t, p);
@@ -491,11 +646,13 @@ static HGLRC g_fbo_rc; static int g_fbo_ok;
 static void fbo_setup(HGLRC rc);
 static volatile LONG g_kr, g_klod;
 static void debug_keys(void);
-static void fp_frame_end(void);
 static void icons_sync(void);
+static void cena_keys(void); static void cena_sync(void);   // B6: Ctrl+F12
 static void hd_reset(void);
 static HGLRC g_hd_rc;                               // contexto dono das texturas marcadas como HD
 static void mc_frame_end(void);
+static void mn_frame_end(void);
+static void mn_reset(void);
 // limpa as barras laterais para o próximo quadro (o jogo pode não limpar a cor)
 static void clear_bars(void) {
     if (scaling_active() && r_Clear && r_Scissor && (g_vx > 0 || g_vy > 0)) {
@@ -517,14 +674,51 @@ static void clear_bars(void) {
     }
 }
 static int g_swap_skipped;   // a troca do jogo não mostrou o quadro (60 fps: quem mostra é o mod)
+// estabilidade (0.16, G0): tempo de cada quadro mostrado, para o "1% pior" do log de fps
+#define FT_CAP 8192
+static float g_ft[FT_CAP]; static int g_ftn; static LONGLONG g_ft_last;
+static void frame_mark(void) {
+    static LARGE_INTEGER f;
+    LARGE_INTEGER t; QueryPerformanceCounter(&t);
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    if (g_ft_last && g_ftn < FT_CAP) g_ft[g_ftn++] = (float)((t.QuadPart - g_ft_last) * 1000.0 / f.QuadPart);
+    g_ft_last = t.QuadPart;
+}
+static void gl_err_watch(void) {                     // debug=1: erros do OpenGL, uma olhada por segundo
+    static DWORD last; static int nl;
+    DWORD now = GetTickCount();
+    if (!cfg.debug || now - last < 1000 || !wglGetCurrentContext()) return;
+    last = now;
+    GLenum e, first = 0; int n = 0;
+    while ((e = glGetError()) != GL_NO_ERROR && n < 16) { if (!n) first = e; n++; }
+    if (n && nl < 30) { nl++; logf_("estabilidade: %d erro(s) do OpenGL no ultimo segundo (primeiro %04x)", n, first); }
+}
 static void after_swap(void) {
-    if (g_swap_skipped) g_swap_skipped = 0; else g_frames++;
-    pr_tick(); sh_tick(); fp_frame_end();
-    mc_frame_end();
+    if (g_swap_skipped) g_swap_skipped = 0; else { g_frames++; frame_mark(); }
+    gl_err_watch();
+    sh_tick();
+    mc_frame_end(); mn_frame_end();
     clear_bars();
     static DWORD t0, a0; static long f0, af0; static int slow; DWORD now = GetTickCount();
     if (!t0) { t0 = a0 = now; f0 = af0 = g_frames; }
-    if (now - t0 >= 10000) { logf_("fps: %.1f (jogo %dx%d, janela %dx%d, interno x%d)", (g_frames - f0) * 1000.0 / (now - t0), g_gw, g_gh, g_winw, g_winh, g_S); t0 = now; f0 = g_frames; }
+    if (now - t0 >= 10000) {
+        float avg, low; int stalls; fx_frame_stats(g_ft, g_ftn, &avg, &low, &stalls);
+        char sb[48] = ""; if (stalls) snprintf(sb, sizeof sb, "; %d parada(s) acima de 1 s fora da conta", stalls);
+        logf_("fps: %.1f (jogo %dx%d, janela %dx%d, interno x%d); 1%% pior %.1f em %d quadros%s", (g_frames - f0) * 1000.0 / (now - t0),
+              g_gw, g_gh, g_winw, g_winh, g_S, low, g_ftn, sb);
+        if (cfg.debug) { EnterCriticalSection(&g_lock); game_log_flush(); LeaveCriticalSection(&g_lock); }
+        if (cfg.debug) {                                 // limites internos do jogo (texturas e efeitos sonoros da fase)
+            static int last[5] = { -1, -1, -1, -1, -1 };
+            int v[5] = { *(volatile int *)0x4d07a0, *(volatile int *)0x48838c, *(volatile int *)0x488390, *(volatile int *)0x4d079c,
+                         *(volatile short *)0x63bb7a };
+            if (memcmp(v, last, sizeof v)) {
+                memcpy(last, v, sizeof v);
+                logf_("jogo: ultimo id de textura %d, variantes (desce de 990) em %d, de arquivo (sobe de 991) em %d, texturas %d; efeitos sonoros %d de 162",
+                      v[0], v[1], v[2], v[3], v[4]);
+            }
+        }
+        t0 = now; f0 = g_frames; g_ftn = 0;
+    }
     // qualidade automática: com foco no jogo, se não segurar ~30 fps por 5 janelas de 2 s (10 s), reduz o antisserrilhado
     if (now - a0 >= 2000) {
         double fps = (g_frames - af0) * 1000.0 / (now - a0);
@@ -539,7 +733,9 @@ static void after_swap(void) {
             fbo_setup(wglGetCurrentContext());   // libera o FBO atual e cria o novo
         }
     }
+    cena_keys();
     icons_sync();
+    cena_sync();
     if (cfg.debug) debug_keys();
     rec_start();
 }
@@ -653,12 +849,14 @@ typedef GLint (APIENTRY *PFN_GetUni)(GLuint, const char *);
 typedef void (APIENTRY *PFN_U1i)(GLint, GLint);
 typedef void (APIENTRY *PFN_U1f)(GLint, GLfloat);
 typedef void (APIENTRY *PFN_U2f)(GLint, GLfloat, GLfloat);
+typedef void (APIENTRY *PFN_U3f)(GLint, GLfloat, GLfloat, GLfloat);
+typedef void (APIENTRY *PFN_U4f)(GLint, GLfloat, GLfloat, GLfloat, GLfloat);
 typedef void (APIENTRY *PFN_ActTex)(GLenum);
 typedef void (APIENTRY *PFN_FBTex)(GLenum, GLenum, GLenum, GLuint, GLint);
 static PFN_CrSh y_CreateShader; static PFN_ShSrc y_ShaderSource; static PFN_Obj y_CompileShader, y_LinkProgram, y_UseProgram;
 static PFN_GetObjiv y_GetShaderiv, y_GetProgramiv; static PFN_GetLog y_GetShaderInfoLog, y_GetProgramInfoLog;
 static PFN_CrProg y_CreateProgram; static PFN_Attach y_AttachShader; static PFN_GetUni y_GetUniformLocation;
-static PFN_U1i y_Uniform1i; static PFN_U1f y_Uniform1f; static PFN_U2f y_Uniform2f;
+static PFN_U1i y_Uniform1i; static PFN_U1f y_Uniform1f; static PFN_U2f y_Uniform2f; static PFN_U3f y_Uniform3f; static PFN_U4f y_Uniform4f;
 static PFN_ActTex y_ActiveTexture; static PFN_FBTex y_FramebufferTexture2D;
 
 enum { FX_FULL, FX_HALF, FX_B1, FX_B2, FX_N };    // texturas: interna, tela, bloom A, bloom B
@@ -702,7 +900,7 @@ static const char *fx_fs_blur =                    // gaussiana de 9 amostras em
 static const char *fx_fs_final =
     "#version 110\n"
     "uniform sampler2D tex; uniform sampler2D btex; uniform vec2 px;\n"
-    "uniform float sharp, bloom, con, sat, vig, gam; varying vec2 uv;\n"
+    "uniform float sharp, bloom, con, sat, vig, gam, hud; varying vec2 uv;\n"
     "vec3 T(float x, float y) { return texture2D(tex, uv + px * vec2(x, y)).rgb; }\n"
     "void main() {\n"
     "  vec3 e = T(0.0, 0.0), c = e;\n"
@@ -715,7 +913,8 @@ static const char *fx_fs_final =
     "    vec3 w = amp * (-1.0 / mix(8.0, 5.0, sharp));\n"
     "    c = clamp(((b + d + f + h) * w + e) / (1.0 + 4.0 * w), 0.0, 1.0);\n"
     "  }\n"
-    "  c += bloom * texture2D(btex, uv).rgb;\n"
+    "  float cov = hud > 0.5 ? sqrt(clamp(texture2D(tex, uv).a, 0.0, 1.0)) : 0.0;\n"   // o HUD fica fora do bloom da cena
+    "  c += bloom * (1.0 - cov) * texture2D(btex, uv).rgb;\n"
     "  c = pow(clamp(c, 0.0, 1.0), vec3(gam));\n"            // brilho: gama, clareia os tons médios sem estourar o branco
     "  c = (c - 0.5) * con + 0.5;\n"
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -735,7 +934,7 @@ static int fx_load(void) {
     L(y_GetShaderiv, "glGetShaderiv"); L(y_GetShaderInfoLog, "glGetShaderInfoLog"); L(y_CreateProgram, "glCreateProgram");
     L(y_AttachShader, "glAttachShader"); L(y_LinkProgram, "glLinkProgram"); L(y_GetProgramiv, "glGetProgramiv");
     L(y_GetProgramInfoLog, "glGetProgramInfoLog"); L(y_UseProgram, "glUseProgram"); L(y_GetUniformLocation, "glGetUniformLocation");
-    L(y_Uniform1i, "glUniform1i"); L(y_Uniform1f, "glUniform1f"); L(y_Uniform2f, "glUniform2f");
+    L(y_Uniform1i, "glUniform1i"); L(y_Uniform1f, "glUniform1f"); L(y_Uniform2f, "glUniform2f"); L(y_Uniform3f, "glUniform3f"); L(y_Uniform4f, "glUniform4f");
     L(y_ActiveTexture, "glActiveTexture"); L(y_FramebufferTexture2D, "glFramebufferTexture2D");
     #undef L
     ok = y_CreateShader && y_ShaderSource && y_CompileShader && y_GetShaderiv && y_GetShaderInfoLog && y_CreateProgram &&
@@ -771,7 +970,7 @@ static void fx_free(void) {
 }
 // textura + FBO; nomes de textura fixos e altos para não cruzar com os do jogo
 static int fx_target(int i, int w, int h) {
-    g_fx_tex[i] = 0x7B1B0100 + i; g_fx_w[i] = w; g_fx_h[i] = h;
+    g_fx_tex[i] = GLN_FX_BASE + i; g_fx_w[i] = w; g_fx_h[i] = h;
     glBindTexture(GL_TEXTURE_2D, g_fx_tex[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -820,7 +1019,67 @@ static void fx_quad(void) { glRectf(-1, -1, 1, 1); }
 #define U1(p, n, v) y_Uniform1f(y_GetUniformLocation(p, n), (GLfloat)(v))
 #define U2(p, n, a, b) y_Uniform2f(y_GetUniformLocation(p, n), (GLfloat)(a), (GLfloat)(b))
 // roda com a imagem interna já resolvida em g_fx_tex[FX_FULL]; termina desenhando na janela (framebuffer 0)
+static void fb_state_dump(void) {                  // debug: estado de cada framebuffer do pós-processamento, uma vez
+    static int done; if (done || !cfg.debug || !x_CheckFramebufferStatus) return; done = 1;
+    GLint keep = 0; glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &keep);
+    struct { const char *n; GLuint fb; } l[] = { { "jogo", g_fbo }, { "interna", g_fx_fb[FX_FULL] }, { "tela", g_fx_fb[FX_HALF] },
+                                                 { "bloom A", g_fx_fb[FX_B1] }, { "bloom B", g_fx_fb[FX_B2] }, { "janela", 0 } };
+    for (int i = 0; i < 6; i++) {
+        x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, l[i].fb);
+        GLint db = 0; glGetIntegerv(0x0C01 /* GL_DRAW_BUFFER */, &db);
+        logf_("estabilidade: framebuffer %s (%u): status %04x, draw buffer %04x", l[i].n, l[i].fb, x_CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER_EXT), db);
+    }
+    x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, (GLuint)keep);
+}
+// bloom: claros em 1/4 da tela, desfoque 2x (H+V), em g_fx_tex[FX_B1]
+static void fx_bloom(GLuint src, int sw, int sh) {
+    int bw = g_fx_w[FX_B1], bh = g_fx_h[FX_B1];
+    g_where = "pos: bloom";
+    GLuint P = fx_pass(g_fx_bright, g_fx_fb[FX_B1], src, bw, bh);
+    U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "thr", fx.threshold / 100.0);
+    fx_quad();
+    for (int k = 0; k < 2; k++) {
+        P = fx_pass(g_fx_blur, g_fx_fb[FX_B2], g_fx_tex[FX_B1], bw, bh); U2(P, "dir", 1.0 / bw, 0); fx_quad();
+        P = fx_pass(g_fx_blur, g_fx_fb[FX_B1], g_fx_tex[FX_B2], bw, bh); U2(P, "dir", 0, 1.0 / bh); fx_quad();
+    }
+}
+// fim da cena (limpeza da profundidade, antes do HUD): o bloom sai só da cena, sem o HUD em volta dos ícones
+// (medalhões, relógio, moeda ficavam com uma auréola clara); no fim do quadro ele é só misturado
+static void fx_scene_bloom(void) {
+    if (!g_fx_ok || !fx.on || g_fx_bypass || fx.bloom <= 0 || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    if (g_fx_w[FX_FULL] != g_fbo_w || g_fx_h[FX_FULL] != g_fbo_h) return;
+    GLint fb = 0; glGetIntegerv(0x8CA6 /* GL_FRAMEBUFFER_BINDING */, &fb);
+    if ((GLuint)fb != g_fbo) return;
+    const char *w = g_where;
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    GLint tex0 = 0; y_ActiveTexture(GL_TEXTURE0_); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST);
+    glDisable(GL_CULL_FACE); glDisable(GL_COLOR_LOGIC_OP); glDisable(GL_DITHER); glDisable(GL_FOG);
+    glColorMask(1, 1, 1, 1); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]);
+    x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    GLuint src = g_fx_tex[FX_FULL]; int sw = g_fx_w[FX_FULL], sh = g_fx_h[FX_FULL];
+    if (g_S > 1) {
+        g_where = "pos: reducao da cena";
+        GLuint P = fx_pass(g_fx_down, g_fx_fb[FX_HALF], src, g_winw, g_winh);
+        U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "S", g_S);
+        fx_quad();
+        src = g_fx_tex[FX_HALF]; sw = g_winw; sh = g_winh;
+    }
+    fx_bloom(src, sw, sh);
+    y_UseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    glPopAttrib();
+    g_where = w;
+    g_fx_bloom_scene = 1;
+    static int nl; if (!nl++) logf_("pos-processamento: bloom so da cena (sem o HUD)");
+}
 static void fx_run(void) {
+    fb_state_dump();
+    // o glPopAttrib do fim devolve o draw buffer do framebuffer em uso no push (COLOR_ATTACHMENT0 da imagem interna):
+    // aplicado à janela, seria inválido (GL_INVALID_OPERATION a cada quadro até a 0.15). Volta ao de entrada antes.
+    GLint entry_fb = 0; glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &entry_fb);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST); glDisable(GL_CULL_FACE); glDisable(GL_COLOR_LOGIC_OP); glDisable(GL_DITHER);
@@ -829,41 +1088,48 @@ static void fx_run(void) {
     y_ActiveTexture(GL_TEXTURE0_);
     GLuint P, src = g_fx_tex[FX_FULL]; int sw = g_fx_w[FX_FULL], sh = g_fx_h[FX_FULL];
     if (g_S > 1) {                                   // supersampling: média SxS até o tamanho da janela
+        g_where = "pos: reducao";
         P = fx_pass(g_fx_down, g_fx_fb[FX_HALF], src, g_winw, g_winh);
         U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "S", g_S);
         fx_quad();
         src = g_fx_tex[FX_HALF]; sw = g_winw; sh = g_winh;
     }
-    int bw = g_fx_w[FX_B1], bh = g_fx_h[FX_B1];
     int on = !g_fx_bypass;
-    if (fx.bloom > 0 && on) {                        // bloom: claros em 1/4 da tela, desfoque 2x (H+V)
-        P = fx_pass(g_fx_bright, g_fx_fb[FX_B1], src, bw, bh);
-        U2(P, "px", 1.0 / sw, 1.0 / sh); U1(P, "thr", fx.threshold / 100.0);
-        fx_quad();
-        for (int k = 0; k < 2; k++) {
-            P = fx_pass(g_fx_blur, g_fx_fb[FX_B2], g_fx_tex[FX_B1], bw, bh); U2(P, "dir", 1.0 / bw, 0); fx_quad();
-            P = fx_pass(g_fx_blur, g_fx_fb[FX_B1], g_fx_tex[FX_B2], bw, bh); U2(P, "dir", 0, 1.0 / bh); fx_quad();
-        }
-    }
+    if (fx.bloom > 0 && on && !g_fx_bloom_scene) fx_bloom(src, sw, sh);   // quadro sem a limpeza do HUD: tudo
+    int hud = g_hud_cov && on;
+    frame_flags_reset();
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, g_fx_tex[FX_B1]);
     y_ActiveTexture(GL_TEXTURE0_);
+    g_where = "pos: final na janela";
     P = fx_pass(g_fx_final, 0, src, g_winw, g_winh);
     y_Uniform1i(y_GetUniformLocation(P, "btex"), 1);
     U2(P, "px", 1.0 / sw, 1.0 / sh);
     U1(P, "sharp", on ? fx.sharpen / 100.0 : 0); U1(P, "bloom", on ? fx.bloom / 100.0 : 0);
     U1(P, "con", on ? fx.contrast / 100.0 : 1); U1(P, "sat", on ? fx.saturation / 100.0 : 1); U1(P, "vig", on ? fx.vignette / 100.0 : 0);
-    U1(P, "gam", on ? 100.0 / fx.brightness : 1);
+    U1(P, "gam", on ? 100.0 / fx.brightness : 1); U1(P, "hud", hud ? 1 : 0);
     fx_quad();
     y_UseProgram(0);
     y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
     y_ActiveTexture(GL_TEXTURE0_);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, (GLuint)entry_fb);
     glPopAttrib();
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);         // sai com a janela ligada, como até a 0.15 (troca, capturas, overlays)
 }
 #undef U1
 #undef U2
 
+// contorno (Projeto A): alvos próprios, criados junto com o FBO
+static int toon_setup(HGLRC rc, int w, int h);
+static void toon_free(void);
+static void toon_forget(void);
+static void toon_frame(int interp);
+static HGLRC g_toon_prog_rc;   // contexto em que os programas do contorno foram compilados
+static void va_setup(HGLRC rc, int w, int h);
+static void va_free(void);
+static void va_forget(void);
 // libera os objetos do FBO (precisa do contexto dono atual)
 static void fbo_free(void) {
+    toon_free(); va_free();
     if (!g_fbo && !g_res && !g_fx_ok) return;
     x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
     del_fbo(&g_fbo, g_rb, 2);
@@ -873,12 +1139,13 @@ static void fbo_free(void) {
 
 // Cria a imagem interna. Se a placa recusar (memória, limites), tenta algo mais leve: supersampling menor,
 // depois MSAA menor, até desligar. Monitores 4K ficam sem supersampling (já são nítidos, e seria pesado demais).
+static int va_keeps_fbo(void); static int g_va_nofbo;   // o passe do menu Video precisa do FBO (ver va_decide)
 static void fbo_setup(HGLRC rc) {
     if (rc == g_fbo_rc) fbo_free();
-    else { g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb); memset(g_fx_fb, 0, sizeof g_fx_fb); memset(g_fx_tex, 0, sizeof g_fx_tex); g_fx_ok = 0; }
+    else { g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb); memset(g_fx_fb, 0, sizeof g_fx_fb); memset(g_fx_tex, 0, sizeof g_fx_tex); g_fx_ok = 0; toon_forget(); va_forget(); }
     g_S = 1; g_fbo_ok = 0; g_fbo_rc = NULL;
     load_gl_ext();
-    if ((cfg.msaa < 2 && cfg.ssaa < 2 && !fx.on) || !x_BlitFramebuffer) { g_fbo_rc = rc; return; }
+    if ((cfg.msaa < 2 && cfg.ssaa < 2 && !fx.on && !toon_pre_on() && !va_keeps_fbo()) || !x_BlitFramebuffer) { g_fbo_rc = rc; return; }
     update_rect();
     if (!g_winw || !g_winh) return;                 // janela ainda sem tamanho: tenta de novo depois
     g_fbo_rc = rc;
@@ -889,22 +1156,25 @@ static void fbo_setup(HGLRC rc) {
     int S = cfg.ssaa < 1 ? 1 : cfg.ssaa > 4 ? 4 : cfg.ssaa;
     while (S > 1 && (long long)g_winw * S * g_winh * S > 5120LL * 2880) S--;   // teto: 2x de 2560x1440
     while (S > 1 && maxrb && (g_winw * S > maxrb || g_winh * S > maxrb)) S--;
-    while (S > 1 || samples || fx.on) {
+    while (S > 1 || samples || fx.on || toon_pre_on() || va_keeps_fbo()) {
         int w = g_winw * S, h = g_winh * S;
         g_fbo = make_fbo(w, h, samples, 1, g_rb);
         int fxok = g_fbo && fx.on && fx_setup(rc, w, h, S);
-        if (g_fbo && !fxok && !(S > 1 || samples)) { fbo_free(); break; }   // sem efeitos e sem AA: o FBO não serve
+        if (g_fbo && !fxok && !(S > 1 || samples || toon_pre_on() || va_keeps_fbo())) { fbo_free(); break; }   // sem efeitos, sem AA e sem contorno: o FBO não serve
         g_res = (g_fbo && !fxok && S > 1 && samples) ? make_fbo(w, h, 0, 0, g_rb + 2) : 0;   // resolve do MSAA antes de reduzir
         if (g_fbo && (fxok || !(S > 1 && samples && !g_res))) {
-            x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
             g_fbo_w = w; g_fbo_h = h; g_fbo_ok = 1; g_S = S;
+            toon_setup(rc, w, h);
+            va_setup(rc, w, h);
+            gl_debug_on();
+            x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
             cfg.ssaa = S; cfg.msaa = samples;       // a qualidade automática parte do que está em uso
             logf_("imagem interna %dx%d, MSAA %dx, supersampling %dx (janela %dx%d)%s", w, h, samples, S, g_winw, g_winh,
                   fxok ? ", com pos-processamento" : "");
             return;
         }
         fbo_free();
-        if (S > 1) S--; else if (samples > 2) samples = 2; else if (samples) samples = 0; else fx.on = 0;
+        if (S > 1) S--; else if (samples > 2) samples = 2; else if (samples) samples = 0; else if (fx.on) fx.on = 0; else { if (!toon_pre_on()) g_va_nofbo = 1; cfg.toon_outline = 0; toon_light_off(); }
         logf_("FBO: tentando supersampling %dx, MSAA %dx, efeitos %s", S, samples, fx.on ? "sim" : "nao");
     }
     cfg.ssaa = 1; cfg.msaa = 0;
@@ -913,6 +1183,7 @@ static void fbo_setup(HGLRC rc) {
 
 static void fbo_present(void) {
     if (!g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    va_frame_end();                                 // quadro com 3D e sem limpar a profundidade
     GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
     if (sc) glDisable(GL_SCISSOR_TEST);
     if (g_fx_ok) {
@@ -937,6 +1208,129 @@ static void fbo_rebind(void) {
     if (g_fbo_ok && wglGetCurrentContext() == g_fbo_rc) x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
 }
 
+// ---------------------------------------------------------------- 0.15: menu Vídeo no fim da cena
+// O jogo aplica matiz, saturação e brilho do menu Vídeo nas paletas (0x407d30), antes da luz. Com o Brilho alto, a
+// peça dos olhos da Vovó e do Piu-Piu (textura com a cor da pele, cheia) passa de 255 e vira creme, e a cabeça (cor
+// por vértice, sem paleta) fica sem ajuste nenhum. Com color_adjust_scene=1 as paletas ficam com as cores originais e
+// a mesma conta (modelo HSI do jogo, ca_adjust em coloradj.c) vai em cada pixel da cena 3D, já com a luz, quando o
+// jogo limpa só a profundidade (fim da cena, antes do HUD): textura e cor por vértice recebem o mesmo ajuste. HUD e
+// menus do mod ficam como estão. Com o menu Vídeo no padrão o passe não roda; sem FBO ou sem GLSL, fica como no jogo.
+enum { VA_UNSET, VA_SCENE, VA_GAME };
+static int g_va_mode;                 // decidido no primeiro ajuste de paleta e mantido na sessão (as texturas já feitas ficam)
+static GLuint g_va_prog, g_va_fb; static HGLRC g_va_prog_rc; static int g_va_ok; static long g_va_runs, g_va_late;
+static const char *va_fs =            // ca_rgb2hsi + ajuste + ca_hsi2rgb, linha a linha (coloradj.c); canais limitados a 0..1
+    "#version 110\n"
+    "uniform sampler2D tex; uniform float hue, sat, val; varying vec2 uv;\n"
+    "float sx(float i, float s, float h) { return i * (1.0 + s * cos(radians(h)) / cos(radians(60.0 - h))); }\n"
+    "void main() {\n"
+    "  vec4 t = texture2D(tex, uv); float r = t.r, g = t.g, b = t.b;\n"
+    "  float sum = r + g + b, mn = min(r, min(g, b)), i = sum / 3.0, h = 0.0, s = 0.0;\n"
+    "  if (!(r == g && g == b)) {\n"
+    "    s = 1.0 - 3.0 * mn / sum;\n"
+    "    float num = 0.5 * ((r - g) + (r - b)), den = sqrt((r - g) * (r - g) + (r - b) * (g - b));\n"
+    "    float c = den > 0.0 ? clamp(num / den, -1.0, 1.0) : 1.0;\n"
+    "    h = degrees(acos(c)); if (b > g) h = 360.0 - h;\n"
+    "  }\n"
+    "  h += hue; if (h > 360.0) h -= 360.0;\n"
+    "  s = min(s * sat, 1.0); i = min(i * val, 1.0); h = mod(h, 360.0);\n"
+    "  float x = i * (1.0 - s); vec3 o;\n"
+    "  if (h < 120.0) { o.b = x; o.r = sx(i, s, h); o.g = 3.0 * i - (o.r + o.b); }\n"
+    "  else if (h < 240.0) { h -= 120.0; o.r = x; o.g = sx(i, s, h); o.b = 3.0 * i - (o.r + o.g); }\n"
+    "  else { h -= 240.0; o.g = x; o.b = sx(i, s, h); o.r = 3.0 * i - (o.g + o.b); }\n"
+    "  gl_FragColor = vec4(clamp(o, 0.0, 1.0), t.a);\n"
+    "}\n";
+static void va_forget(void) { g_va_fb = 0; g_va_ok = 0; }   // contexto novo ou apagado: os objetos foram junto
+static void va_free(void) {
+    if (g_va_fb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_va_fb);
+    if (g_va_ok) { GLuint t = GLN_VA_BASE; glDeleteTextures(1, &t); }
+    va_forget();
+}
+static void va_setup(HGLRC rc, int w, int h) {
+    va_free();
+    if (!cfg.video_scene || !fx_load() || !x_GenFramebuffers || !y_FramebufferTexture2D) return;
+    if (g_va_prog_rc != rc) { g_va_prog = fx_program(va_fs, "ajuste do menu Video"); g_va_prog_rc = rc; }
+    if (!g_va_prog) return;
+    GLint old = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+    while (glGetError() != GL_NO_ERROR) {}
+    glBindTexture(GL_TEXTURE_2D, GLN_VA_BASE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    x_GenFramebuffers(1, &g_va_fb);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_va_fb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, GLN_VA_BASE, 0);
+    int ok = (!x_CheckFramebufferStatus || x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) == GL_FRAMEBUFFER_COMPLETE_EXT) && glGetError() == GL_NO_ERROR;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)old);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+    g_va_ok = 1;                                    // a textura existe (va_free a apaga)
+    if (!ok) { va_free(); logf_("menu Video: alvo da cena recusado"); return; }
+}
+// o FBO vai existir (mesma condição de fbo_setup): a paleta pode ficar com as cores originais antes de ele ser criado
+static int va_fbo_expected(void) { return cfg.msaa >= 2 || cfg.ssaa >= 2 || fx.on || toon_pre_on(); }
+static int va_decide(void) {
+    if (g_va_mode == VA_UNSET) {
+        int scene = cfg.video_scene && (g_va_ok || (!g_fbo_rc && va_fbo_expected()));
+        g_va_mode = scene ? VA_SCENE : VA_GAME;
+        logf_("menu Video: ajuste de cor %s", scene ? "no fim da cena 3D (paletas com as cores originais)" : "nas paletas, como no jogo");
+    }
+    return g_va_mode;
+}
+// com o ajuste já fora das paletas, o FBO não pode sumir (qualidade automática descendo até o fim): sem ele o menu
+// Vídeo ficaria sem efeito
+static int va_keeps_fbo(void) { return cfg.video_scene && g_va_mode == VA_SCENE && !g_va_nofbo; }
+// fim da cena: copia a parte da imagem interna onde houve 3D (resolve do MSAA) e a redesenha com o ajuste do menu Vídeo
+static void va_why(int k, const char *why) {        // debug: cada motivo de saída do passe, uma vez
+    static unsigned seen; if (!cfg.debug || (seen & 1u << k)) return;
+    seen |= 1u << k; logf_("menu Video: passe da cena nao rodou (%s)", why);
+}
+// ajusta o retângulo r da imagem interna (vastate.c decide quando e onde)
+static void va_run(VA_RECT r) {
+    if (g_va_mode != VA_SCENE) { va_why(1, "ajuste nas paletas"); return; }
+    double hue = *(volatile double *)0x63a050, sat = *(volatile double *)0x63a058, val = *(volatile double *)0x63a060;
+    if (ca_is_identity(hue, sat, val)) { va_why(2, "menu Video no padrao"); return; }
+    if (!g_va_ok || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) {
+        static int nl; if (!nl++) logf_("menu Video: sem o alvo da cena, ajuste desligado nesta sessao (paletas ja sem ajuste)");
+        return;
+    }
+    GLint fb = 0; glGetIntegerv(0x8CA6 /* GL_FRAMEBUFFER_BINDING */, &fb);
+    if ((GLuint)fb != g_fbo) { va_why(3, "outro framebuffer"); return; }
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    GLint tex0 = 0; y_ActiveTexture(GL_TEXTURE0_); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    glDisable(GL_SCISSOR_TEST);
+    x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_va_fb);
+    x_BlitFramebuffer(r.x0, r.y0, r.x1, r.y1, r.x0, r.y0, r.x1, r.y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    glViewport(0, 0, g_fbo_w, g_fbo_h);
+    glEnable(GL_SCISSOR_TEST); glScissor(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); glDisable(GL_CULL_FACE);
+    glDisable(GL_COLOR_LOGIC_OP); glDisable(GL_DITHER); glDisable(GL_FOG);
+    glColorMask(1, 1, 1, 0); glDepthMask(GL_FALSE); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    y_UseProgram(g_va_prog);
+    glBindTexture(GL_TEXTURE_2D, GLN_VA_BASE);
+    y_Uniform1i(y_GetUniformLocation(g_va_prog, "tex"), 0);
+    y_Uniform1f(y_GetUniformLocation(g_va_prog, "hue"), (GLfloat)hue); y_Uniform1f(y_GetUniformLocation(g_va_prog, "sat"), (GLfloat)sat);
+    y_Uniform1f(y_GetUniformLocation(g_va_prog, "val"), (GLfloat)val);
+    fx_quad();
+    y_UseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    glPopAttrib();
+    if (!g_va_runs++) logf_("menu Video: ajuste na cena ligado (matiz %.0f, saturacao %.2f, brilho %.2f)", hue, sat, val);
+}
+// limpeza só da profundidade: fim da cena, antes do HUD. 1 = havia cena nova (3D fora do HUD) desde a última
+static int va_scene_end(void) {
+    VA_RECT r;
+    if (!vas_scene_end(&g_vas, g_fbo_w, g_fbo_h, &r)) { va_why(0, "sem 3D desde a limpeza"); return 0; }
+    va_run(r);
+    return 1;
+}
+static void va_frame_end(void) {                     // quadro com 3D e sem aquela limpeza (a cena não foi ajustada)
+    VA_RECT r;
+    if (!vas_frame_end(&g_vas, g_fbo_w, g_fbo_h, &r) || g_va_mode != VA_SCENE) return;
+    g_va_late++;
+    va_run(r);
+    if (g_va_late == 1 || g_va_late == 100) logf_("menu Video: %ld quadro(s) com 3D sem limpar a profundidade (ajuste no fim do quadro)", g_va_late);
+}
+
 // F12: captura da tela do jogo na resolução da janela, sem perdas (bin\capturas\*.bmp). Lê a imagem final
 // (depois do antisserrilhado e dos efeitos), antes da troca de buffers.
 static void shot_save(const char *suffix);
@@ -946,6 +1340,7 @@ static void shot_check(void) {
     static int prev;
     int down = (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
     int fire = down && !prev; prev = down;
+    if (fire && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) return;   // Ctrl+F12 é a troca do cenário (B6), não captura
     if (!fire || !g_gl_on || g_winw <= 0 || g_winh <= 0) return;
     DWORD pid = 0; HWND fg = GetForegroundWindow();             // só com o jogo em foco (F12 em outro programa não conta)
     if (fg) GetWindowThreadProcessId(fg, &pid);
@@ -982,6 +1377,15 @@ static void shot_save(const char *suffix) {
         fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f); fwrite(px, 1, (size_t)stride * h, f); fclose(f);
         logf_("captura: %s (%dx%d)", path, w, h);
     }
+    if (cfg.debug && !*suffix && g_rec_ok && !g_show.overflow && g_show.n > 0) {   // debug: comandos do quadro (cena.bin)
+        snprintf(path, sizeof path, "%s\\cena.bin", dir);
+        if ((f = fopen(path, "wb")) != NULL) {
+            float K = toon_keff(); int n = g_show.n, sz = (int)sizeof(GR_CMD);
+            fwrite("CENA", 1, 4, f); fwrite(&n, 4, 1, f); fwrite(&sz, 4, 1, f); fwrite(&K, 4, 1, f);
+            fwrite(g_show.cmd, sizeof(GR_CMD), (size_t)n, f); fclose(f);
+            logf_("captura: cena.bin com %d comandos (K %.4f)", n, K);
+        }
+    }
     if (cfg.debug && !*suffix && w >= 640 && h >= 360) {   // debug: cópia pequena (640x360) com nome fixo, para conferir rápido
         int sw = 640, sh = 360, ss = sw * 3;
         BYTE *sp = malloc((size_t)ss * sh);
@@ -1011,11 +1415,12 @@ static int swap_skip(void) {
     rec_close();
     int skip = g_pacer_ran && ip_active();
     g_pacer_ran = 0;
-    if (skip) { g_swap_skipped = 1; after_swap(); }
+    if (skip) { g_swap_skipped = 1; vas_frame_reset(&g_vas); frame_flags_reset(); after_swap(); }
     return skip;
 }
-static BOOL WINAPI h_wglSwapBuffers(HDC dc) { g_swap_dc = dc; g_swap_gdi = 0; if (swap_skip()) return TRUE; fbo_present(); shot_check(); BOOL r = r_wglSwapBuffers(dc); fbo_rebind(); after_swap(); return r; }
-static BOOL WINAPI h_SwapBuffersGdi(HDC dc) { g_swap_dc = dc; g_swap_gdi = 1; if (swap_skip()) return TRUE; fbo_present(); shot_check(); BOOL r = r_SwapBuffersGdi(dc); fbo_rebind(); after_swap(); return r; }
+static void toon_live(void);
+static BOOL WINAPI h_wglSwapBuffers(HDC dc) { g_swap_dc = dc; g_swap_gdi = 0; if (swap_skip()) return TRUE; g_where = "volume"; toon_live(); g_where = "contorno e luz"; toon_frame(0); g_where = "pos-processamento"; fbo_present(); g_where = "captura"; shot_check(); g_where = "troca"; BOOL r = r_wglSwapBuffers(dc); fbo_rebind(); after_swap(); g_where = "jogo"; return r; }
+static BOOL WINAPI h_SwapBuffersGdi(HDC dc) { g_swap_dc = dc; g_swap_gdi = 1; if (swap_skip()) return TRUE; g_where = "volume"; toon_live(); g_where = "contorno e luz"; toon_frame(0); g_where = "pos-processamento"; fbo_present(); g_where = "captura"; shot_check(); g_where = "troca"; BOOL r = r_SwapBuffersGdi(dc); fbo_rebind(); after_swap(); g_where = "jogo"; return r; }
 
 // ----- MSAA: escolhe um formato multisample via WGL_ARB_pixel_format com um contexto temporário
 #define WGL_DRAW_TO_WINDOW_ARB 0x2001
@@ -1109,7 +1514,12 @@ typedef BOOL (WINAPI *PFN_wglDel)(HGLRC);
 static PFN_wglDel r_wglDeleteContext;
 static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     rec_invalidate();
-    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
+    if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
+    if (rc && rc == g_va_prog_rc) g_va_prog_rc = NULL;
+    if (rc && rc == g_dbg_rc) g_dbg_rc = NULL;
+    if (rc && rc == g_fbo_rc) { toon_forget(); va_forget(); vas_init(&g_vas); }
     if (rc && rc == g_fbo_rc) {
         if (wglGetCurrentContext() == rc) fbo_free();
         g_fbo = g_res = 0; memset(g_rb, 0, sizeof g_rb);
@@ -1342,13 +1752,12 @@ static void tex_dilate(DWORD *p, int w, int h) {
 }
 
 
-// ---- ícones do Xbox desenhados pelo mod, no estilo dos ícones do PS1 que sobraram na fonte (botão escuro com aro e
-// símbolo coloridos). Os do PS1 (✕ ○ □ △ L1 R1 "START") nunca aparecem na versão de PC e viram A B X Y LB RB BACK;
+// ---- ícones do Xbox desenhados pelo mod, no lugar dos ícones do PS1 que sobraram na fonte (disco cheio na cor do
+// botão, com brilho). Os do PS1 (✕ ○ □ △ L1 R1 "START") nunca aparecem na versão de PC e viram A B X Y LB RB BACK;
 // as teclas Enter e Esc viram A e Menu só enquanto o controle está conectado.
 static const char *k_btn_name[BTN_N] = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK" };
 static volatile int g_pad_on;   // há controle XInput conectado
 static volatile DWORD g_f4_prompt_tick;   // última vez que uma dica pediu o nome do F4 ("menu anterior" na tela)
-static volatile LONG g_f4_prompt_n;       // diagnóstico: quantas vezes
 static const struct { unsigned long long hash; int btn; int cond; } k_icon_tex[] = {
     { 0x079f890026d2ae47ULL, BTN_A, 0 }, { 0x72807a011ac598afULL, BTN_B, 0 }, { 0x17d83bb848a1fdbdULL, BTN_X, 0 },
     { 0xa145955d605231e4ULL, BTN_Y, 0 }, { 0xb9e89ce9a01b0e7cULL, BTN_LB, 0 }, { 0x6098e087052818c0ULL, BTN_RB, 0 },
@@ -1427,10 +1836,9 @@ static void canvas_button(PX4 *cv, int CW, int CH, float cx, float cy, float rad
         if (x < 0 || y < 0 || x >= CW || y >= CH) continue;
         float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy);
         if (d > rad) continue;
-        PX4 *p = &cv[(size_t)y * CW + x];
-        if (d > rad * 0.92f) px_over(p, 0, 0, 0, 1);
-        else if (d > rad * 0.79f) px_over(p, rr, rg, rb, 1);
-        else { float t = d / (rad * 0.79f), v = 0.20f - 0.11f * t, hl = dy < 0 ? 0.06f * (-dy / rad) : 0; px_over(p, v + hl, v + hl, v + 0.02f + hl, 1); }
+        const float col[3] = { rr, rg, rb }; float o[4];
+        pad_button_shade(dx / rad, dy / rad, col, o);   // disco cheio com brilho
+        if (o[3] > 0) px_over(&cv[(size_t)y * CW + x], o[0], o[1], o[2], o[3]);
     }
 }
 static void btn_color(int b, float *r, float *g, float *bb) {
@@ -1439,7 +1847,8 @@ static void btn_color(int b, float *r, float *g, float *bb) {
     case BTN_B: *r = 0.95f; *g = 0.27f; *bb = 0.22f; break;
     case BTN_X: *r = 0.25f; *g = 0.58f; *bb = 1.00f; break;
     case BTN_Y: *r = 1.00f; *g = 0.80f; *bb = 0.15f; break;
-    default:    *r = 0.82f; *g = 0.82f; *bb = 0.84f; break;
+    default:    *r = 0.30f; *g = 0.32f; *bb = 0.36f;   // View e Menu: disco escuro, símbolo branco
+                break;
     }
 }
 // Desenha o ícone na textura HD (W x H = 4x a original). A fonte é desenhada no espaço 512x240 do PS1, em que cada
@@ -1483,7 +1892,7 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
+            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
         }
     } else if (btn == BTN_LB || btn == BTN_RB || btn == BTN_BACK) {        // texto branco com sombra, como "L1" e "START"
         const char *t = btn == BTN_LB ? "LB" : btn == BTN_RB ? "RB" : "BACK";
@@ -1503,7 +1912,7 @@ static void icon_render(int btn, int w, int h, DWORD *out) {
         } else {
             const char *t = btn == BTN_A ? "A" : btn == BTN_B ? "B" : btn == BTN_X ? "X" : "Y";
             float lh = rad * 0.95f;
-            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, r, g, b, 0, 0);
+            canvas_text(cv, CW, CH, t, cx - lh, cy - lh * 0.55f, cx + lh, cy + lh * 0.55f, 0, 1, 1, 1, rad * 0.06f, rad * 0.06f);
         }
     }
     #undef TX
@@ -1530,7 +1939,11 @@ static int icon_index(unsigned long long h) { for (size_t i = 0; i < sizeof k_ic
 // texturas que trocam com o controle (Enter / Esc): nome do GL e as duas versões
 static struct { GLuint name; int w, h; GLint ifmt; DWORD *orig, *icon; } g_swap[8]; static int g_swap_n, g_swap_state = -1;
 static int enter_btn(void) { return cfg.swap_ab ? BTN_B : BTN_A; }
-static GLuint g_hd_names[512]; static int g_hd_names_n;
+#define HD_NAMES_MAX 8192   // marcas HD (letras, HUD e o cenário do B6)
+static GLuint g_hd_names[HD_NAMES_MAX]; static int g_hd_names_n;
+// B6: assinaturas com BMP em hd\cena, as já avisadas no log, a tabela por nome e o estado (1 = texturas novas)
+static CENA_IDX g_cena_idx, g_cena_avisos; static CENA_TAB g_cena_tab; static int g_cena_on = 1, g_cena_n;
+static CENA_CORES g_cena_cores;                // cores exatas das originais curadas (hd\cena\cores.txt)
 static void swap_forget(GLuint name) {
     for (int i = 0; i < g_swap_n; i++) if (g_swap[i].name == name) { free(g_swap[i].orig); free(g_swap[i].icon); g_swap[i] = g_swap[--g_swap_n]; return; }
 }
@@ -1612,11 +2025,12 @@ static void hd_load_list(void) {
 // texturas do GL que estão em HD (para os glTexSubImage2D seguintes): g_hd_names, declarado acima
 static void hd_mark(GLuint t, int on) {
     for (int i = 0; i < g_hd_names_n; i++) if (g_hd_names[i] == t) { if (!on) g_hd_names[i] = g_hd_names[--g_hd_names_n]; return; }
-    if (on && g_hd_names_n < 512) { g_hd_names[g_hd_names_n++] = t; g_hd_rc = wglGetCurrentContext(); }
+    if (on && g_hd_names_n < HD_NAMES_MAX) { g_hd_names[g_hd_names_n++] = t; g_hd_rc = wglGetCurrentContext(); }
 }
 static int hd_is(GLuint t) { for (int i = 0; i < g_hd_names_n; i++) if (g_hd_names[i] == t) return 1; return 0; }
 static void hd_reset(void) {
     g_hd_names_n = 0;
+    cena_tab_free(&g_cena_tab);                   // nomes do contexto que acabou
     for (int i = 0; i < g_swap_n; i++) { free(g_swap[i].orig); free(g_swap[i].icon); }
     g_swap_n = 0; g_swap_state = -1;
 }
@@ -1688,11 +2102,80 @@ static void sh_store(GLuint name, const DWORD *hd, int W, int H) {
     SHADOW *e = &g_sh[g_sh_n++];
     memset(e, 0, sizeof *e); e->name = name; e->w = w; e->h = h; e->alpha = a;
 }
+// HUD novo (A6): medalhão de cada personagem (hd\hud\medalhao\m_<hash da silhueta>.bmp + .txt "cx cy d"), uma
+// textura do mod desenhada logo depois da silhueta, presa ao quad dela (anda, some e escurece junto)
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_LINEAR_MIPMAP_LINEAR
+#define GL_LINEAR_MIPMAP_LINEAR 0x2703
+#endif
+typedef struct { GLuint sil, tex; float m[4]; int logged; } MEDAL;   // m: cx cy d e (hud_medal_parse)
+static MEDAL g_medal[GLN_MEDAL_N];
+static MEDAL *medal_find(GLuint sil) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (sil && g_medal[i].sil == sil) return &g_medal[i]; return NULL; }
+static void medal_forget(GLuint name) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) if (g_medal[i].sil == name) g_medal[i].sil = 0; }
+static void medal_reset(void) { for (unsigned i = 0; i < GLN_MEDAL_N; i++) g_medal[i].sil = 0; }   // contexto apagado
+static unsigned char *file_read(const char *path, size_t *n);
+static int medal_slot(unsigned long long hs) { return hs == 0x6153c0570df99ae9ULL ? 0 : hs == 0x3ff28889dc2f9625ULL ? 1 : -1; }
+// 1 = medalhão pronto para a silhueta `sil` (textura criada, posição lida)
+// sobe uma imagem RGBA (potência de 2) como textura `tex` com mipmaps, sem mexer no estado do jogo
+static void tex_upload_mip(GLuint tex, const uint32_t *px, int W, int H) {
+    GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT_, &al); glGetIntegerv(GL_UNPACK_ROW_LENGTH_, &rl);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS_, &sr); glGetIntegerv(GL_UNPACK_SKIP_PIXELS_, &sp);
+    glPixelStorei(GL_UNPACK_ALIGNMENT_, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH_, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, 0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    uint32_t *lv = (uint32_t *)px; int lw = W, lh = H;
+    for (int level = 0; ; level++) {                // mipmaps: a imagem aparece menor que ela
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, lw, lh, 0, GL_RGBA, GL_UNSIGNED_BYTE, lv);
+        if (lw == 1 && lh == 1) break;
+        int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
+        uint32_t *t = malloc((size_t)nw * nh * 4);
+        if (!t) break;
+        rgba_half(lv, lw, lh, t);
+        if (lv != px) free(lv);
+        lv = t; lw = nw; lh = nh;
+    }
+    if (lv != px) free(lv);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, lw == 1 && lh == 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+    glPixelStorei(GL_UNPACK_ALIGNMENT_, al); glPixelStorei(GL_UNPACK_ROW_LENGTH_, rl);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_, sr); glPixelStorei(GL_UNPACK_SKIP_PIXELS_, sp);
+}
+static int medal_load(unsigned long long hs, GLuint sil) {
+    int slot = medal_slot(hs);
+    if (slot < 0) return 0;
+    static unsigned char bad[GLN_MEDAL_N];
+    MEDAL *e = &g_medal[slot]; e->sil = 0;
+    char p[MAX_PATH], txt[96] = ""; size_t n = 0; float m[4];
+    snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.txt", g_dir, hs);
+    unsigned char *b = file_read(p, &n);
+    if (b) { memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1); free(b); }
+    if (!hud_medal_parse(txt, m)) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (sem medalhao; fica a silhueta de antes)", p); return 0; }
+    snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\m_%016llx.bmp", g_dir, hs);
+    b = file_read(p, &n);
+    int W = 0, H = 0; uint32_t *px = NULL;
+    if (b && bmp32_parse(b, n, &W, &H, NULL) && W == H && W >= 16 && !(W & (W - 1)) && (px = malloc((size_t)W * H * 4)))
+        bmp32_parse(b, n, &W, &H, px);
+    free(b);
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando ou invalido (quadrado, potencia de 2, 32 bits): sem medalhao; fica a silhueta de antes", p); return 0; }
+    GLuint tex = GLN_MEDAL_BASE + (GLuint)slot;
+    tex_upload_mip(tex, px, W, H);
+    sh_store(tex, (const DWORD *)px, W, H);         // sombra do medalhão pelo mesmo caminho das silhuetas
+    free(px);
+    e->sil = sil; e->tex = tex; e->logged = 0; memcpy(e->m, m, sizeof m);
+    static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f, silhueta alargada %.2fx", hs, W, H, m[0], m[1], m[2], m[3]);
+    return 1;
+}
 // pacote HD do HUD (tools\hd_menu\make_pack.py): o mod exporta as texturas do HUD para bin\hd\hud\fonte e
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
 static int g_hud_dir;                           // bin\hd existe (visto ao ligar)
 enum { HP_EXPORTED = 1, HP_LOADED = 2, HP_BADLOG = 4 };
-static struct { unsigned long long h; unsigned char f; } g_hudp[96]; static int g_hudp_n, g_hudp_loaded;
+static struct { unsigned long long h; unsigned char f; } g_hudp[320]; static int g_hudp_n, g_hudp_loaded;
 static unsigned char *hudp_flags(unsigned long long h) {
     static unsigned char spare;
     for (int i = 0; i < g_hudp_n; i++) if (g_hudp[i].h == h) return &g_hudp[i].f;
@@ -1709,12 +2192,13 @@ static unsigned char *file_read(const char *path, size_t *n) {
     if (b) *n = (size_t)sz;
     return b;
 }
-static void hud_export(unsigned long long hs, int w, int h, const DWORD *rgba, unsigned char *fl) {
+// sub: "hud" (texturas do HUD) ou "letras" (letras e símbolos dos menus): a original vai para hd\<sub>\fonte
+static void hud_export(const char *sub, unsigned long long hs, int w, int h, const DWORD *rgba, unsigned char *fl) {
     if (*fl & HP_EXPORTED) return;
     *fl |= HP_EXPORTED;
     char d[MAX_PATH], p[MAX_PATH];
-    snprintf(d, sizeof d, "%s\\hd\\hud", g_dir); CreateDirectoryA(d, NULL);
-    snprintf(d, sizeof d, "%s\\hd\\hud\\fonte", g_dir); CreateDirectoryA(d, NULL);
+    snprintf(d, sizeof d, "%s\\hd\\%s", g_dir, sub); CreateDirectoryA(d, NULL);
+    snprintf(d, sizeof d, "%s\\hd\\%s\\fonte", g_dir, sub); CreateDirectoryA(d, NULL);
     snprintf(p, sizeof p, "%s\\%016llx.txt", d, hs);
     unsigned long long cur = rgba_hash((const uint32_t *)rgba, (size_t)w * h), had = 0;
     FILE *f = fopen(p, "r"); int txt_ok = 0;
@@ -1732,11 +2216,11 @@ static void hud_export(unsigned long long hs, int w, int h, const DWORD *rgba, u
     if ((f = fopen(p, "w"))) { fprintf(f, "%016llx\n", cur); fclose(f); }
     if (act == FONTE_REWRITE)
         logf_("HUD: textura %016llx com outras cores (Brilho mudou): fonte exportada de novo; rode o make_pack.py para o pacote acompanhar", hs);
-    else logf_("HUD: textura %016llx %dx%d exportada para hd\\hud\\fonte", hs, w, h);
+    else { static int nl; if (nl++ < 40) logf_("HUD: textura %016llx %dx%d exportada para hd\\%s\\fonte", hs, w, h, sub); }
 }
 // devolve a versão 4x do pacote (malloc) ou NULL (sem arquivo, inválido ou tamanho errado: fica o xBR)
-static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *fl) {
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\hud\\%016llx.bmp", g_dir, hs);
+static int g_hudp_med;                          // a última textura do pacote veio de hd\hud\medalhao
+static DWORD *hud_pack_read(const char *p, int w, int h, unsigned char *fl) {
     size_t n = 0; unsigned char *b = file_read(p, &n);
     if (!b) return NULL;
     int W = 0, H = 0; DWORD *px = NULL;
@@ -1744,12 +2228,98 @@ static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *
         bmp32_parse(b, n, &W, &H, (uint32_t *)px);
     else if (!(*fl & HP_BADLOG)) {
         *fl |= HP_BADLOG;
-        logf_("HUD: %s invalido ou fora do tamanho (%dx%d, esperado %dx%d, BMP 32 bits): fica o xBR", p, W, H, w * 4, h * 4);
+        logf_("HUD: %s invalido ou fora do tamanho (%dx%d, esperado %dx%d, BMP 32 bits)", p, W, H, w * 4, h * 4);
     }
     free(b);
-    if (!px) return NULL;
-    if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; logf_("HUD HD: %016llx do pacote (%d texturas)", hs, ++g_hudp_loaded); }
     return px;
+}
+// med: pode vir de hd\hud\medalhao; se de lá não servir, tenta hd\hud
+static DWORD *hud_pack_load(unsigned long long hs, int w, int h, unsigned char *fl, int med) {
+    char p[MAX_PATH]; DWORD *px = NULL;
+    g_hudp_med = 0;
+    if (med) {                                      // HUD novo: a moldura e a barra em 6 partes ficam numa pasta própria
+        snprintf(p, sizeof p, "%s\\hd\\hud\\medalhao\\%016llx.bmp", g_dir, hs);
+        px = hud_pack_read(p, w, h, fl); g_hudp_med = px != NULL;
+    }
+    if (!px) { snprintf(p, sizeof p, "%s\\hd\\hud\\%016llx.bmp", g_dir, hs); px = hud_pack_read(p, w, h, fl); }
+    if (!px) return NULL;
+    if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; logf_("HUD HD: %016llx do pacote%s (%d texturas)", hs, g_hudp_med ? " dos medalhoes" : "", ++g_hudp_loaded); }
+    return px;
+}
+// B6: lista os nomes de hd\cena (sem ler os arquivos) ao abrir
+static void cena_load_index(void) {
+    g_cena_on = cfg.hd_scene != 0;
+    if (!cfg.hd_scene) return;
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\hd\\cena\\*.bmp", g_dir);
+    WIN32_FIND_DATAA fd; HANDLE fh = FindFirstFileA(pat, &fd);
+    if (fh == INVALID_HANDLE_VALUE) { logf_("cenario: sem texturas em hd\\cena"); return; }
+    do {
+        unsigned long long sg;
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && cena_sig_from_name(fd.cFileName, &sg)) cena_idx_add(&g_cena_idx, sg);
+    } while (FindNextFileA(fh, &fd));
+    FindClose(fh);
+    cena_idx_sort(&g_cena_idx);
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\cena\\cores.txt", g_dir);
+    size_t n = 0; unsigned char *b = file_read(p, &n), *t = b ? realloc(b, n + 1) : NULL;
+    if (t) { t[n] = 0; cena_cores_parse(&g_cena_cores, (const char *)t); free(t); } else free(b);
+    logf_("cenario: %d texturas em hd\\cena, %d com as cores conferidas (cores.txt)", g_cena_idx.n, g_cena_cores.n);
+}
+// B6: o BMP 4x pronto para enviar (borda espalhada), ou NULL (ausente, inválido ou fora do tamanho: fica a original;
+// o log avisa uma vez por assinatura)
+static DWORD *cena_read(unsigned long long sig, int w, int h) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\cena\\%016llx.bmp", g_dir, sig);
+    size_t n = 0; unsigned char *b = file_read(p, &n);
+    int W = 0, H = 0; DWORD *px = NULL;
+    if (b && bmp32_parse(b, n, &W, &H, NULL) && cena_size_ok(w, h, W, H) && (px = malloc((size_t)W * H * 4)))
+        bmp32_parse(b, n, &W, &H, (uint32_t *)px);
+    free(b);
+    if (px) { tex_dilate(px, W, H); return px; }
+    if (!cena_idx_has(&g_cena_avisos, sig) && cena_idx_add(&g_cena_avisos, sig)) {
+        cena_idx_sort(&g_cena_avisos);
+        logf_("cenario: %s invalido ou fora do tamanho (%dx%d, esperado %dx%d, BMP 32 bits)", p, W, H, w * 4, h * 4);
+    }
+    return NULL;
+}
+// B6: Ctrl+F12 com o jogo em foco pede a troca; cena_sync faz no thread do GL, depois do quadro (como icons_sync)
+static int g_cena_want = -1;                    // -1: nenhum pedido
+static void cena_keys(void) {
+    static int prev;
+    int down = (GetAsyncKeyState(VK_F12) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000);
+    int fire = down && !prev; prev = down;
+    if (!fire || !cfg.hd_scene) return;
+    DWORD pid = 0; HWND fg = GetForegroundWindow();
+    if (fg) GetWindowThreadProcessId(fg, &pid);
+    if (pid != GetCurrentProcessId()) return;
+    g_cena_want = !(g_cena_want < 0 ? g_cena_on : g_cena_want);
+}
+static void cena_sync(void) {
+    if (g_cena_want < 0 || g_cena_want == g_cena_on) return;
+    if (g_cena_tab.n && wglGetCurrentContext() != g_hd_rc) return;   // nomes de outro contexto: espera o do jogo
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+    GLint cur = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &cur);
+    int done = 0, miss = 0;
+    for (int i = 0; i < g_cena_tab.n; i++) {
+        const CENA_TEX *e = &g_cena_tab.e[i];
+        if (hd_is(e->name) == g_cena_want) continue;   // já está no estado pedido
+        glBindTexture(GL_TEXTURE_2D, e->name);
+        if (g_cena_want) {
+            DWORD *nv = cena_read(e->sig, e->w, e->h);
+            if (!nv) { miss++; continue; }       // sem BMP que sirva: fica a original
+            upload_rgba(GL_TEXTURE_2D, e->ifmt, e->w * 4, e->h * 4, nv);
+            free(nv);
+            hd_mark(e->name, 1);
+        } else {
+            upload_rgba(GL_TEXTURE_2D, e->ifmt, e->w, e->h, (const DWORD *)e->orig);
+            hd_mark(e->name, 0);
+        }
+        gen_mips(GL_TEXTURE_2D);
+        done++;
+    }
+    glBindTexture(GL_TEXTURE_2D, (GLuint)cur);
+    g_cena_on = g_cena_want; g_cena_want = -1;
+    QueryPerformanceCounter(&t1);
+    logf_("Ctrl+F12: cenario com as texturas %s (%d trocadas, %d sem BMP, %.0f ms)", g_cena_on ? "novas" : "originais",
+          done, miss, (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart);
 }
 // envia a versão HD (xBR) ou o ícone do controle no lugar da textura, se ela estiver na lista; 1 = enviou
 static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, unsigned long long hs, GLuint name) {
@@ -1768,11 +2338,6 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
             if (g_swap_n < 8 && orig) { g_swap[g_swap_n].name = name; g_swap[g_swap_n].w = W; g_swap[g_swap_n].h = H; g_swap[g_swap_n].ifmt = ifmt; g_swap[g_swap_n].orig = orig; g_swap[g_swap_n].icon = icon; g_swap_n++; g_swap_state = g_pad_on; kept = 1; }
         }
         upload_rgba(t, ifmt, W, H, up);
-        if (cfg.debug) {                            // debug: guarda os ícones gerados para conferência
-            char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\icons_debug.bin", g_dir);
-            static int first = 1; FILE *f = fopen(path, first ? "wb" : "ab"); first = 0;
-            if (f) { DWORD hdr[4] = { 0x314e4349, (DWORD)W, (DWORD)H, (DWORD)btn }; fwrite(hdr, 4, 4, f); fwrite(icon, 4, (size_t)W * H, f); fclose(f); }
-        }
         if (!kept) { free(orig); free(icon); }
         hd_mark(name, 1);
         static int nlog; if (nlog++ < 12) logf_("icone do controle: %s na textura %u", k_icon_tex[ic].btn < 0 ? "Enter" : k_btn_name[k_icon_tex[ic].btn], name);
@@ -1780,8 +2345,12 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
     }
     if (cfg.hud_hd && g_hud_dir && hud_kind(hs) != HUD_NONE) {
         unsigned char *fl = hudp_flags(hs);
-        hud_export(hs, w, h, rgba, fl);
-        DWORD *hd = hud_pack_load(hs, w, h, fl);
+        hud_export("hud", hs, w, h, rgba, fl);
+        DWORD *hd = hud_pack_load(hs, w, h, fl, 1);
+        int sil = hud_kind(hs) == HUD_SPRITE && medal_slot(hs) >= 0;
+        if (hd && g_hudp_med && sil && !hud_frame_from_medal(1, 1, medal_load(hs, name))) {
+            free(hd); hd = hud_pack_load(hs, w, h, fl, 0);   // moldura alargada sem medalhão ficaria torta: a de antes
+        }
         if (hd) {                                   // mesmo caminho do xBR: borda espalhada, envio 4x, marca HD
             tex_dilate(hd, W, H);
             upload_rgba(t, ifmt, W, H, hd);
@@ -1791,7 +2360,45 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
             return 1;
         }
     }
+    // B6: textura do cenário com BMP em hd\cena (letras, HUD e ícones vêm antes e não entram aqui). Entra na tabela
+    // mesmo com as originais ligadas (Ctrl+F12), para trocar depois.
+    if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)
+        && !cena_cores_ok(&g_cena_cores, hs, rgba_hash((const uint32_t *)rgba, (size_t)w * h))) {
+        if (!cena_idx_has(&g_cena_avisos, hs) && cena_idx_add(&g_cena_avisos, hs)) {   // a mesma textura com outras cores
+            cena_idx_sort(&g_cena_avisos);
+            logf_("cenario: %016llx com outras cores (%dx%d): fica a original", hs, w, h);
+        }
+    } else if (cfg.hd_scene && g_cena_idx.n && hud_kind(hs) == HUD_NONE && !hd_has(hs) && cena_idx_has(&g_cena_idx, hs)) {
+        if (!cena_tab_put(&g_cena_tab, name, hs, w, h, ifmt, (const uint32_t *)rgba)) return 0;
+        g_hd_rc = wglGetCurrentContext();           // os nomes da tabela valem neste contexto (hd_reset quando ele acaba)
+        if (!g_cena_on) return 0;
+        DWORD *nv = cena_read(hs, w, h);
+        if (!nv) return 0;
+        upload_rgba(t, ifmt, W, H, nv);
+        free(nv);
+        hd_mark(name, 1);
+        g_cena_n++;
+        if (g_cena_n <= 4 || g_cena_n % 100 == 0) logf_("cenario: %016llx do pacote (%d texturas)", hs, g_cena_n);
+        return 1;
+    }
     if (!hd_has(hs)) return 0;
+    if (cfg.hud_hd && g_hud_dir && hud_kind(hs) == HUD_NONE) {   // letras e símbolos dos menus (Opção 1)
+        unsigned char *fl = hudp_flags(hs);
+        hud_export("letras", hs, w, h, rgba, fl);
+        {
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\%016llx.bmp", g_dir, hs);
+            DWORD *nv = hud_pack_read(p, w, h, fl);
+            if (nv) {
+                tex_dilate(nv, W, H);
+                upload_rgba(t, ifmt, W, H, nv);
+                free(nv);
+                hd_mark(name, 1);
+                hud_mark_tex(name, HUD_GLYPH);    // a cor do vértice passa por menu_color
+                if (!(*fl & HP_LOADED)) { *fl |= HP_LOADED; static int nl; if (nl++ < 4) logf_("letras: %016llx do pacote novo", hs); }
+                return 1;
+            }
+        }
+    }
     DWORD *big = malloc((size_t)W * H * 4);
     if (!big) return 0;
     xbr4x(rgba, w, h, big);
@@ -1805,20 +2412,19 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
 // glTexImage2D nível 0: decide se vai a versão HD. O nome da textura sempre perde a marca HD antes (nomes são
 // reaproveitados pelo jogo e entre contextos: uma marca velha estragaria texturas atualizadas por pedaços).
 static unsigned long long g_dbg_hash; static int g_dbg_name;
-static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || cfg.hud_probe || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2); }
+static int tex_hooks_on(void) { return g_hd_n || cfg.dump_tex || (cfg.hud_hd && g_hud_dir) || (cfg.xinput && cfg.pad_prompts == 2) || (cfg.hd_scene && g_cena_idx.n); }
 // tipo de HUD de cada textura do jogo (HUD_NONE/SPRITE/BAR_FILL/3D), por nome, marcado no envio
 static unsigned char g_hud_kind_by_name[8192];
-static unsigned long long g_tex_hash[8192]; static unsigned short g_tex_w[8192], g_tex_h[8192];   // hash e tamanho por nome (diagnóstico)
 static void hud_mark_tex(GLuint name, int kind) { if (name < sizeof g_hud_kind_by_name) g_hud_kind_by_name[name] = (unsigned char)kind; }
 static int hud_tex_kind(GLuint name) { return name < sizeof g_hud_kind_by_name ? g_hud_kind_by_name[name] : HUD_NONE; }
 static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *px) {
     if (t != GL_TEXTURE_2D) return 0;
     GLint name = 0;
     g_dbg_hash = 0;
-    if (g_hd_names_n || g_swap_n || tex_hooks_on()) {
+    if (g_hd_names_n || g_swap_n || g_cena_tab.n || tex_hooks_on()) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
         g_dbg_name = name;
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name);
     }
     if (!px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
     if (!tex_hooks_on()) return 0;
@@ -1830,7 +2436,6 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
         unsigned long long hs = tex_lhash(rgba, w, h);
         g_dbg_hash = hs;
         hud_mark_tex((GLuint)name, hud_kind(hs));
-        if ((GLuint)name < 8192) { g_tex_hash[name] = hs; g_tex_w[name] = (unsigned short)w; g_tex_h[name] = (unsigned short)h; }
         if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, ifmt, rgba);
         done = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
     }
@@ -1842,26 +2447,32 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
 // do mesmo tamanho assim): vale como um glTexImage2D novo — vai em HD se estiver na lista, senão volta ao 1x.
 static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *px) {
     if (t != GL_TEXTURE_2D || !px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
-    if (!g_hd_names_n && !tex_hooks_on()) return 0;
+    if (!g_hd_names_n && !g_cena_tab.n && !tex_hooks_on()) return 0;
     if (!tex_bpp(f, ty)) return 0;
     GLint name = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
     int is_hd = hd_is((GLuint)name);
-    if (!is_hd && (x || y)) return 0;               // pedaço de uma textura comum
+    CENA_TEX *ce = g_cena_tab.n ? cena_tab_get(&g_cena_tab, (GLuint)name) : NULL;   // B6: a original guardada recebe o pedaço
+    if (!is_hd && (x || y) && !ce) return 0;        // pedaço de uma textura comum
     GLint TW = 0, TH = 0;
     glGetTexLevelParameteriv(t, 0, GL_TEXTURE_WIDTH, &TW); glGetTexLevelParameteriv(t, 0, GL_TEXTURE_HEIGHT, &TH);
     int LW = is_hd ? TW / 4 : TW, LH = is_hd ? TH / 4 : TH;            // tamanho do ponto de vista do jogo
     if (is_hd && (x + w > LW || y + h > LH)) {      // não cabe: a textura não é mais a nossa
         static int nl; if (nl++ < 20) logf_("textura %d: marca HD velha descartada (pedaco %d,%d %dx%d, textura %dx%d)", name, x, y, w, h, TW, TH);
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name);
         return 0;
     }
     int full = x == 0 && y == 0 && w == LW && h == LH;
-    if (!is_hd && !full) return 0;
+    if (!is_hd && !full && !ce) return 0;
     void *tmp; const void *src = tex_gather(w, h, f, ty, px, &tmp);
     DWORD *rgba = src ? malloc((size_t)w * h * 4) : NULL;
     int ok = 0;
     if (rgba && tex_to_rgba(w, h, f, ty, src, rgba)) {
-        if (!full) {                                // pedaço de textura HD
+        if (!full && ce) {                          // B6: o Ctrl+F12 para as originais leva o pedaço junto
+            cena_tab_patch(ce, x, y, w, h, (const uint32_t *)rgba);
+            static int nl; if (nl++ < 4) logf_("cenario: pedaco %d,%d %dx%d na textura %d", x, y, w, h, name);
+        }
+        if (!full && !is_hd) {                      // pedaço numa textura do cenário com a original: vai em 1x
+        } else if (!full) {                         // pedaço de textura HD
             DWORD *big = malloc((size_t)w * h * 64);
             if (big) {
                 xbr4x(rgba, w, h, big); tex_dilate(big, w * 4, h * 4);
@@ -1880,7 +2491,7 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
             if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, 0, rgba);
             GLint ifmt = 0; glGetTexLevelParameteriv(t, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
             if (ifmt < 5) ifmt = GL_RGBA;           // 1-4 = componentes; usa o formato genérico
-            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name);
+            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name);
             ok = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
             if (!ok && is_hd) {                     // conteúdo comum numa textura que estava em HD: volta ao 1x
                 r_TexImage2D(t, 0, ifmt, w, h, 0, f, ty, px);
@@ -1893,17 +2504,17 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
     return ok;
 }
 static void hd_forget_bound(void) {
-    if (!g_hd_names_n && !g_swap_n) return;
+    if (!g_hd_names_n && !g_swap_n && !g_cena_tab.n) return;
     GLint name = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
-    hd_mark((GLuint)name, 0); swap_forget((GLuint)name);
+    hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name);
 }
 typedef void (APIENTRY *PFN_DelTex)(GLsizei, const GLuint *);
 static PFN_DelTex r_DeleteTextures;
 static void APIENTRY h_DeleteTextures(GLsizei n, const GLuint *t) {
     rec_invalidate();
-    if (t && (g_hd_names_n || g_swap_n || g_sh_n)) {
+    if (t && (g_hd_names_n || g_swap_n || g_sh_n || g_cena_tab.n)) {
         int was = 0;
-        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); sh_forget(t[i]); }
+        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); cena_tab_drop(&g_cena_tab, t[i]); sh_forget(t[i]); medal_forget(t[i]); }
         static int nl; if (cfg.debug && was && nl++ < 20) logf_("glDeleteTextures: %d texturas (%d estavam em HD)", (int)n, was);
     }
     r_DeleteTextures(n, t);
@@ -1934,21 +2545,10 @@ typedef HMODULE (WINAPI *PFN_LLA)(LPCSTR);
 static PFN_GPA r_GetProcAddress;
 static PFN_LLA r_LoadLibraryA;
 
-// ---------------------------------------------------------------- diagnóstico do HUD ([debug] hud_probe=1)
-// Mede por onde o jogo desenha o HUD: conta as funções GL chamadas com uma textura do HUD ligada e registra os
-// vértices. Com hud_probe=0 nenhum destes ganchos é instalado.
-static GLuint pr_tex; static int pr_kind, pr_in, pr_mode, pr_nv;
-static float pr_v[16][4], pr_tc[16][2], pr_cur_tc[2];
-enum { PR_BEGIN, PR_V2F, PR_V2FV, PR_V2I, PR_V2S, PR_V3F, PR_V3FV, PR_V3I, PR_V4F, PR_V4FV, PR_TC2F, PR_TC2FV,
-       PR_DRAWARRAYS, PR_DRAWELEMENTS, PR_CALLLIST, PR_CALLLISTS, PR_RECTF, PR_RECTI, PR_TCX, PR_COLOR, PR_N };
-static const char *const pr_names[PR_N] = { "Begin", "Vertex2f", "Vertex2fv", "Vertex2i", "Vertex2s", "Vertex3f",
-    "Vertex3fv", "Vertex3i", "Vertex4f", "Vertex4fv", "TexCoord2f", "TexCoord2fv", "DrawArrays", "DrawElements",
-    "CallList", "CallLists", "Rectf", "Recti", "TexCoord(outra)", "Color" };
-// F10 (com debug=1): registra todos os desenhos 2D (|z| < 50) do próximo quadro, com textura, hash, cor e retângulo
-static int pr_frame_dump;                            // 1 = armado, 2 = registrando o quadro atual
+// ---------------------------------------------------------------- textura e cor correntes do desenho do jogo
+// pr_tex/pr_kind: textura ligada e o tipo dela no HUD (sombra, medalhões, letras); pr_col: a última cor pedida
+static GLuint pr_tex; static int pr_kind;
 static float pr_col[4] = { 1, 1, 1, 1 };
-static unsigned pr_cnt[PR_N][4];
-static struct { GLint size; GLenum type; GLsizei stride; const void *ptr; } pr_vp, pr_tp;
 static void (APIENTRY *r_BindTexture)(GLenum, GLuint);
 static void (APIENTRY *r_Begin)(GLenum);
 static void (APIENTRY *r_End)(void);
@@ -1963,58 +2563,6 @@ static void (APIENTRY *r_Vertex4f)(GLfloat, GLfloat, GLfloat, GLfloat);
 static void (APIENTRY *r_Vertex4fv)(const GLfloat *);
 static void (APIENTRY *r_TexCoord2f)(GLfloat, GLfloat);
 static void (APIENTRY *r_TexCoord2fv)(const GLfloat *);
-static void (APIENTRY *r_DrawArrays)(GLenum, GLint, GLsizei);
-static void (APIENTRY *r_DrawElements)(GLenum, GLsizei, GLenum, const void *);
-static void (APIENTRY *r_CallList)(GLuint);
-static void (APIENTRY *r_CallLists)(GLsizei, GLenum, const void *);
-static void (APIENTRY *r_Rectf)(GLfloat, GLfloat, GLfloat, GLfloat);
-static void (APIENTRY *r_Recti)(GLint, GLint, GLint, GLint);
-static void (APIENTRY *r_VertexPointer)(GLint, GLenum, GLsizei, const void *);
-static void (APIENTRY *r_TexCoordPointer)(GLint, GLenum, GLsizei, const void *);
-static const char *pr_kind_name(int k) { return k == HUD_SPRITE ? "sprite" : k == HUD_BAR_FILL ? "barra" : k == HUD_3D ? "3D" : "-"; }
-static void pr_count(int f) { if (pr_kind) pr_cnt[f][pr_kind]++; }
-static void pr_vert(float x, float y, float z, float w) {
-    if (!pr_in || (!pr_kind && pr_frame_dump != 2) || pr_nv >= 16) return;
-    pr_v[pr_nv][0] = x; pr_v[pr_nv][1] = y; pr_v[pr_nv][2] = z; pr_v[pr_nv][3] = w;
-    pr_tc[pr_nv][0] = pr_cur_tc[0]; pr_tc[pr_nv][1] = pr_cur_tc[1]; pr_nv++;
-}
-// registra um desenho: barras sempre que a geometria muda; o resto, os 2 primeiros de cada textura a cada 10 s
-static void pr_log_draw(const char *via, int mode, int nv, const float (*v)[4], const float (*tc)[2]) {
-    static int nlog; static DWORD last_t[8192]; static char last_sig[8][160]; static GLuint last_bar[8];
-    if (nlog >= 600) return;
-    char sig[160] = "", buf[1024]; int o = 0;
-    for (int i = 0; i < nv && i < 8; i++) o += snprintf(sig + o, sizeof sig - o > 0 ? sizeof sig - o : 0, "%.0f,%.0f ", v[i][0], v[i][1]);
-    DWORD now = GetTickCount();
-    if (pr_kind == HUD_BAR_FILL) {
-        int slot = (int)(pr_tex % 8);
-        if (last_bar[slot] == pr_tex && !strcmp(last_sig[slot], sig)) return;
-        last_bar[slot] = pr_tex; snprintf(last_sig[slot], sizeof last_sig[slot], "%s", sig);
-    } else {
-        GLuint k = pr_tex < 8192 ? pr_tex : 0;
-        if (last_t[k] && now - last_t[k] < 10000) return;
-        last_t[k] = now;
-    }
-    o = snprintf(buf, sizeof buf, "hud_probe: %s tex %u (%s) modo %u proj %d nv %d:", via, pr_tex, pr_kind_name(pr_kind), mode, pr_proj, nv);
-    for (int i = 0; i < nv && i < 8 && o < (int)sizeof buf - 80; i++)
-        o += snprintf(buf + o, sizeof buf - o, " (%.1f %.1f %.2f %.2f | %.3f %.3f)", v[i][0], v[i][1], v[i][2], v[i][3], tc[i][0], tc[i][1]);
-    logf_("%s", buf); nlog++;
-}
-// lê vértices de arrays do cliente (só float/short/int) para registrar DrawArrays/DrawElements
-static void pr_fetch(int idx, float *v, float *tc) {
-    v[0] = v[1] = v[2] = 0; v[3] = 1; tc[0] = tc[1] = 0;
-    if (pr_vp.ptr) {
-        int sz = pr_vp.type == GL_FLOAT ? 4 : pr_vp.type == GL_SHORT ? 2 : pr_vp.type == GL_INT ? 4 : pr_vp.type == GL_DOUBLE ? 8 : 0;
-        if (sz) {
-            const BYTE *b = (const BYTE *)pr_vp.ptr + (size_t)idx * (pr_vp.stride ? pr_vp.stride : sz * pr_vp.size);
-            for (int c = 0; c < pr_vp.size && c < 4; c++)
-                v[c] = pr_vp.type == GL_FLOAT ? ((const float *)b)[c] : pr_vp.type == GL_SHORT ? ((const short *)b)[c] : pr_vp.type == GL_INT ? (float)((const int *)b)[c] : (float)((const double *)b)[c];
-        }
-    }
-    if (pr_tp.ptr && pr_tp.type == GL_FLOAT) {
-        const BYTE *b = (const BYTE *)pr_tp.ptr + (size_t)idx * (pr_tp.stride ? pr_tp.stride : 4 * pr_tp.size);
-        tc[0] = ((const float *)b)[0]; if (pr_tp.size > 1) tc[1] = ((const float *)b)[1];
-    }
-}
 // sombra do HUD: o glBegin..glEnd de um sprite do HUD em glOrtho fica guardado em vez de ir ao OpenGL; no glEnd a
 // sombra é desenhada e o desenho do jogo vai igual (mesmos vértices, coordenadas, cores e normais, na mesma ordem).
 // Sem o glBegin real, as chamadas de cor/coordenada/normal do jogo (qualquer variante, com gancho ou não) só mudam o
@@ -2022,7 +2570,8 @@ static void pr_fetch(int idx, float *v, float *tc) {
 typedef struct { float x, y, s, t; } hud_vert;
 typedef struct { float x, y, z, tc[4], c[4], n[3]; } SH_VERT;
 typedef struct { float tc[4], c[4], n[3]; } SH_CUR;
-static SH_VERT sh_v[48]; static int sh_n, sh_cap; static GLenum sh_mode;
+static SH_VERT sh_v[48]; static int sh_n, sh_cap, sh_do; static GLenum sh_mode;
+enum { SH_DO_SHADOW = 1, SH_DO_FILL = 2, SH_DO_MEDAL = 4, SH_DO_GLYPH = 8 };
 static GLuint sh_tex;
 static void sh_cur_get(SH_CUR *c) { glGetFloatv(GL_CURRENT_TEXTURE_COORDS, c->tc); glGetFloatv(GL_CURRENT_COLOR, c->c); glGetFloatv(GL_CURRENT_NORMAL, c->n); }
 static void sh_cur_set(const SH_CUR *c) { glTexCoord4fv(c->tc); glColor4fv(c->c); glNormal3fv(c->n); }
@@ -2078,7 +2627,7 @@ static int sh_make(SHADOW *e, const hud_vert v[4]) {
     unsigned char *m = malloc((size_t)W * H);
     if (!m) { e->bad = 1; return 0; }
     hud_shadow_mask(e->alpha, e->w, e->h, e->padx, e->pady, sx, sy, m);
-    e->tex = 0x7B1B0200 + (g_sh_seq++ & 0xfff);
+    e->tex = GLN_SHADOW_BASE + (g_sh_seq++ & (GLN_SHADOW_N - 1));
     GLint prev = 0, al = 4, rl = 0, sr = 0, sp = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
     glGetIntegerv(GL_UNPACK_ALIGNMENT_, &al); glGetIntegerv(GL_UNPACK_ROW_LENGTH_, &rl);
@@ -2109,6 +2658,10 @@ static void hud_on_quad(GLuint tex, const hud_vert v[4], float z, float alpha) {
     glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
     glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
     glDepthMask(GL_FALSE);
+    if (toon_pre_on()) {   // contorno e sombras de contato: a sombra grava profundidade (z do sprite, 0) onde aparece, como o ícone, e o traço não passa por cima
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+    }
     glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glBindTexture(GL_TEXTURE_2D, e->tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glColor4f(0, 0, 0, cfg.hud_shadow / 100.f * alpha);
@@ -2120,223 +2673,253 @@ static void hud_on_quad(GLuint tex, const hud_vert v[4], float z, float alpha) {
     glEnd();
     glPopAttrib();
 }
+// quadrilátero g do desenho guardado (k = 4 em quads, 6 em triângulos) como retângulo alinhado: posição em s = 0 / t = 0,
+// unidades por s / t, faixa de s e t, z e alfa. 0 = não é retângulo alinhado (conta no diagnóstico).
+typedef struct { float x0, ax, y0, ay, s0, s1, t0, t1, z, a; const float *c; } SH_RECT;
+static int sh_rect(int g, int k, SH_RECT *r) {
+    struct { float x, y, z, s, t, a; } q[6];
+    for (int i = 0; i < k; i++) {
+        const SH_VERT *o = &sh_v[g + i]; float w = o->tc[3] != 0 ? o->tc[3] : 1;
+        q[i].x = o->x; q[i].y = o->y; q[i].z = o->z; q[i].s = o->tc[0] / w; q[i].t = o->tc[1] / w; q[i].a = o->c[3];
+    }
+    int i0 = 0, i1 = 0, j0 = 0, j1 = 0;
+    for (int i = 1; i < k; i++) {
+        if (q[i].s < q[i0].s) i0 = i; if (q[i].s > q[i1].s) i1 = i;
+        if (q[i].t < q[j0].t) j0 = i; if (q[i].t > q[j1].t) j1 = i;
+    }
+    float s0 = q[i0].s, s1 = q[i1].s, t0 = q[j0].t, t1 = q[j1].t;
+    if (s1 - s0 < 1e-4f || t1 - t0 < 1e-4f) return 0;
+    float ax = (q[i1].x - q[i0].x) / (s1 - s0), ay = (q[j1].y - q[j0].y) / (t1 - t0);
+    int ok = 1;
+    for (int i = 0; i < k && ok; i++)
+        ok = fabsf(q[i].x - (q[i0].x + ax * (q[i].s - s0))) < 1 && fabsf(q[i].y - (q[j0].y + ay * (q[i].t - t0))) < 1;
+    if (!ok) {
+        sh_dbg[7]++;
+        static int nl; if (cfg.debug && nl++ < 4) logf_("sombra do HUD: textura %u nao e retangulo alinhado (%d vertices): %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f",
+            sh_tex, k, q[0].x, q[0].y, q[0].s, q[0].t, q[1].x, q[1].y, q[1].s, q[1].t, q[2].x, q[2].y, q[2].s, q[2].t);
+        return 0;
+    }
+    r->x0 = q[i0].x - ax * s0; r->y0 = q[j0].y - ay * t0; r->ax = ax; r->ay = ay;
+    r->s0 = s0; r->s1 = s1; r->t0 = t0; r->t1 = t1; r->z = q[0].z; r->a = q[0].a; r->c = sh_v[g].c;
+    return 1;
+}
 // cada quadrilátero do desenho guardado (6 vértices em triângulos ou 4 em quads): só os retângulos alinhados
 static void sh_batch(void) {
     int k = sh_mode == GL_QUADS ? 4 : 6;
     for (int g = 0; g + k <= sh_n; g += k) {
-        struct { float x, y, z, s, t, a; } q[6];
-        for (int i = 0; i < k; i++) {
-            const SH_VERT *o = &sh_v[g + i]; float w = o->tc[3] != 0 ? o->tc[3] : 1;
-            q[i].x = o->x; q[i].y = o->y; q[i].z = o->z; q[i].s = o->tc[0] / w; q[i].t = o->tc[1] / w; q[i].a = o->c[3];
-        }
-        int i0 = 0, i1 = 0, j0 = 0, j1 = 0;
-        for (int i = 1; i < k; i++) {
-            if (q[i].s < q[i0].s) i0 = i; if (q[i].s > q[i1].s) i1 = i;
-            if (q[i].t < q[j0].t) j0 = i; if (q[i].t > q[j1].t) j1 = i;
-        }
-        float s0 = q[i0].s, s1 = q[i1].s, t0 = q[j0].t, t1 = q[j1].t;
-        if (s1 - s0 < 1e-4f || t1 - t0 < 1e-4f) continue;
-        float ax = (q[i1].x - q[i0].x) / (s1 - s0), ay = (q[j1].y - q[j0].y) / (t1 - t0);
-        int ok = 1;
-        for (int i = 0; i < k && ok; i++)
-            ok = fabsf(q[i].x - (q[i0].x + ax * (q[i].s - s0))) < 1 && fabsf(q[i].y - (q[j0].y + ay * (q[i].t - t0))) < 1;
-        if (!ok) {
-            sh_dbg[7]++;
-            static int nl; if (cfg.debug && nl++ < 4) logf_("sombra do HUD: textura %u nao e retangulo alinhado (%d vertices): %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f | %.1f,%.1f %.3f,%.3f",
-                sh_tex, k, q[0].x, q[0].y, q[0].s, q[0].t, q[1].x, q[1].y, q[1].s, q[1].t, q[2].x, q[2].y, q[2].s, q[2].t);
-            continue;
-        }
+        SH_RECT r;
+        if (!sh_rect(g, k, &r)) continue;
         sh_dbg[6]++;
-        float x0 = q[i0].x - ax * s0, y0 = q[j0].y - ay * t0;   // posição em s = 0 / t = 0
-        hud_vert v[4] = { { x0 + ax * s0, y0 + ay * t0, s0, t0 }, { x0 + ax * s1, y0 + ay * t0, s1, t0 },
-                          { x0 + ax * s1, y0 + ay * t1, s1, t1 }, { x0 + ax * s0, y0 + ay * t1, s0, t1 } };
-        hud_on_quad(sh_tex, v, q[0].z, q[0].a);
+        hud_vert v[4] = { { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t0, r.s0, r.t0 }, { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t0, r.s1, r.t0 },
+                          { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t1, r.s1, r.t1 }, { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t1, r.s0, r.t1 } };
+        hud_on_quad(sh_tex, v, r.z, r.a);
     }
 }
-// ---------------------------------------------------------------- medição para os 60 fps ([fix] debug=1, F5)
-// Estudo (não vai para a versão normal): grava FP_FRAMES quadros seguidos de todas as chamadas de desenho do jogo,
-// com o ponteiro que o jogo passa ao glVertex3fv, coordenadas de textura (s, t, q), cor, textura, modo e o endereço
-// de quem chamou, em bin\fps_probe_N.bin. Serve para ver se dá para casar cada vértice entre dois ticks.
-#define FP_FRAMES 6
-#define FP_MAX (FP_FRAMES * 150000)
-enum { FP_VTX = 1, FP_BEGIN, FP_END, FP_ORTHO, FP_VIEWPORT, FP_CLEAR, FP_BIND, FP_ENABLE, FP_DISABLE, FP_SWAP };
-#pragma pack(push, 1)
-typedef struct { unsigned char type, mode; unsigned short tex; DWORD frame, ptr, ret; float f[8]; DWORD rgb; } FP_REC;
-#pragma pack(pop)
-static FP_REC *fp_buf;
-static int fp_n, fp_state, fp_frame, fp_lost;           // fp_state: 0 parado, 1 armado (F5), 2 gravando
-static float fp_q = 1;
-static void fp_add(int type, int mode, DWORD ptr, DWORD ret, const float *f, int nf) {
-    if (fp_state != 2 || g_replaying) return;          // só o desenho do jogo, não os quadros extras
-    if (fp_n >= FP_MAX) { fp_lost++; return; }
-    FP_REC *r = &fp_buf[fp_n++];
-    memset(r, 0, sizeof *r);
-    r->type = (unsigned char)type; r->mode = (unsigned char)mode; r->tex = (unsigned short)pr_tex; r->frame = (DWORD)fp_frame;
-    r->ptr = ptr; r->ret = ret;
-    for (int i = 0; i < nf && i < 8; i++) r->f[i] = f[i];
-    int c[3];
-    for (int i = 0; i < 3; i++) { float v = pr_col[i] * 255.f + .5f; c[i] = v < 0 ? 0 : v > 255 ? 255 : (int)v; }
-    r->rgb = (DWORD)c[0] | (DWORD)c[1] << 8 | (DWORD)c[2] << 16;
-}
-static void fp_vtx(const GLfloat *p, float x, float y, float z, void *ret) {
-    if (fp_state != 2) return;
-    float f[6] = { x, y, z, pr_cur_tc[0], pr_cur_tc[1], fp_q };
-    fp_add(FP_VTX, 0, (DWORD)p, (DWORD)ret, f, 6);
-}
-static void gp_plan(void);
-static void fp_write(void) {
-    char path[MAX_PATH]; int k = 1;
-    for (; k < 100; k++) {
-        snprintf(path, sizeof path, "%s\\fps_probe_%d.bin", g_dir, k);
-        if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) break;
+// HUD novo (A6): o preenchimento da barra chega com o degradê inteiro esticado na largura mostrada (o PC ignora o u do
+// nó); aqui o s de cada vértice passa a cortar o degradê como no PlayStation. Barra cheia = 79 unidades base (o jogo
+// desenha largura - 1) x sx; a ponta ancorada é a de fora do meio da tela (Taz à direita).
+static int fill_wants(GLenum m) { return pr_kind == HUD_BAR_FILL && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
+static void fill_crop(void) {
+    if (sh_n < 3) return;
+    int a = 0, b = 0;
+    for (int i = 1; i < sh_n; i++) { if (sh_v[i].x < sh_v[a].x) a = i; if (sh_v[i].x > sh_v[b].x) b = i; }
+    float wa = sh_v[a].tc[3] != 0 ? sh_v[a].tc[3] : 1, wb = sh_v[b].tc[3] != 0 ? sh_v[b].tc[3] : 1;
+    float x0 = sh_v[a].x, x1 = sh_v[b].x, s0 = sh_v[a].tc[0] / wa, s1 = sh_v[b].tc[0] / wb;
+    float sx = *(volatile float *)0x639ef0, full = sx > 0.1f && sx < 100 ? 79 * sx : 0;
+    int right = (x0 + x1) / 2 > g_ortho_cx;
+    for (int i = 0; i < sh_n; i++) {
+        float w = sh_v[i].tc[3] != 0 ? sh_v[i].tc[3] : 1;
+        sh_v[i].tc[0] = hud_fill_s(sh_v[i].x, x0, x1, s0, s1, full, right) * w;
     }
-    FILE *f = fopen(path, "wb");
-    if (!f) { logf_("F5: nao consegui gravar %s", path); return; }
-    DWORD hdr[10] = { 0x31535046 /* FPS1 */, 1, (DWORD)fp_n, sizeof(FP_REC), FP_FRAMES, (DWORD)g_gw, (DWORD)g_gh, (DWORD)g_winw, (DWORD)g_winh, (DWORD)fp_lost };
-    fwrite(hdr, sizeof hdr, 1, f);
-    fwrite(fp_buf, sizeof(FP_REC), (size_t)fp_n, f);
-    fclose(f);
-    logf_("F5: medicao dos 60 fps gravada em %s (%d quadros, %d registros, %d perdidos)", path, FP_FRAMES, fp_n, fp_lost);
-    gp_plan();
+    static int nl, wide;
+    if (cfg.debug && nl < 6) { nl++; logf_("barra: textura %u largura %.1f de %.1f (sx %.3f) ancorada a %s, s %.3f..%.3f -> %.3f..%.3f",
+        sh_tex, x1 - x0, full, sx, right ? "direita" : "esquerda", s0, s1, sh_v[a].tc[0] / wa, sh_v[b].tc[0] / wb); }
+    if (full > 0 && x1 - x0 > full * 1.02f && !wide++) logf_("barra: largura %.1f maior que a cheia (%.1f): sem corte", x1 - x0, full);
 }
-static void gp_frame_end(void);
-static void fp_frame_end(void) {
-    gp_frame_end();
-    if (fp_state == 1) {                                 // começa no próximo quadro inteiro
-        if (!fp_buf) fp_buf = malloc(sizeof(FP_REC) * (size_t)FP_MAX);
-        if (!fp_buf) { fp_state = 0; logf_("F5: sem memoria para a medicao"); return; }
-        fp_n = fp_frame = fp_lost = 0; fp_state = 2;
-        logf_("F5: medicao dos 60 fps: gravando %d quadros", FP_FRAMES);
-        return;
-    }
-    if (fp_state != 2) return;
-    LARGE_INTEGER t; QueryPerformanceCounter(&t);
-    float f[4]; memcpy(f, &t, 8);
-    LARGE_INTEGER fq; QueryPerformanceFrequency(&fq); memcpy(f + 2, &fq, 8);
-    fp_add(FP_SWAP, 0, *(volatile DWORD *)0x4d0708, *(volatile DWORD *)0x4d0710, f, 4);   // contadores de quadros e de pulos do jogo
-    if (++fp_frame >= FP_FRAMES) { fp_state = 0; fp_write(); }
+// silhueta com medalhão: o quad é alargado na horizontal (a moldura nova passa da textura original nas pontas)
+static void medal_widen(void) {
+    MEDAL *e = medal_find(sh_tex);
+    if (!e || e->m[3] == 1) return;
+    float x[48];
+    for (int i = 0; i < sh_n; i++) x[i] = sh_v[i].x;
+    hud_widen(x, sh_n, sh_mode == GL_QUADS ? 4 : 6, e->m[3]);
+    for (int i = 0; i < sh_n; i++) sh_v[i].x = x[i];
 }
-// ---------------------------------------------------------------- sonda do pool (60 fps, etapa 2; debug=1, F5)
-// Depois da medição do F5, as páginas do pool de vértices (faixa dos ponteiros do último quadro gravado) ficam com
-// PAGE_GUARD durante um quadro do jogo: cada acesso vira uma exceção, o mod anota a instrução (EIP), se leu ou escreveu
-// e a faixa de endereços, e protege a página de novo depois de um passo único. Também procura, na imagem do exe,
-// variáveis que apontam para o pool. Tudo vai para o log ("pool:"). Serve para achar as funções que escrevem os pontos.
-#define GP_MAXE 512
-static volatile int gp_state;                     // 0 parado, 1 armar no próximo quadro, 2 vigiando
-static DWORD gp_lo, gp_hi, gp_plo, gp_phi;         // faixa do pool e páginas
-static volatile DWORD gp_rearm;
-static volatile LONG gp_hits;
-static struct { DWORD eip, nw, nr, alo, ahi; } gp_e[GP_MAXE];
-static int gp_ne, gp_lost;
-static PVOID gp_vh;
-static LONG CALLBACK gp_veh(EXCEPTION_POINTERS *e) {
-    DWORD code = e->ExceptionRecord->ExceptionCode;
-    if (code == STATUS_GUARD_PAGE_VIOLATION && e->ExceptionRecord->NumberParameters >= 2) {
-        DWORD a = (DWORD)e->ExceptionRecord->ExceptionInformation[1];
-        if (a < gp_plo || a >= gp_phi) return EXCEPTION_CONTINUE_SEARCH;
-        if (gp_state == 2 && a >= gp_lo && a < gp_hi) {
-            DWORD eip = e->ContextRecord->Eip; int wr = e->ExceptionRecord->ExceptionInformation[0] == 1;
-            int i = 0;
-            while (i < gp_ne && gp_e[i].eip != eip) i++;
-            if (i == gp_ne) {
-                if (gp_ne < GP_MAXE) { gp_e[i].eip = eip; gp_e[i].nw = gp_e[i].nr = 0; gp_e[i].alo = gp_e[i].ahi = a; gp_ne++; }
-                else { gp_lost++; i = -1; }
-            }
-            if (i >= 0) { if (wr) gp_e[i].nw++; else gp_e[i].nr++; if (a < gp_e[i].alo) gp_e[i].alo = a; if (a > gp_e[i].ahi) gp_e[i].ahi = a; }
+// menus da Opção 1: letras do pacote novo com a cor do vértice trocada (menu_color)
+static int glyph_wants(GLenum m) { return pr_kind == HUD_GLYPH && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES); }
+static void glyph_recolor(void) {
+    static float seen[12][4]; static int ns;
+    for (int i = 0; i < sh_n; i++) {
+        float *c = sh_v[i].c;
+        if (cfg.debug && ns < 12) {
+            int k = 0; while (k < ns && (fabsf(seen[k][0] - c[0]) > 0.01f || fabsf(seen[k][1] - c[1]) > 0.01f || fabsf(seen[k][2] - c[2]) > 0.01f)) k++;
+            if (k == ns) { memcpy(seen[ns++], c, sizeof seen[0]); float d[4]; memcpy(d, c, sizeof d); menu_color(d);
+                logf_("letras: cor %.3f %.3f %.3f %.3f -> %.3f %.3f %.3f", c[0], c[1], c[2], c[3], d[0], d[1], d[2]); }
         }
-        if (gp_state == 2 && InterlockedIncrement(&gp_hits) < 400000) { gp_rearm = a & ~0xfffu; e->ContextRecord->EFlags |= 0x100; }
-        return EXCEPTION_CONTINUE_EXECUTION;       // a guarda desta página já saiu sozinha
-    }
-    if (code == EXCEPTION_SINGLE_STEP && gp_rearm) {
-        DWORD old; VirtualProtect((void *)(ULONG_PTR)gp_rearm, 4096, PAGE_READWRITE | PAGE_GUARD, &old); gp_rearm = 0;
-        return EXCEPTION_CONTINUE_EXECUTION;
-    }
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-static void gp_protect(DWORD prot) {
-    DWORD old; int ok = 0;
-    for (DWORD pg = gp_plo; pg < gp_phi; pg += 4096) ok += VirtualProtect((void *)(ULONG_PTR)pg, 4096, prot, &old) != 0;
-    if (prot & PAGE_GUARD) logf_("pool: %d de %lu paginas vigiadas", ok, (gp_phi - gp_plo) / 4096);
-}
-static void gp_report(void) {
-    logf_("pool: faixa %08lx-%08lx, %ld acessos no quadro, %d instrucoes (%d sem lugar)", gp_lo, gp_hi, gp_hits, gp_ne, gp_lost);
-    for (int pass = 0; pass < 2; pass++)            // primeiro as que escrevem, depois as que só leem
-        for (int i = 0; i < gp_ne; i++)
-            if ((pass == 0) == (gp_e[i].nw > 0))
-                logf_("pool: eip %08lx escritas %lu leituras %lu enderecos %08lx-%08lx", gp_e[i].eip, gp_e[i].nw, gp_e[i].nr, gp_e[i].alo, gp_e[i].ahi);
-    HMODULE m = GetModuleHandleA(NULL);               // variáveis do exe que apontam para o pool (ou logo depois dele)
-    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((BYTE *)m + ((IMAGE_DOS_HEADER *)m)->e_lfanew);
-    const DWORD *p = (const DWORD *)m, *end = (const DWORD *)((BYTE *)m + nt->OptionalHeader.SizeOfImage);
-    int n = 0;
-    for (; p < end && n < 60; p++)
-        if (*p >= gp_lo - 0x10000 && *p < gp_hi + 0x10000) { logf_("pool: [%08lx] = %08lx", (DWORD)(ULONG_PTR)p, *p); n++; }
-}
-static void gp_frame_end(void) {
-    if (gp_state == 1) {
-        if (!gp_vh) gp_vh = AddVectoredExceptionHandler(1, gp_veh);
-        gp_ne = gp_lost = 0; gp_hits = 0; gp_state = 2;
-        gp_protect(PAGE_READWRITE | PAGE_GUARD);
-    } else if (gp_state == 2) {
-        gp_state = 0;
-        gp_protect(PAGE_READWRITE);
-        gp_rearm = 0;
-        gp_report();
+        menu_color(c);
     }
 }
-// faixa do pool: ponteiros de vértice (heap) do último quadro gravado pelo F5
-static void gp_plan(void) {
-    DWORD lo = 0xffffffff, hi = 0;
-    for (int i = 0; i < fp_n; i++)
-        if (fp_buf[i].type == FP_VTX && fp_buf[i].frame == FP_FRAMES - 1 && fp_buf[i].ptr >= 0x01000000) {
-            if (fp_buf[i].ptr < lo) lo = fp_buf[i].ptr;
-            if (fp_buf[i].ptr + 16 > hi) hi = fp_buf[i].ptr + 16;
+// medalhão de cada retângulo da silhueta guardada: sombra e imagem, por cima da moldura
+static int medal_wants(GLenum m) { return pr_kind == HUD_SPRITE && pr_proj == 1 && (m == GL_QUADS || m == GL_TRIANGLES) && medal_find(pr_tex); }
+static void medal_draw(void) {
+    MEDAL *e = medal_find(sh_tex);
+    if (!e) return;
+    int k = sh_mode == GL_QUADS ? 4 : 6;
+    for (int g = 0; g + k <= sh_n; g += k) {
+        SH_RECT r;
+        if (!sh_rect(g, k, &r)) continue;
+        float qx[2], qy[2];
+        hud_medal_quad(r.x0, r.ax, r.y0, r.ay, e->m, qx, qy);
+        hud_vert v[4] = { { qx[0], qy[0], 0, 0 }, { qx[1], qy[0], 1, 0 }, { qx[1], qy[1], 1, 1 }, { qx[0], qy[1], 0, 1 } };
+        if (cfg.hud_shadow) hud_on_quad(e->tex, v, r.z, r.a);
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+        glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+        glDepthMask(GL_FALSE);
+        if (toon_pre_on()) {   // como a sombra do HUD: grava profundidade onde aparece, e o contorno não passa por cima
+            glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+            glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
         }
-    if (hi <= lo) { logf_("pool: nenhum ponteiro de vertice na heap"); return; }
-    gp_lo = lo; gp_hi = hi; gp_plo = lo & ~0xfffu; gp_phi = (hi + 0xfff) & ~0xfffu;
-    if (gp_phi - gp_plo > 0x1000000) { logf_("pool: faixa grande demais (%08lx-%08lx), sonda cancelada", lo, hi); return; }
-    gp_state = 1;
+        glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBindTexture(GL_TEXTURE_2D, e->tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        glColor4fv(r.c);
+        glBegin(GL_QUADS);
+        for (int i = 0; i < 4; i++) { glTexCoord2f(v[i].s, v[i].t); glVertex3f(v[i].x, v[i].y, r.z); }
+        glEnd();
+        glPopAttrib();
+        if (cfg.debug && e->logged < 2) { e->logged++; logf_("medalhao: textura %u em %.0f,%.0f lado %.0f (silhueta x %.0f + %.0f/s, y %.0f + %.0f/t) cor %.2f %.2f %.2f %.2f",
+            e->tex, (qx[0] + qx[1]) / 2, (qy[0] + qy[1]) / 2, fabsf(qx[1] - qx[0]), r.x0, r.ax, r.y0, r.ay, r.c[0], r.c[1], r.c[2], r.c[3]); }
+    }
 }
-static void APIENTRY h_BindTexture(GLenum t, GLuint n) { rec(GR_BIND, t, n, 0, NULL, 0); if (t == GL_TEXTURE_2D) { pr_tex = n; pr_kind = hud_tex_kind(n); fp_add(FP_BIND, 0, n, (DWORD)__builtin_return_address(0), NULL, 0); } r_BindTexture(t, n); }
+// ---- menus da Opção 1 (M2): fita atrás do título e cenoura no item escolhido. As letras de cada quadro são juntadas
+// em linhas no fim dele (menu_find); no quadro seguinte a fita entra antes da primeira letra (fica atrás de todas) e a
+// cenoura logo depois dela. Os quadros extras (144 Hz) repetem o desenho pelos mesmos ganchos: não juntam letras.
+static MN_BOX g_mn_box[256]; static int g_mn_n, g_mn_pre, g_mn_tex;   // g_mn_tex: 0 não tentou, 1 ok, -1 faltando
+static MN_RECT g_mn_title, g_mn_cursor;
+static void mn_reset(void) { g_mn_tex = 0; }
+static void mn_new_pass(void) { g_mn_pre = 0; }
+static int mn_load(void) {
+    if (g_mn_tex) return g_mn_tex > 0;
+    g_mn_tex = -1;
+    static const char *nm[2] = { "fita", "cenoura" };
+    for (int i = 0; i < 2; i++) {
+        char p[MAX_PATH]; size_t n = 0; int W = 0, H = 0; uint32_t *px = NULL;
+        snprintf(p, sizeof p, "%s\\hd\\menu\\%s.bmp", g_dir, nm[i]);
+        unsigned char *b = file_read(p, &n);
+        if (b && bmp32_parse(b, n, &W, &H, NULL) && W >= 16 && H >= 16 && !(W & (W - 1)) && !(H & (H - 1)) && (px = malloc((size_t)W * H * 4)))
+            bmp32_parse(b, n, &W, &H, px);
+        free(b);
+        if (!px) { static int nl; if (!nl++) logf_("menus: %s faltando ou invalido (sem fita e cenoura)", p); return 0; }
+        tex_upload_mip(GLN_MENU_BASE + (GLuint)i, px, W, H);
+        free(px);
+    }
+    g_mn_tex = 1;
+    static int nl; if (!nl++) logf_("menus: fita e cenoura carregadas de hd\\menu");
+    return 1;
+}
+static int g_mn_dump;                              // debug: quantos desenhos de letras ainda registrar (quadro seguinte a uma mudança)
+static void mn_collect(void) {                     // célula inteira de cada letra (s e t de 0 a 1) com a cor original
+    if (g_mn_dump > 0 && !g_replaying) {
+        g_mn_dump--; GLfloat mv[16]; glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+        float a = 1e9f, b = -1e9f; for (int i = 0; i < sh_n; i++) { a = fminf(a, sh_v[i].x); b = fmaxf(b, sh_v[i].x); }
+        logf_("letras: desenho textura %u cor %.2f %.2f %.2f, %d vertices, x %.0f..%.0f y %.0f, matriz %.1f %.1f", sh_tex,
+            sh_v[0].c[0], sh_v[0].c[1], sh_v[0].c[2], sh_n, a, b, sh_v[0].y, mv[12], mv[13]);
+    }
+    if (g_replaying) return;                       // os quadros extras repetem o mesmo desenho
+    int k = sh_mode == GL_QUADS ? 4 : 6;
+    for (int g = 0; g + k <= sh_n && g_mn_n < 256; g += k) {
+        SH_RECT r;
+        if (!sh_rect(g, k, &r)) continue;
+        float xa = r.x0, xb = r.x0 + r.ax, ya = r.y0, yb = r.y0 + r.ay;
+        MN_BOX b = { fminf(xa, xb), fminf(ya, yb), fmaxf(xa, xb), fmaxf(ya, yb), menu_class(sh_v[g].c) };
+        g_mn_box[g_mn_n++] = b;
+    }
+}
+static void mn_quad(GLuint tex, float x0, float x1, float ylo, float yhi, float s0, float s1, float z) {
+    float tb = g_ortho_up ? 0.f : 1.f, tt = 1 - tb;                // t = 0 é a linha de baixo da imagem
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glBegin(GL_QUADS);
+    glTexCoord2f(s0, tb); glVertex3f(x0, ylo, z); glTexCoord2f(s1, tb); glVertex3f(x1, ylo, z);
+    glTexCoord2f(s1, tt); glVertex3f(x1, yhi, z); glTexCoord2f(s0, tt); glVertex3f(x0, yhi, z);
+    glEnd();
+}
+// fita e cenoura: antes do primeiro desenho de letras do quadro, atrás de todo o texto, no lugar das linhas guardadas no
+// quadro anterior (o jogo desenha as letras agrupadas por textura, com a mesma matriz; uma linha que anda fica 1 quadro
+// atrás, sem sumir)
+static void mn_draw(void) {
+    if (g_mn_pre) return;
+    g_mn_pre = 1;
+    if ((!g_mn_title.ok && !g_mn_cursor.ok) || !sh_n || !mn_load()) return;
+    for (int post = 0; post < 2; post++) {
+        const MN_RECT *r = post ? &g_mn_cursor : &g_mn_title;
+        if (!r->ok) continue;
+        float z = sh_v[0].z, a = sh_v[0].c[3];
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+        glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+        glDepthMask(GL_FALSE);
+        if (toon_pre_on()) {   // como o medalhão: grava profundidade onde aparece, e o contorno do cenário não passa por cima
+            glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+            glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+        }
+        glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        glColor4f(1, 1, 1, a);
+        if (!post) {
+            float q[6]; menu_ribbon_quad(r, g_ortho_up, q);
+            mn_quad(GLN_MENU_BASE, q[0], q[4], q[2], q[3], 0, 0.25f, z);
+            mn_quad(GLN_MENU_BASE, q[4], q[5], q[2], q[3], 0.25f, 0.75f, z);
+            mn_quad(GLN_MENU_BASE, q[5], q[1], q[2], q[3], 0.75f, 1, z);
+        } else {
+            float q[4]; menu_carrot_quad(r, g_ortho_up, (float)(GetTickCount() % 900) / 900.f, q);
+            mn_quad(GLN_MENU_BASE + 1, q[0], q[1], q[2], q[3], 0, 1, z);
+        }
+        glPopAttrib();
+    }
+}
+static void mn_frame_end(void) {
+    {
+        MN_RECT t = g_mn_title, c = g_mn_cursor;
+        menu_find(g_mn_box, g_mn_n, g_ortho_up, &g_mn_title, &g_mn_cursor);
+        if (g_mn_cursor.ok && !menu_carrot_clear(g_mn_box, g_mn_n, &g_mn_cursor, g_ortho_up)) {
+            g_mn_cursor.ok = 0;                        // a cenoura encostaria em letra de outra linha: fica sem ela
+            static int nc; if (cfg.debug && nc++ < 4) logf_("menus: cenoura tirada (encostaria em outra linha)");
+        }
+        static int nl;
+        static int nd;
+        if (cfg.debug && nd < 1 && g_mn_cursor.ok && (!c.ok || fabsf(c.y0 - g_mn_cursor.y0) > 1)) { nd++; g_mn_dump = 60; }
+        if (cfg.debug && nl < 12 && (g_mn_title.ok != t.ok || g_mn_cursor.ok != c.ok)) { nl++;
+            logf_("menus: %d letras | titulo %d %.0f,%.0f - %.0f,%.0f | item %d %.0f,%.0f - %.0f,%.0f (eixo y %s)", g_mn_n,
+                g_mn_title.ok, g_mn_title.x0, g_mn_title.y0, g_mn_title.x1, g_mn_title.y1,
+                g_mn_cursor.ok, g_mn_cursor.x0, g_mn_cursor.y0, g_mn_cursor.x1, g_mn_cursor.y1, g_ortho_up ? "para cima" : "para baixo"); }
+    }
+    g_mn_n = 0; mn_new_pass();
+}
+static void APIENTRY h_BindTexture(GLenum t, GLuint n) { rec(GR_BIND, t, n, 0, NULL, 0); if (t == GL_TEXTURE_2D) { pr_tex = n; pr_kind = hud_tex_kind(n); } r_BindTexture(t, n); }
 static void APIENTRY h_Begin(GLenum m) {
     rec(GR_BEGIN, m, 0, 0, NULL, 0);
-    pr_count(PR_BEGIN); pr_in = 1; pr_mode = (int)m; pr_nv = 0;
-    fp_add(FP_BEGIN, (int)m, 0, (DWORD)__builtin_return_address(0), NULL, 0);
-    if (sh_wants(m)) {                              // guarda em vez de começar: a sombra vai antes
+    int sw = sh_wants(m), fw = fill_wants(m), mw = medal_wants(m), gw = glyph_wants(m);
+    if (sw || fw || mw || gw) {                     // guarda em vez de começar: a sombra vai antes, o corte e o medalhão no fim
         sh_cap = 1; sh_mode = m; sh_n = 0; sh_tex = pr_tex;
+        sh_do = (sw ? SH_DO_SHADOW : 0) | (fw ? SH_DO_FILL : 0) | (mw ? SH_DO_MEDAL : 0) | (gw ? SH_DO_GLYPH : 0);
         return;
     }
     r_Begin(m);
 }
-static void pr_dump_batch(void) {
-    static int nl;
-    if (pr_nv < 1 || fabsf(pr_v[0][2]) >= 50 || nl >= 3000) return;
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, s0 = 1e9f, t0 = 1e9f, s1 = -1e9f, t1 = -1e9f;
-    for (int i = 0; i < pr_nv; i++) {
-        if (pr_v[i][0] < x0) x0 = pr_v[i][0]; if (pr_v[i][0] > x1) x1 = pr_v[i][0];
-        if (pr_v[i][1] < y0) y0 = pr_v[i][1]; if (pr_v[i][1] > y1) y1 = pr_v[i][1];
-        if (pr_tc[i][0] < s0) s0 = pr_tc[i][0]; if (pr_tc[i][0] > s1) s1 = pr_tc[i][0];
-        if (pr_tc[i][1] < t0) t0 = pr_tc[i][1]; if (pr_tc[i][1] > t1) t1 = pr_tc[i][1];
-    }
-    GLuint k = pr_tex < 8192 ? pr_tex : 0;
-    GLboolean tx = glIsEnabled(GL_TEXTURE_2D), bl = glIsEnabled(GL_BLEND), at = glIsEnabled(GL_ALPHA_TEST);
-    logf_("quadro: tex %u %016llx %ux%u tx%d bl%d at%d cor %.2f %.2f %.2f %.2f modo %d nv %d ret %.1f,%.1f - %.1f,%.1f z %.2f tc %.3f,%.3f - %.3f,%.3f",
-          pr_tex, g_tex_hash[k], g_tex_w[k], g_tex_h[k], tx, bl, at, pr_col[0], pr_col[1], pr_col[2], pr_col[3], pr_mode, pr_nv, x0, y0, x1, y1, pr_v[0][2], s0, t0, s1, t1);
-    nl++;
-}
 static void APIENTRY h_End(void) {
     rec(GR_END, 0, 0, 0, NULL, 0);
-    fp_add(FP_END, 0, 0, (DWORD)__builtin_return_address(0), NULL, 0);
-    if (pr_in && pr_frame_dump == 2) pr_dump_batch();
-    if (sh_cap) {                                   // sombra, depois o desenho do jogo como veio
+    if (sh_cap) {                                   // sombra, depois o desenho do jogo (barra cortada), depois o medalhão
         sh_cap = 0;
         SH_CUR cur; sh_cur_get(&cur);               // valor corrente que o jogo deixou no fim do desenho
-        sh_batch();
+        if (sh_do & SH_DO_MEDAL) medal_widen();
+        if (sh_do & SH_DO_SHADOW) sh_batch();
+        if (sh_do & SH_DO_FILL) fill_crop();
+        if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(); glyph_recolor(); }
         sh_replay(&cur); glEnd();
-        pr_in = 0;
+        if (sh_do & SH_DO_MEDAL) medal_draw();
         return;
     }
-    if (pr_in && pr_kind && pr_nv && cfg.hud_probe) pr_log_draw("Begin/End", pr_mode, pr_nv, (const float (*)[4])pr_v, (const float (*)[2])pr_tc);
-    pr_in = 0; r_End();
+    r_End();
 }
 static void (APIENTRY *r_TexCoord2d)(GLdouble, GLdouble);
 static void (APIENTRY *r_TexCoord2dv)(const GLdouble *);
@@ -2352,16 +2935,15 @@ static void (APIENTRY *r_Color4f)(GLfloat, GLfloat, GLfloat, GLfloat);
 static void (APIENTRY *r_Color4fv)(const GLfloat *);
 static void (APIENTRY *r_Color3f)(GLfloat, GLfloat, GLfloat);
 static void (APIENTRY *r_Color3ub)(GLubyte, GLubyte, GLubyte);
-static void pr_tcx(float s0, float t0) { pr_count(PR_TCX); pr_cur_tc[0] = s0; pr_cur_tc[1] = t0; }
-static void pr_color(float r, float g, float b, float a) { pr_count(PR_COLOR); pr_col[0] = r; pr_col[1] = g; pr_col[2] = b; pr_col[3] = a; }
-static void APIENTRY h_TexCoord2d(GLdouble a, GLdouble b) { rec_tc(a, b, 0, 1); pr_tcx((float)a, (float)b); r_TexCoord2d(a, b); }
-static void APIENTRY h_TexCoord2dv(const GLdouble *p) { rec_tc(p[0], p[1], 0, 1); pr_tcx((float)p[0], (float)p[1]); r_TexCoord2dv(p); }
-static void APIENTRY h_TexCoord2i(GLint a, GLint b) { rec_tc(a, b, 0, 1); pr_tcx((float)a, (float)b); r_TexCoord2i(a, b); }
-static void APIENTRY h_TexCoord2s(GLshort a, GLshort b) { rec_tc(a, b, 0, 1); pr_tcx(a, b); r_TexCoord2s(a, b); }
-static void APIENTRY h_TexCoord3f(GLfloat a, GLfloat b, GLfloat c) { rec_tc(a, b, c, 1); pr_tcx(a, b); r_TexCoord3f(a, b, c); }
-static void APIENTRY h_TexCoord3fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], 1); pr_tcx(p[0], p[1]); r_TexCoord3fv(p); }
-static void APIENTRY h_TexCoord4f(GLfloat a, GLfloat b, GLfloat c, GLfloat d) { rec_tc(a, b, c, d); fp_q = d; pr_tcx(d != 0 ? a / d : a, d != 0 ? b / d : b); r_TexCoord4f(a, b, c, d); }
-static void APIENTRY h_TexCoord4fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], p[3]); fp_q = p[3]; pr_tcx(p[3] != 0 ? p[0] / p[3] : p[0], p[3] != 0 ? p[1] / p[3] : p[1]); r_TexCoord4fv(p); }
+static void pr_color(float r, float g, float b, float a) { pr_col[0] = r; pr_col[1] = g; pr_col[2] = b; pr_col[3] = a; }
+static void APIENTRY h_TexCoord2d(GLdouble a, GLdouble b) { rec_tc(a, b, 0, 1); r_TexCoord2d(a, b); }
+static void APIENTRY h_TexCoord2dv(const GLdouble *p) { rec_tc(p[0], p[1], 0, 1); r_TexCoord2dv(p); }
+static void APIENTRY h_TexCoord2i(GLint a, GLint b) { rec_tc(a, b, 0, 1); r_TexCoord2i(a, b); }
+static void APIENTRY h_TexCoord2s(GLshort a, GLshort b) { rec_tc(a, b, 0, 1); r_TexCoord2s(a, b); }
+static void APIENTRY h_TexCoord3f(GLfloat a, GLfloat b, GLfloat c) { rec_tc(a, b, c, 1); r_TexCoord3f(a, b, c); }
+static void APIENTRY h_TexCoord3fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], 1); r_TexCoord3fv(p); }
+static void APIENTRY h_TexCoord4f(GLfloat a, GLfloat b, GLfloat c, GLfloat d) { rec_tc(a, b, c, d); r_TexCoord4f(a, b, c, d); }
+static void APIENTRY h_TexCoord4fv(const GLfloat *p) { rec_tc(p[0], p[1], p[2], p[3]); r_TexCoord4fv(p); }
 static void APIENTRY h_Color4ub(GLubyte r, GLubyte g, GLubyte b, GLubyte a) { rec_col(r / 255.f, g / 255.f, b / 255.f, a / 255.f); pr_color(r / 255.f, g / 255.f, b / 255.f, a / 255.f); r_Color4ub(r, g, b, a); }
 static void APIENTRY h_Color4ubv(const GLubyte *p) { rec_col(p[0] / 255.f, p[1] / 255.f, p[2] / 255.f, p[3] / 255.f); pr_color(p[0] / 255.f, p[1] / 255.f, p[2] / 255.f, p[3] / 255.f); r_Color4ubv(p); }
 static void APIENTRY h_Color4f(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { rec_col(r, g, b, a); pr_color(r, g, b, a); r_Color4f(r, g, b, a); }
@@ -2370,69 +2952,54 @@ static void APIENTRY h_Color3f(GLfloat r, GLfloat g, GLfloat b) { rec_col(r, g, 
 static void (APIENTRY *r_Color3fv)(const GLfloat *);
 static void APIENTRY h_Color3fv(const GLfloat *p) { rec_col(p[0], p[1], p[2], 1); pr_color(p[0], p[1], p[2], 1); r_Color3fv(p); }
 static void APIENTRY h_Color3ub(GLubyte r, GLubyte g, GLubyte b) { rec_col(r / 255.f, g / 255.f, b / 255.f, 1); pr_color(r / 255.f, g / 255.f, b / 255.f, 1); r_Color3ub(r, g, b); }
-static void APIENTRY h_Vertex2f(GLfloat x, GLfloat y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2F); pr_vert(x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2f(x, y); }
-static void APIENTRY h_Vertex2fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], 0, 1); pr_count(PR_V2FV); pr_vert(p[0], p[1], 0, 1); if (!sh_vtx(p[0], p[1], 0)) r_Vertex2fv(p); }
-static void APIENTRY h_Vertex2i(GLint x, GLint y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2I); pr_vert((float)x, (float)y, 0, 1); if (!sh_vtx((float)x, (float)y, 0)) r_Vertex2i(x, y); }
-static void APIENTRY h_Vertex2s(GLshort x, GLshort y) { rec_vtx(NULL, x, y, 0, 1); pr_count(PR_V2S); pr_vert(x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2s(x, y); }
-static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); fp_vtx(NULL, x, y, z, __builtin_return_address(0)); pr_count(PR_V3F); pr_vert(x, y, z, 1); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
-static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); fp_vtx(p, p[0], p[1], p[2], __builtin_return_address(0)); pr_count(PR_V3FV); pr_vert(p[0], p[1], p[2], 1); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
-static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); pr_count(PR_V3I); pr_vert((float)x, (float)y, (float)z, 1); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
-static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); pr_count(PR_V4F); pr_vert(x, y, z, w); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
-static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); pr_count(PR_V4FV); pr_vert(p[0], p[1], p[2], p[3]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
-static void APIENTRY h_TexCoord2f(GLfloat s0, GLfloat t0) { rec_tc(s0, t0, 0, 1); fp_q = 1; pr_count(PR_TC2F); pr_cur_tc[0] = s0; pr_cur_tc[1] = t0; r_TexCoord2f(s0, t0); }
-static void APIENTRY h_TexCoord2fv(const GLfloat *p) { rec_tc(p[0], p[1], 0, 1); fp_q = 1; pr_count(PR_TC2FV); pr_cur_tc[0] = p[0]; pr_cur_tc[1] = p[1]; r_TexCoord2fv(p); }
-static void APIENTRY h_VertexPointer(GLint n, GLenum t, GLsizei st, const void *p) { pr_vp.size = n; pr_vp.type = t; pr_vp.stride = st; pr_vp.ptr = p; r_VertexPointer(n, t, st, p); }
-static void APIENTRY h_TexCoordPointer(GLint n, GLenum t, GLsizei st, const void *p) { pr_tp.size = n; pr_tp.type = t; pr_tp.stride = st; pr_tp.ptr = p; r_TexCoordPointer(n, t, st, p); }
-static void APIENTRY h_DrawArrays(GLenum m, GLint first, GLsizei n) {
-    pr_count(PR_DRAWARRAYS);
-    if (pr_kind && n > 0 && cfg.hud_probe) {
-        float v[8][4], tc[8][2]; int k = n < 8 ? n : 8;
-        for (int i = 0; i < k; i++) pr_fetch(first + i, v[i], tc[i]);
-        pr_log_draw("DrawArrays", (int)m, k, (const float (*)[4])v, (const float (*)[2])tc);
+static void APIENTRY h_Vertex2f(GLfloat x, GLfloat y) { rec_vtx(NULL, x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2f(x, y); }
+static void APIENTRY h_Vertex2fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], 0, 1); if (!sh_vtx(p[0], p[1], 0)) r_Vertex2fv(p); }
+static void APIENTRY h_Vertex2i(GLint x, GLint y) { rec_vtx(NULL, x, y, 0, 1); if (!sh_vtx((float)x, (float)y, 0)) r_Vertex2i(x, y); }
+static void APIENTRY h_Vertex2s(GLshort x, GLshort y) { rec_vtx(NULL, x, y, 0, 1); if (!sh_vtx(x, y, 0)) r_Vertex2s(x, y); }
+static void APIENTRY h_Vertex3f(GLfloat x, GLfloat y, GLfloat z) { rec_vtx(NULL, x, y, z, 1); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex3f(x, y, z); }
+// medição A1 (personagens e luz; debug=1, F2 até "medicao A1"): no desenho ao vivo (quadros extras desligados), cada
+// vértice ganha a cor de quem o escreveu no pool: cenário com a cor do jogo, peças de malha por local de chamada
+// (vermelho 0x464721, verde 0x469b16, azul 0x463f62, amarelo 0x469ad5), sprites em ciano, sem marca em magenta.
+// O log soma, a cada 150 quadros, vértices desenhados e peças marcadas por classe.
+static int g_cls_tint, g_cls_prev_extra;
+static long g_cls_v[TOON_CLS_N], g_cls_frames, g_cls_zmin[TOON_CLS_N], g_cls_zmax[TOON_CLS_N];
+static void cls_reset(void) {
+    memset(g_cls_v, 0, sizeof g_cls_v); memset(g_cls_pieces, 0, sizeof g_cls_pieces); g_cls_frames = 0;
+    for (int i = 0; i < TOON_CLS_N; i++) { g_cls_zmin[i] = 1L << 30; g_cls_zmax[i] = -(1L << 30); }
+}
+static void cls_vertex(const GLfloat *p) {
+    int c = TOON_CLS_NONE;
+    DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
+    if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
+        DWORD sl = (a - start) >> 4;
+        if (g_tag_fr[sl] == g_tag_frame) c = g_tag_cls[sl];
     }
-    r_DrawArrays(m, first, n);
+    if (c >= TOON_CLS_N) c = TOON_CLS_NONE;
+    g_cls_v[c]++;
+    long z = (long)p[2];
+    if (z < g_cls_zmin[c]) g_cls_zmin[c] = z;
+    if (z > g_cls_zmax[c]) g_cls_zmax[c] = z;
+    static const GLfloat tint[TOON_CLS_N][3] = { { 1, .2f, 1 }, { 1, 1, 1 }, { 1, .15f, .15f }, { .15f, 1, .15f }, { .3f, .45f, 1 }, { 1, 1, .15f }, { .2f, 1, 1 } };
+    if (c == TOON_CLS_BLOCK) r_Color4f(pr_col[0], pr_col[1], pr_col[2], pr_col[3]);
+    else r_Color4f(tint[c][0], tint[c][1], tint[c][2], pr_col[3]);
 }
-static void APIENTRY h_DrawElements(GLenum m, GLsizei n, GLenum t, const void *ix) {
-    pr_count(PR_DRAWELEMENTS);
-    if (pr_kind && n > 0 && ix && cfg.hud_probe) {
-        float v[8][4], tc[8][2]; int k = n < 8 ? n : 8;
-        for (int i = 0; i < k; i++) {
-            unsigned id = t == GL_UNSIGNED_SHORT ? ((const unsigned short *)ix)[i] : t == GL_UNSIGNED_BYTE ? ((const unsigned char *)ix)[i] : ((const unsigned *)ix)[i];
-            pr_fetch((int)id, v[i], tc[i]);
-        }
-        pr_log_draw("DrawElements", (int)m, k, (const float (*)[4])v, (const float (*)[2])tc);
-    }
-    r_DrawElements(m, n, t, ix);
+static void cls_frame_end(void) {
+    if (!g_cls_tint || ++g_cls_frames < 150) return;
+    static const char *nm[TOON_CLS_N] = { "sem marca", "cenario", "malha 464721", "malha 469b16", "malha 463f62", "malha 469ad5", "sprites" };
+    for (int i = 0; i < TOON_CLS_N; i++)
+        if (g_cls_v[i] || g_cls_pieces[i])
+            logf_("A1: %-13s %7.0f vertices/quadro, %6.1f pecas/quadro, z %ld..%ld", nm[i], (double)g_cls_v[i] / g_cls_frames,
+                  (double)g_cls_pieces[i] / g_cls_frames, g_cls_v[i] ? g_cls_zmin[i] : 0, g_cls_v[i] ? g_cls_zmax[i] : 0);
+    cls_reset();
 }
-static void APIENTRY h_CallList(GLuint l) { pr_count(PR_CALLLIST); r_CallList(l); }
-static void APIENTRY h_CallLists(GLsizei n, GLenum t, const void *p) { pr_count(PR_CALLLISTS); r_CallLists(n, t, p); }
-static void APIENTRY h_Rectf(GLfloat a, GLfloat b, GLfloat c, GLfloat d) {
-    pr_count(PR_RECTF);
-    if (pr_kind && cfg.hud_probe) { float v[2][4] = { { a, b, 0, 1 }, { c, d, 0, 1 } }, tc[2][2] = { { 0, 0 }, { 0, 0 } }; pr_log_draw("Rectf", 0, 2, (const float (*)[4])v, (const float (*)[2])tc); }
-    r_Rectf(a, b, c, d);
-}
-static void APIENTRY h_Recti(GLint a, GLint b, GLint c, GLint d) { pr_count(PR_RECTI); r_Recti(a, b, c, d); }
-// resumo a cada 5 s: quantas chamadas de cada função com textura do HUD ligada
-static void pr_tick(void) {
-    static DWORD t0; static int nl;
-    if (pr_frame_dump == 2) { pr_frame_dump = 0; logf_("quadro: fim"); }
-    if (pr_frame_dump == 1) { pr_frame_dump = 2; logf_("quadro: inicio (F10)"); }
-    if (!cfg.hud_probe || nl >= 120) return;
-    DWORD now = GetTickCount();
-    if (!t0) t0 = now;
-    if (now - t0 < 5000) return;
-    t0 = now;
-    char buf[1024]; int o = 0, any = 0;
-    for (int k = 1; k < 4; k++)
-        for (int f = 0; f < PR_N; f++)
-            if (pr_cnt[f][k]) { any = 1; if (o < (int)sizeof buf - 40) o += snprintf(buf + o, sizeof buf - o, " %s/%s=%u", pr_names[f], pr_kind_name(k), pr_cnt[f][k]); }
-    if (any) { logf_("hud_probe (5 s):%s", buf); nl++; }
-    memset(pr_cnt, 0, sizeof pr_cnt);
-    LONG f4 = InterlockedExchange(&g_f4_prompt_n, 0);
-    if (f4) logf_("hud_probe (5 s): dica do F4 pedida %ld vezes", f4);
-}
+static void APIENTRY h_Vertex3fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], 1); if (g_cls_tint && !g_replaying) cls_vertex(p); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex3fv(p); }
+static void APIENTRY h_Vertex3i(GLint x, GLint y, GLint z) { rec_vtx(NULL, x, y, z, 1); va_mark((float)z); if (!sh_vtx((float)x, (float)y, (float)z)) r_Vertex3i(x, y, z); }
+static void APIENTRY h_Vertex4f(GLfloat x, GLfloat y, GLfloat z, GLfloat w) { rec_vtx(NULL, x, y, z, w); va_mark(z); if (!sh_vtx(x, y, z)) r_Vertex4f(x, y, z, w); }
+static void APIENTRY h_Vertex4fv(const GLfloat *p) { rec_vtx(p, p[0], p[1], p[2], p[3]); va_mark(p[2]); if (!sh_vtx(p[0], p[1], p[2])) r_Vertex4fv(p); }
+static void APIENTRY h_TexCoord2f(GLfloat s0, GLfloat t0) { rec_tc(s0, t0, 0, 1); r_TexCoord2f(s0, t0); }
+static void APIENTRY h_TexCoord2fv(const GLfloat *p) { rec_tc(p[0], p[1], 0, 1); r_TexCoord2fv(p); }
 
-// 60 fps: comandos de estado que só precisam de gancho para entrar no instantâneo (instalados com fps > 30 ou debug)
+// 60 fps: comandos de estado que só precisam de gancho para entrar no instantâneo (instalados com fps > 30)
 static void (APIENTRY *r_BlendFunc)(GLenum, GLenum);
 static void (APIENTRY *r_AlphaFunc)(GLenum, GLclampf);
 static void (APIENTRY *r_DepthFunc)(GLenum);
@@ -2452,6 +3019,18 @@ static void APIENTRY h_Hint(GLenum t, GLenum m) { rec(GR_HINT, t, m, 0, NULL, 0)
 static void APIENTRY h_ClearColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) { double d[4] = { r, g, b, a }; rec(GR_CLEARCOLOR, 0, 0, 0, d, 4); r_ClearColor(r, g, b, a); }
 static void APIENTRY h_LoadIdentity(void) { rec(GR_LOADIDENTITY, 0, 0, 0, NULL, 0); r_LoadIdentity(); }
 
+// volume (Projeto A, etapa A4): cor sombreada por vértice de g_show (toon_shade_prepare, logo antes de cada repetição)
+static float (*g_toon_col)[3];         // por comando GR_VERTEX de g_show: cor sombreada
+static unsigned char *g_toon_colok;    // 1 = o vértice sai com g_toon_col
+static int g_toon_shaded;              // vértices sombreados na repetição atual (0 = nada muda)
+static double g_tv_col[4] = { 1, 1, 1, 1 };   // cor do jogo em vigor na repetição
+static int g_tv_dirty;                 // o último vértice saiu com a cor sombreada: o próximo sem cor volta à do jogo
+static void toon_vertex_color(const GR_CMD *c) {
+    if (!g_toon_shaded || c < g_show.cmd || c >= g_show.cmd + g_show.n) return;
+    int i = (int)(c - g_show.cmd);
+    if (g_toon_colok[i]) { h_Color4f(g_toon_col[i][0], g_toon_col[i][1], g_toon_col[i][2], (GLfloat)g_tv_col[3]); g_tv_dirty = 1; }
+    else if (g_tv_dirty) { h_Color4f((GLfloat)g_tv_col[0], (GLfloat)g_tv_col[1], (GLfloat)g_tv_col[2], (GLfloat)g_tv_col[3]); g_tv_dirty = 0; }
+}
 // repete um comando do instantâneo pelos ganchos (as camadas do mod valem de novo); GR_RAW = valores já do OpenGL
 static void replay_cmd(const GR_CMD *c, void *ctx) {
     (void)ctx;
@@ -2461,9 +3040,13 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
     case GR_END: h_End(); break;
     case GR_VERTEX: {
         GLfloat v[3] = { (GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2] };
+        toon_vertex_color(c);
         if (d[3] == 1) h_Vertex3fv(v); else h_Vertex4f(v[0], v[1], v[2], (GLfloat)d[3]);
         break; }
-    case GR_COLOR: h_Color4f((GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2], (GLfloat)d[3]); break;
+    case GR_COLOR:
+        for (int k = 0; k < 4; k++) g_tv_col[k] = d[k];
+        g_tv_dirty = 0;
+        h_Color4f((GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2], (GLfloat)d[3]); break;
     case GR_TEXCOORD: h_TexCoord4f((GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2], (GLfloat)d[3]); break;
     case GR_BIND: h_BindTexture(u[0], u[1]); break;
     case GR_ENABLE: h_Enable(u[0]); break;
@@ -2479,7 +3062,7 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
     case GR_CLEAR: h_Clear(u[0]); break;
     case GR_VIEWPORT: h_Viewport((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
     case GR_SCISSOR: h_Scissor((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
-    case GR_VIEWPORT | GR_RAW: r_Viewport((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
+    case GR_VIEWPORT | GR_RAW: r_Viewport((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); vas_viewport(&g_vas, (int)d[0], (int)d[1], (int)d[2], (int)d[3]); break;
     case GR_SCISSOR | GR_RAW: r_Scissor((GLint)d[0], (GLint)d[1], (GLsizei)d[2], (GLsizei)d[3]); break;
     case GR_MATRIXMODE: h_MatrixMode(u[0]); break;
     case GR_LOADIDENTITY: (r_LoadIdentity ? r_LoadIdentity : glLoadIdentity)(); break;
@@ -2496,6 +3079,7 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
 static int *g_ip_a, *g_ip_tc;  // por comando de B: vértice casado em A (−1 = como em B); TEXCOORD -> vértice seguinte
 static IP_MAP g_map_a, g_map_bad;
 static double g_ip_alpha;
+static int g_toon_interp;      // contorno: o último quadro extra saiu interpolado (replay_ip)
 static int g_ip_tint;          // debug F2: pinta o que não é interpolado (cor pelo motivo, ver replay_cmd_ip)
 static int *g_ip_col;          // por comando de B: GR_COLOR -> vértice seguinte (para a pintura do F2)
 static unsigned char *g_ip_why;   // debug F2: por que o vértice de B não foi interpolado (IP_W_*), para a cor da pintura
@@ -2581,7 +3165,7 @@ static void replay_cmd_ip(const GR_CMD *c, void *ctx) {
         else h_Color4f(tint[w][0], tint[w][1], tint[w][2], (GLfloat)c->d[3]);
         return;
     }
-    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); h_Vertex3fv(o); return; }
+    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); toon_vertex_color(c); h_Vertex3fv(o); return; }
     if (c->op == GR_TEXCOORD && g_ip_tc[i] >= 0 && g_ip_a[g_ip_tc[i]] >= 0) {
         float o[3]; double t[4]; ip_point(g_ip_tc[i], o); ip_texcoord(c->d, o[2], t);
         h_TexCoord4f((GLfloat)t[0], (GLfloat)t[1], (GLfloat)t[2], (GLfloat)t[3]);
@@ -2589,23 +3173,693 @@ static void replay_cmd_ip(const GR_CMD *c, void *ctx) {
     }
     replay_cmd(c, ctx);
 }
+static int toon_shade_prepare(int interp);
 static void replay_ip(double alpha) {
     g_ip_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+    toon_shade_prepare(1);
+    mn_new_pass();                                   // a fita e a cenoura entram de novo neste quadro
     g_replaying = 1; gr_replay(&g_show, replay_cmd_ip, NULL); g_replaying = 0;
+    g_toon_interp = 1;
 }
+// ---------------------------------------------------------------- contorno (Projeto A, etapa A3)
+// No fim de cada quadro mostrado, os triângulos 3D da lista do quadro (g_show; interpolados quando o quadro extra
+// saiu de replay_ip) são redesenhados num alvo próprio, do tamanho da imagem interna: vermelho = objeto, mais a
+// profundidade. Um passe de borda (mesma regra de toon_edge_ref) desenha o traço no FBO do jogo com teste de
+// profundidade, então o que o jogo desenhou mais perto (HUD, menus, sprites, z = 0) cobre o traço.
+#define TOON_MAX_TRI 40000
+#define TOON_TEX_COL (GLN_TOON_BASE + 0)
+#define TOON_TEX_DEP (GLN_TOON_BASE + 1)
+#define TOON_TEX_SCN (GLN_TOON_BASE + 2)   // profundidade da cena no fim da lista principal (antes do glClear do HUD)
+#define TOON_TEX_AO0 (GLN_TOON_BASE + 3)   // sombras de contato: oclusão em meia resolução da janela (e o desfoque)
+#define TOON_TEX_AO1 (GLN_TOON_BASE + 4)
+#define TOON_TEX_BNC (GLN_TOON_BASE + 5)   // luz rebatida: cor da cena deste quadro (antes do HUD), em meia resolução
+#define GL_DEPTH_ATTACHMENT_EXT_ 0x8D00
+#define GL_DEPTH_COMPONENT24_    0x81A6
+#define GL_FRAMEBUFFER_BINDING_EXT_ 0x8CA6
+static TOON_TRI *g_toon_tri;
+static GLuint g_toon_fb, g_toon_sfb, g_toon_pre, g_toon_edge;
+static int g_toon_ok, g_toon_w, g_toon_h, g_toon_view;
+static int g_toon_scn_ok, g_toon_snap_ok;   // alvo da profundidade da cena existe; foi copiada neste quadro
+static GLuint g_toon_aofb[2], g_toon_aop, g_toon_blur, g_toon_comp;   // sombras de contato: alvos e programas
+static GLuint g_toon_bfb; static int g_toon_bnc_ok;  // luz rebatida: alvo da cor e se ela já tem uma imagem da cena
+static int g_toon_ao_ok, g_toon_aw, g_toon_ah;
+#define GL_DEPTH_STENCIL_EXT_ 0x84F9
+#define GL_UNSIGNED_INT_24_8_EXT_ 0x84FA
+static const char *toon_vs_pre =                   // iD = 1/D do canto (regra de toon_pre_dist, toon.c): na tela, 1/D varia em linha reta
+    "#version 110\n"
+    "varying vec3 tc; varying float iD;\n"
+    "void main() { float z = gl_Vertex.z; tc = gl_MultiTexCoord0.xyw; iD = 1.0 / (z >= 0.0 ? z + 1.0 : -z); gl_Position = ftransform(); }\n";
+static const char *toon_fs_pre =                   // máscara: 1 = objeto; recorte descarta o transparente da textura
+    // profundidade: D/zfar com D = 1/iD, a mesma regra de toon_pre_depth01 (toon.c). O jogo grava D em linha reta na
+    // tela, e nos triângulos grandes do chão isso dobrava a superfície que as sombras de contato enxergam (linhas pretas
+    // nas arestas, 28/11). zfar = 0: sem glOrtho, a profundidade do próprio GL.
+    "#version 110\n"
+    "uniform sampler2D tex; uniform float cut, obj, usetex, zfar; varying vec3 tc; varying float iD;\n"
+    "void main() {\n"
+    "  if (cut > 0.5 && usetex > 0.5 && texture2DProj(tex, tc).a < 0.9) discard;\n"
+    "  gl_FragColor = vec4(obj, 0.0, 0.0, 1.0);\n"
+    "  gl_FragDepth = zfar > 0.0 ? (iD > 0.0 ? clamp(1.0 / (iD * zfar), 0.0, 1.0) : 1.0) : gl_FragCoord.z;\n"
+    "}\n";
+static const char *toon_fs_edge =                  // mesma regra de toon_edge_ref (toon.c): 8 direções em 2 anéis
+    "#version 110\n"
+    "uniform sampler2D mtex; uniform sampler2D dtex; uniform sampler2D stex; uniform vec2 px; uniform float r, strength, view, usescene, nvr;\n"
+    "uniform vec3 ink; uniform vec4 vr[4];\n"
+    "varying vec2 uv;\n"
+    "void main() {\n"
+    "  float m = texture2D(mtex, uv).r, dz = texture2D(dtex, uv).r;\n"
+    "  if (view > 1.5) { gl_FragColor = vec4(vec3(1.0 - clamp(dz * 3.0, 0.0, 1.0)), 1.0); gl_FragDepth = 0.0; return; }\n"
+    "  if (view > 0.5) { if (m < 0.5) discard; gl_FragColor = vec4(1.0, 0.0, 0.0, 0.5); gl_FragDepth = 0.0; return; }\n"
+    "  if (m < 0.5) discard;\n"
+    "  vec4 box = vec4(0.0, 0.0, 1.0, 1.0); bool got = false;\n"           // viewport do pixel: amostras fora dela não contam
+    "  for (int i = 0; i < 4; i++)\n"
+    "    if (!got && float(i) < nvr && uv.x >= vr[i].x && uv.y >= vr[i].y && uv.x < vr[i].z && uv.y < vr[i].w) { box = vr[i]; got = true; }\n"
+    "  float dc = dz * 65536.0, rr = max(1.0, floor(r * 0.5 + 0.5));\n"
+    "  bool hit = false;\n"
+    "  for (int ring = 0; ring < 2; ring++) {\n"
+    "    float rad = ring == 0 ? r : rr;\n"
+    "    for (int k = 0; k < 8; k++) {\n"
+    "      float a = float(k) * 0.785398163;\n"
+    "      vec2 p = uv + vec2(floor(cos(a) * rad + 0.5), floor(sin(a) * rad + 0.5)) * px;\n"
+    "      if (p.x < box.x || p.y < box.y || p.x >= box.z || p.y >= box.w) continue;\n"
+    "      float mo = texture2D(mtex, p).r, d = texture2D(dtex, p).r * 65536.0;\n"
+    "      float jump = mo > 0.5 ? max(0.06 * dc, 30.0) : 30.0;\n"
+    "      if (d > dc + jump) hit = true;\n"
+    "    }\n"
+    "  }\n"
+    "  if (!hit) discard;\n"
+    "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"   // efeito ou sprite da lista principal na frente
+    "  gl_FragColor = vec4(ink, strength);\n"
+    "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"   // um pouco à frente da superfície: passa no GL_LEQUAL
+    "}\n";
+// sombras de contato (etapa A5): mesma regra de toon_ao_ref (toon.c), na grade da meia resolução (asz pixels)
+#define TOON_STR_(x) #x
+#define TOON_STR(x) TOON_STR_(x)
+#define TOON_AO_FAR0_S TOON_STR(TOON_AO_FAR0)   // TOON_AO_FAR0 e TOON_AO_FAR1 (toon.h) como texto para o shader
+#define TOON_AO_FAR1_S TOON_STR(TOON_AO_FAR1)
+static const char *toon_fs_ao =
+    "#version 110\n"
+    "uniform sampler2D dtex; uniform sampler2D ctex; uniform sampler2D stex; uniform vec2 asz, dsz;\n"
+    "uniform float K, zfar, R, nvr, usecol, usescene;\n"
+    "uniform vec4 vr[4]; uniform vec4 vo[4];\n"          // viewport (uv) e glOrtho (esquerda, direita, baixo, cima) de cada uma
+    "varying vec2 uv;\n"
+    "vec4 box, orr;\n"
+    "vec2 uvd(vec2 q) { return (floor(q / asz * dsz) + 0.5) / dsz; }\n"   // centro do texel da profundidade que cobre q
+    "vec3 viewp(vec2 q, float d) {\n"
+    "  vec2 u = uvd(q); float D = d * zfar;\n"
+    "  float sx = orr.x + (u.x - box.x) / (box.z - box.x) * (orr.y - orr.x), sy = orr.z + (u.y - box.y) / (box.w - box.y) * (orr.w - orr.z);\n"
+    "  return vec3(sx * D / K, sy * D / K, -D);\n"
+    "}\n"
+    "bool inside(vec2 q) { vec2 u = q / asz; return q.x >= 0.0 && q.y >= 0.0 && q.x < asz.x && q.y < asz.y && u.x >= box.x && u.y >= box.y && u.x < box.z && u.y < box.w; }\n"
+    "float dep(vec2 q) { return texture2D(dtex, uvd(q)).r; }\n"
+    "bool tang(vec2 p, vec2 dir, float dc, vec3 P, out vec3 t) {\n"   // vizinho mais parecido no eixo, sempre no sentido +eixo
+    "  bool got = false; float best = 2.0; t = vec3(0.0);\n"
+    "  for (int s = 0; s < 2; s++) {\n"
+    "    float sg = s == 0 ? 1.0 : -1.0; vec2 q = p + dir * sg;\n"
+    "    if (!inside(q)) continue;\n"
+    "    float dq = dep(q);\n"
+    "    if (dq >= 0.9999 || abs(dq - dc) >= best) continue;\n"
+    "    t = (viewp(q, dq) - P) * sg; best = abs(dq - dc); got = true;\n"
+    "  }\n"
+    "  return got;\n"
+    "}\n"
+    // saída: r = oclusão, g sem uso, b e a = proporção r e g da luz rebatida (1/3 = neutro); mesmas regras de
+    // toon_ao_ref e toon_bounce_chroma (toon.c)
+    "void main() {\n"
+    "  vec2 p = floor(uv * asz) + 0.5; bool got = false; box = vec4(0.0); orr = vec4(0.0);\n"
+    "  for (int i = 0; i < 4; i++) {\n"
+    "    vec2 u = p / asz;\n"
+    "    if (!got && float(i) < nvr && u.x >= vr[i].x && u.y >= vr[i].y && u.x < vr[i].z && u.y < vr[i].w) { box = vr[i]; orr = vo[i]; got = true; }\n"
+    "  }\n"
+    "  gl_FragColor = vec4(0.0, 0.75, 0.333333, 0.333333);\n"
+    "  if (!got || orr.x == orr.y) return;\n"
+    "  float dc = dep(p);\n"
+    "  if (dc >= 0.9999) return;\n"
+    "  vec3 P = viewp(p, dc), tx, ty;\n"
+    "  if (!tang(p, vec2(1.0, 0.0), dc, P, tx) || !tang(p, vec2(0.0, 1.0), dc, P, ty)) return;\n"
+    "  vec3 n = cross(tx, ty); float ln = length(n);\n"
+    "  if (!(ln > 0.0)) return;\n"
+    "  n = (dot(n, P) > 0.0 ? -n : n) / ln;\n"
+    "  float pxu = K / (-P.z) * ((box.z - box.x) * asz.x / (orr.y - orr.x));\n"   // texels por unidade a essa distância
+    "  float rpx = clamp(R * pxu, 1.5, 48.0);\n"
+    "  vec2 m = mod(floor(p), 4.0); float rot = m.x + 4.0 * m.y, sum = 0.0, wc = 0.0; vec3 acc = vec3(0.0);\n"
+    "  for (int i = 0; i < 12; i++) {\n"
+    "    float a = (float(i) + 0.5) / 12.0, ang = a * 3.0 * 6.2831853 + rot * 0.39269908;\n"
+    "    vec2 q = floor(p + vec2(cos(ang), sin(ang)) * a * rpx) + 0.5;\n"
+    "    if (!inside(q)) continue;\n"
+    "    float dq = dep(q);\n"
+    "    if (dq >= 0.9999) continue;\n"
+    "    vec3 v = viewp(q, dq) - P; float L = length(v);\n"
+    "    if (L > R || L < 1e-6) continue;\n"
+    "    float cs = (dot(v, n) / L - 0.766) / 0.234 * 2.2;\n"   // dobras de até ~45° do terreno não escurecem (toon.c)
+    "    if (cs > 0.0) {\n"
+    "      float w = cs * (1.0 - (L / R) * (L / R)); sum += w;\n"
+    "      if (usecol > 0.5 && (usescene < 0.5 || texture2D(stex, uvd(q)).r >= dq - 30.0 / 65536.0)) { acc += w * texture2D(ctex, q / asz).rgb; wc += w; }\n"
+    "    }\n"
+    "  }\n"
+    "  float s3 = acc.r + acc.g + acc.b, amt = min(1.0, wc); vec3 ch = vec3(0.333333);\n"
+    // quem recebe já tem essa cor (grama na dobra da grama): menos tinta, na proporção da diferença (toon.c)
+    "  if (wc > 0.0 && s3 > 1e-4) {\n"
+    "    vec3 e = acc / s3 - ch, me = texture2D(ctex, p / asz).rgb; float sm = me.r + me.g + me.b;\n"
+    "    vec3 f = sm > 1e-4 ? acc / s3 - me / sm : e; float dn = dot(e, e);\n"
+    "    ch += e * amt * (dn > 1e-12 ? min(1.0, sqrt(dot(f, f) / dn)) : 0.0);\n"
+    "  }\n"
+    "  float fade = clamp((" TOON_AO_FAR1_S " + P.z) / (" TOON_AO_FAR1_S " - " TOON_AO_FAR0_S "), 0.0, 1.0);\n"   // só perto (toon_ao_fade)
+    "  gl_FragColor = vec4(min(1.0, 1.5 * 2.0 * sum / 12.0 * fade), 0.75, ch.r, ch.g);\n"
+    "}\n";
+static const char *toon_fs_blur =                  // desfoque que respeita a profundidade: 9 amostras na direção dir
+    "#version 110\n"                               // (oclusão e rebatida)
+    "uniform sampler2D atex; uniform sampler2D dtex; uniform vec2 apx, dir, dsz; uniform float zfar;\n"
+    "varying vec2 uv;\n"
+    "float dd(vec2 q) { return texture2D(dtex, (floor(q * dsz) + 0.5) / dsz).r; }\n"
+    "void main() {\n"
+    "  float dp = dd(uv);\n"
+    "  vec4 o = vec4(0.0, 0.75, 0.333333, 0.333333);\n"
+    "  if (dp >= 0.9999) { gl_FragColor = o; return; }\n"
+    "  float Dp = dp * zfar, ws = 0.0; vec3 s = vec3(0.0);\n"
+    "  for (int i = -4; i <= 4; i++) {\n"
+    "    float gw = exp(-float(i * i) / 12.5);\n"
+    "    vec2 q = uv + dir * apx * float(i);\n"
+    "    float dq = dd(q);\n"
+    "    if (dq < 0.9999) { float w = gw * max(0.0, 1.0 - abs(dq * zfar - Dp) / (0.05 * Dp)); s += w * texture2D(atex, q).rba; ws += w; }\n"
+    "  }\n"
+    "  if (ws > 0.0) { o.r = s.x / ws; o.b = s.y / ws; o.a = s.z / ws; }\n"
+    "  gl_FragColor = o;\n"
+    "}\n";
+// composição única (toon_light_factor, toon.c): cor do jogo × fator de 0 a 2 pela mistura "modulação 2×"
+// (GL_DST_COLOR, GL_SRC_COLOR: o shader escreve fator/2); o que o jogo desenhou mais perto fica por cima
+static const char *toon_fs_aocomp =
+    "#version 110\n"
+    "uniform sampler2D atex; uniform sampler2D dtex; uniform sampler2D stex;\n"
+    "uniform sampler2D htex; uniform float strength, bounce, usescene, view, hud;\n"
+    "varying vec2 uv;\n"
+    "void main() {\n"
+    "  float dz = texture2D(dtex, uv).r; vec4 a = texture2D(atex, uv);\n"
+    "  float occ = a.r; vec3 ch = vec3(a.b, a.a, 1.0 - a.b - a.a);\n"
+    "  vec3 fb = 1.0 + (3.0 * ch - 1.0) * bounce;\n"
+    "  if (view > 2.5) {\n"
+    "    vec3 c = dz >= 0.9999 ? vec3(1.0) : view > 3.5 ? 0.5 * fb : vec3(1.0 - occ);\n"
+    "    gl_FragColor = vec4(c, 1.0); gl_FragDepth = 0.0; return;\n"
+    "  }\n"
+    "  if (dz >= 0.9999 || dz * 65536.0 <= 30.0) discard;\n"   // colado na câmera: a profundidade do HUD (0) não o separaria
+    "  if (usescene > 0.5 && texture2D(stex, uv).r < dz - 30.0 / 65536.0) discard;\n"
+    "  vec3 f = clamp((1.0 - strength * occ) * fb, 0.0, 2.0);\n"
+    // HUD por cima: a luz só no que a cena ainda mostra (o alfa guarda a cobertura; a mistura comum deixa a²)
+    "  if (hud > 0.5) f = mix(f, vec3(1.0), sqrt(clamp(texture2D(htex, uv).a, 0.0, 1.0)));\n"
+    "  if (max(max(abs(f.r - 1.0), abs(f.g - 1.0)), abs(f.b - 1.0)) < 0.002) discard;\n"   // neutro: 128/255 não é 1
+    "  gl_FragColor = vec4(0.5 * f, 1.0);\n"
+    "  gl_FragDepth = max(dz - 30.0 / 65536.0, 0.0);\n"
+    "}\n";
+static GLuint toon_program(const char *vs, const char *fs, const char *name) {
+    GLuint v = fx_shader(GL_VERTEX_SHADER_, vs, "vertices do contorno"), f = fx_shader(GL_FRAGMENT_SHADER_, fs, name);
+    if (!v || !f) return 0;
+    GLuint p = y_CreateProgram();
+    y_AttachShader(p, v); y_AttachShader(p, f); y_LinkProgram(p);
+    GLint ok = 0; y_GetProgramiv(p, GL_LINK_STATUS_, &ok);
+    if (!ok) { char log[1024] = ""; y_GetProgramInfoLog(p, sizeof log, NULL, log); logf_("programa %s nao ligou: %s", name, log); return 0; }
+    return p;
+}
+static void toon_forget(void) { g_toon_fb = g_toon_sfb = g_toon_aofb[0] = g_toon_aofb[1] = g_toon_bfb = 0; g_toon_ok = g_toon_scn_ok = g_toon_snap_ok = g_toon_ao_ok = g_toon_bnc_ok = 0; }   // contexto novo: os objetos foram junto com o antigo
+static void toon_free(void) {
+    if (g_toon_fb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_fb);
+    if (g_toon_sfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_sfb);
+    if (g_toon_ok) { GLuint t[3] = { TOON_TEX_COL, TOON_TEX_DEP, TOON_TEX_SCN }; glDeleteTextures(3, t); }
+    if (g_toon_aofb[0] && x_DeleteFramebuffers) x_DeleteFramebuffers(2, g_toon_aofb);
+    if (g_toon_bfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_bfb);
+    if (g_toon_ao_ok) { GLuint t[3] = { TOON_TEX_AO0, TOON_TEX_AO1, TOON_TEX_BNC }; glDeleteTextures(3, t); }
+    toon_forget();
+}
+// profundidade da cena no fim da lista principal: o jogo limpa a profundidade antes da lista do HUD, então a cópia é
+// feita nesse glClear (h_Clear). No traço, um efeito ou sprite da lista principal que ficou na frente do objeto o cobre.
+static void toon_snap(void) {
+    if (!toon_pre_on() || !g_toon_ok || !g_toon_scn_ok || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb);
+    if ((GLuint)fb != g_fbo) return;
+    GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+    if (sc) glDisable(GL_SCISSOR_TEST);
+    static int checked;
+    if (!checked) while (glGetError() != GL_NO_ERROR) {}
+    x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_sfb);
+    x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (cfg.toon_bounce && g_toon_bfb && g_fx_ok && g_fx_fb[FX_FULL] && g_fx_w[FX_FULL] == g_fbo_w && g_fx_h[FX_FULL] == g_fbo_h) {
+        // luz rebatida: a cor da cena deste quadro, sem HUD nem a luz do mod (a imagem interna do pós-processamento
+        // serve de passagem para resolver o MSAA; ela é reescrita inteira no fim do quadro), reduzida à meia resolução
+        x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]);
+        x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_toon_bfb);
+        x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_toon_aw, g_toon_ah, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        g_toon_bnc_ok = 1;
+    }
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    if (sc) glEnable(GL_SCISSOR_TEST);
+    if (!checked) {
+        checked = 1;
+        GLenum e = glGetError();
+        if (e != GL_NO_ERROR) { g_toon_scn_ok = 0; logf_("contorno: copia da profundidade da cena recusada (%04x): efeitos na frente nao cobrem o traco", e); return; }
+    }
+    g_toon_snap_ok = 1;
+}
+// fim da cena (limpeza da profundidade com cena nova): zera o alfa do alvo; o HUD que vem depois deixa nele a
+// cobertura (a² na mistura comum, 1 no opaco), que a luz do cenário e o bloom usam no fim do quadro para não passar
+// por cima dele. Sem o pós-processamento não há onde ler o alfa: a luz fica com o teste de profundidade de antes
+static void hud_mark(void) {
+    g_hud_cov = 0;
+    if (!g_fx_ok || !fx.on || g_fx_bypass || !g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    if (!(toon_light_on() && g_toon_ao_ok) && fx.bloom <= 0) return;
+    GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb);
+    if ((GLuint)fb != g_fbo) return;
+    glPushAttrib(GL_COLOR_BUFFER_BIT | GL_SCISSOR_BIT);
+    glDisable(GL_SCISSOR_TEST); glColorMask(0, 0, 0, 1);
+    (r_ClearColor ? r_ClearColor : glClearColor)(0, 0, 0, 0);
+    r_Clear(GL_COLOR_BUFFER_BIT);
+    glPopAttrib();
+    g_hud_cov = 1;
+}
+// sombras de contato: dois alvos RGBA8 em meia resolução da janela (oclusão, e o desfoque em ping-pong)
+static void toon_ao_off(const char *why) {
+    if (g_toon_aofb[0] && x_DeleteFramebuffers) x_DeleteFramebuffers(2, g_toon_aofb);
+    if (g_toon_bfb && x_DeleteFramebuffers) x_DeleteFramebuffers(1, &g_toon_bfb);
+    if (g_toon_ao_ok) { GLuint t[3] = { TOON_TEX_AO0, TOON_TEX_AO1, TOON_TEX_BNC }; glDeleteTextures(3, t); }
+    g_toon_aofb[0] = g_toon_aofb[1] = g_toon_bfb = 0; g_toon_ao_ok = g_toon_bnc_ok = 0; toon_light_off();
+    logf_("sombras de contato: desligadas (%s)", why);
+}
+static void toon_ao_setup(int w, int h) {
+    if (!g_toon_aop || !g_toon_blur || !g_toon_comp || !y_Uniform4f || !y_Uniform2f) { toon_ao_off("shaders recusados"); return; }
+    int S = g_S > 0 ? g_S : 1;
+    g_toon_aw = (w / S + 1) / 2; g_toon_ah = (h / S + 1) / 2;
+    if (g_toon_aw < 1) g_toon_aw = 1;
+    if (g_toon_ah < 1) g_toon_ah = 1;
+    GLint oldtex = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
+    while (glGetError() != GL_NO_ERROR) {}
+    static const GLuint t[3] = { TOON_TEX_AO0, TOON_TEX_AO1, TOON_TEX_BNC };
+    for (int k = 0; k < 3; k++) {
+        glBindTexture(GL_TEXTURE_2D, t[k]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, g_toon_aw, g_toon_ah, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    }
+    g_toon_ao_ok = 1;                                // as texturas existem (toon_free/toon_ao_off as apagam)
+    x_GenFramebuffers(2, g_toon_aofb);
+    int bad = 0;
+    for (int k = 0; k < 2; k++) {
+        x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_aofb[k]);
+        y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, t[k], 0);
+        if (x_CheckFramebufferStatus && x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) != GL_FRAMEBUFFER_COMPLETE_EXT) bad = 1;
+    }
+    x_GenFramebuffers(1, &g_toon_bfb);              // cor da cena para a luz rebatida (cópia reduzida da imagem)
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_bfb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, TOON_TEX_BNC, 0);
+    if (x_CheckFramebufferStatus && x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) != GL_FRAMEBUFFER_COMPLETE_EXT) bad = 1;
+    g_toon_bnc_ok = 0;
+    if (glGetError() != GL_NO_ERROR) bad = 1;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)oldtex);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+    if (bad) { toon_ao_off("alvo recusado"); return; }
+    logf_("sombras de contato: alvo %dx%d, forca %d%%, raio %d; luz rebatida %d%%", g_toon_aw, g_toon_ah, cfg.toon_contact,
+          cfg.toon_contact_r, cfg.toon_bounce);
+    if (cfg.toon_bounce && !fx.on) logf_("luz rebatida: precisa do pos-processamento ([postfx] enabled=1); sem ele fica desligada");
+}
+static int toon_setup(HGLRC rc, int w, int h) {
+    toon_free();
+    if (!toon_pre_on()) return 0;
+    if (!fx_load() || !x_GenFramebuffers || !y_FramebufferTexture2D) { logf_("contorno e sombras de contato: desligados (placa sem shaders GLSL ou sem FBO)"); cfg.toon_outline = 0; toon_light_off(); return 0; }
+    if (!g_toon_tri && !(g_toon_tri = malloc(sizeof(TOON_TRI) * TOON_MAX_TRI))) { logf_("contorno e sombras de contato: desligados (sem memoria)"); cfg.toon_outline = 0; toon_light_off(); return 0; }
+    if (g_toon_prog_rc != rc) {
+        g_toon_pre = toon_program(toon_vs_pre, toon_fs_pre, "contorno (pre-passe)");
+        g_toon_edge = cfg.toon_outline ? toon_program(fx_vs, toon_fs_edge, "contorno (borda)") : 0;
+        g_toon_aop = toon_light_on() ? toon_program(fx_vs, toon_fs_ao, "sombras de contato") : 0;
+        g_toon_blur = toon_light_on() ? toon_program(fx_vs, toon_fs_blur, "sombras de contato (desfoque)") : 0;
+        g_toon_comp = toon_light_on() ? toon_program(fx_vs, toon_fs_aocomp, "sombras de contato (composicao)") : 0;
+        g_toon_prog_rc = rc;
+    }
+    if (!g_toon_pre) { logf_("contorno e sombras de contato: desligados (shaders recusados)"); cfg.toon_outline = 0; toon_light_off(); return 0; }
+    if (cfg.toon_outline && !g_toon_edge) { logf_("contorno: desligado (shader recusado)"); cfg.toon_outline = 0; }
+    if (!toon_pre_on()) return 0;
+    GLint oldtex = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
+    while (glGetError() != GL_NO_ERROR) {}
+    glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8_, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24_, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    g_toon_ok = 1;                                   // as texturas existem (toon_free as apaga)
+    x_GenFramebuffers(1, &g_toon_fb);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_fb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, TOON_TEX_COL, 0);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT_, GL_TEXTURE_2D, TOON_TEX_DEP, 0);
+    GLenum st = x_CheckFramebufferStatus ? x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) : GL_FRAMEBUFFER_COMPLETE_EXT;
+    int err = glGetError() == 0x0505;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)oldtex);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+    if (st != GL_FRAMEBUFFER_COMPLETE_EXT || err) { logf_("contorno e sombras de contato: desligados (alvo %dx%d recusado, %04x)", w, h, st); toon_free(); cfg.toon_outline = 0; toon_light_off(); return 0; }
+    g_toon_w = w; g_toon_h = h;
+    // profundidade da cena: mesmo formato do FBO do jogo (24 bits + stencil), para a cópia por glBlitFramebuffer
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldtex);
+    while (glGetError() != GL_NO_ERROR) {}
+    glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8_EXT, w, h, 0, GL_DEPTH_STENCIL_EXT_, GL_UNSIGNED_INT_24_8_EXT_, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE_);
+    x_GenFramebuffers(1, &g_toon_sfb);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_sfb);
+    y_FramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, TOON_TEX_SCN, 0);
+    glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
+    st = x_CheckFramebufferStatus ? x_CheckFramebufferStatus(GL_FRAMEBUFFER_EXT) : GL_FRAMEBUFFER_COMPLETE_EXT;
+    g_toon_scn_ok = st == GL_FRAMEBUFFER_COMPLETE_EXT && glGetError() == GL_NO_ERROR;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)oldtex);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+    if (!g_toon_scn_ok) logf_("contorno: sem a profundidade da cena (%04x): efeitos na frente nao cobrem o traco", st);
+    if (cfg.toon_outline) logf_("contorno: alvo %dx%d, espessura %d px (raio %d), forca %d%%", w, h, cfg.toon_width, toon_radius(cfg.toon_width, g_S), cfg.toon_strength);
+    if (toon_light_on()) toon_ao_setup(w, h);
+    if (!toon_pre_on()) { toon_free(); return 0; }   // nenhum efeito sobrou: o pré-passe não serve
+    return 1;
+}
+static void toon_pos(void *u, int vi, float p[3]) { (void)u; if (g_ip_a[vi] >= 0) ip_point(vi, p); }
+static void toon_tc(void *u, int ti, float z, double t[4]) { (void)u; ip_texcoord(g_show.cmd[ti].d, z, t); }
+// passes 2 a 5 das sombras de contato: oclusão em meia resolução (AO0), desfoque horizontal (AO1) e vertical (AO0),
+// composição no FBO do jogo multiplicando a cor (só escurece), por baixo do que o jogo desenhou mais perto
+static void toon_ao_pass(GLint vr[4][4], float vo[4][4], int nvr, float zfar, int scene) {
+    float K = toon_keff();
+    if (!(K > 0) || !nvr) return;
+    glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND);
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_aofb[0]);
+    glViewport(0, 0, g_toon_aw, g_toon_ah);
+    y_UseProgram(g_toon_aop);
+    y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
+    y_Uniform1i(y_GetUniformLocation(g_toon_aop, "dtex"), 0);
+    y_Uniform2f(y_GetUniformLocation(g_toon_aop, "asz"), (GLfloat)g_toon_aw, (GLfloat)g_toon_ah);
+    y_Uniform2f(y_GetUniformLocation(g_toon_aop, "dsz"), (GLfloat)g_toon_w, (GLfloat)g_toon_h);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "K"), K);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "zfar"), zfar);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "R"), (GLfloat)cfg.toon_contact_r);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "nvr"), (GLfloat)nvr);
+    int usecol = cfg.toon_bounce && g_toon_bnc_ok && !g_fx_bypass;   // cor da cena deste quadro (toon_snap)
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, usecol ? TOON_TEX_BNC : 0);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
+    y_ActiveTexture(GL_TEXTURE0_);
+    y_Uniform1i(y_GetUniformLocation(g_toon_aop, "ctex"), 1); y_Uniform1i(y_GetUniformLocation(g_toon_aop, "stex"), 2);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "usecol"), usecol ? 1.f : 0.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_aop, "usescene"), scene ? 1.f : 0.f);
+    for (int k = 0; k < nvr; k++) {
+        char nm[8] = "vr[0]"; nm[3] = (char)('0' + k);
+        y_Uniform4f(y_GetUniformLocation(g_toon_aop, nm), (GLfloat)vr[k][0] / g_toon_w, (GLfloat)vr[k][1] / g_toon_h,
+                    (GLfloat)(vr[k][0] + vr[k][2]) / g_toon_w, (GLfloat)(vr[k][1] + vr[k][3]) / g_toon_h);
+        nm[1] = 'o';
+        y_Uniform4f(y_GetUniformLocation(g_toon_aop, nm), vo[k][0], vo[k][1], vo[k][2], vo[k][3]);
+    }
+    fx_quad();
+    y_UseProgram(g_toon_blur);
+    y_Uniform1i(y_GetUniformLocation(g_toon_blur, "atex"), 0); y_Uniform1i(y_GetUniformLocation(g_toon_blur, "dtex"), 1);
+    y_Uniform2f(y_GetUniformLocation(g_toon_blur, "apx"), 1.0f / g_toon_aw, 1.0f / g_toon_ah);
+    y_Uniform1f(y_GetUniformLocation(g_toon_blur, "zfar"), zfar);
+    y_Uniform2f(y_GetUniformLocation(g_toon_blur, "dsz"), (GLfloat)g_toon_w, (GLfloat)g_toon_h);
+    GLint u_dir = y_GetUniformLocation(g_toon_blur, "dir");
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
+    for (int pass = 0; pass < 2; pass++) {           // AO0 -> AO1 (horizontal), AO1 -> AO0 (vertical)
+        x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_aofb[pass ? 0 : 1]);
+        y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, pass ? TOON_TEX_AO1 : TOON_TEX_AO0);
+        y_Uniform2f(u_dir, pass ? 0.f : 1.f, pass ? 1.f : 0.f);
+        fx_quad();
+    }
+    // o HUD que o jogo desenhou depois da cena: a profundidade dele recortava a luz pelo retângulo de cada figura,
+    // com a sombra suave junto (uma auréola sem luz em volta dos medalhões, do relógio, da moeda). Com a cobertura no
+    // alfa, a luz sai na proporção do que o HUD deixa ver, e o teste de profundidade só fica sem ela
+    int hud = g_hud_cov && g_toon_view < 3 && g_fx_ok && g_fx_fb[FX_FULL] && g_fx_w[FX_FULL] == g_fbo_w && g_fx_h[FX_FULL] == g_fbo_h;
+    if (hud) {
+        x_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_fbo); x_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_fx_fb[FX_FULL]);
+        x_BlitFramebuffer(0, 0, g_fbo_w, g_fbo_h, 0, 0, g_fbo_w, g_fbo_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    glViewport(0, 0, g_fbo_w, g_fbo_h);
+    if (hud) glDisable(GL_DEPTH_TEST); else { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); }
+    glDepthMask(GL_FALSE);
+    if (g_toon_view >= 3) glDisable(GL_BLEND); else { glEnable(GL_BLEND); glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR); glColorMask(1, 1, 1, 0); }   // modulação 2×
+    y_UseProgram(g_toon_comp);
+    y_ActiveTexture(GL_TEXTURE0_ + 4); glBindTexture(GL_TEXTURE_2D, hud ? g_fx_tex[FX_FULL] : 0);
+    y_Uniform1i(y_GetUniformLocation(g_toon_comp, "htex"), 4);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "hud"), hud ? 1.f : 0.f);
+    { static int nl; if (hud && !nl++) logf_("sombras de contato e luz: HUD pela cobertura (alfa), sem aureola em volta"); }
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "bounce"), cfg.toon_bounce / 100.f);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
+    y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, TOON_TEX_AO0);
+    y_Uniform1i(y_GetUniformLocation(g_toon_comp, "atex"), 0); y_Uniform1i(y_GetUniformLocation(g_toon_comp, "dtex"), 1);
+    y_Uniform1i(y_GetUniformLocation(g_toon_comp, "stex"), 2);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "strength"), cfg.toon_contact / 100.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "usescene"), scene ? 1.f : 0.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_comp, "view"), (GLfloat)g_toon_view);
+    fx_quad();
+    y_UseProgram(0);
+}
+static void toon_frame_run(int interp);
+// o pré-passe do contorno repete as viewports do jogo (h_Viewport) e o glPopAttrib volta a do jogo: a viewport que o
+// passe do menu Vídeo acompanha volta junto
+static void toon_frame(int interp) {
+    VA_RECT vp = g_vas.vp; int has = g_vas.has_vp, nw = g_vas.vp_new, mu = g_vas.muted;
+    toon_frame_run(interp);
+    g_vas.vp = vp; g_vas.has_vp = has; g_vas.vp_new = nw; g_vas.muted = mu;
+}
+static void toon_frame_run(int interp) {
+    int scene = g_toon_snap_ok; g_toon_snap_ok = 0;   // cópia da profundidade da cena feita neste quadro (toon_snap)
+    int bnc = g_toon_bnc_ok; g_toon_bnc_ok = 0;       // e a da cor (luz rebatida)
+    if (!toon_pre_on() || !g_toon_ok || g_fx_bypass || !g_rec_on || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
+    if (!g_fbo_ok || wglGetCurrentContext() != g_fbo_rc) return;
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    TOON_SRC src = { toon_pos, toon_tc, NULL };
+    int n = toon_collect(g_show.cmd, g_show.n, interp ? &src : NULL, g_toon_tri, TOON_MAX_TRI), nobj = 0;
+    if (!n) return;                                  // menus, vídeos, telas sem 3D: nada a desenhar
+    for (int i = 0; i < n; i++) nobj += g_toon_tri[i].obj;
+    // traço: precisa de objeto (ou de um diagnóstico da máscara/profundidade); sombras de contato: cenário também
+    int do_ink = cfg.toon_outline && g_toon_edge && g_toon_view < 3 && (nobj || g_toon_view == 1 || g_toon_view == 2);
+    int do_ao = toon_light_on() && g_toon_ao_ok && g_toon_view != 1 && g_toon_view != 2;
+    if (!do_ink && !do_ao) return;
+    GLint fb = 0, tex0 = 0, tex1 = 0, tex2 = 0, tex3 = 0, tex4 = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT_, &fb); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+    y_ActiveTexture(GL_TEXTURE0_ + 4); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex4);
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2);
+    y_ActiveTexture(GL_TEXTURE0_ + 3); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex3); y_ActiveTexture(GL_TEXTURE0_);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glMatrixMode(GL_PROJECTION); glPushMatrix(); glMatrixMode(GL_MODELVIEW); glPushMatrix();
+    // passe 1: máscara e profundidade no alvo do contorno
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_toon_fb);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); glDisable(GL_CULL_FACE); glDisable(GL_FOG);
+    glDisable(GL_LIGHTING); glDisable(GL_STENCIL_TEST); glDisable(GL_TEXTURE_2D);
+    glColorMask(1, 1, 1, 1); glDepthMask(GL_TRUE); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glViewport(0, 0, g_toon_w, g_toon_h);
+    glClearColor(0, 0, 0, 0); glClearDepth(1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
+    y_UseProgram(g_toon_pre);
+    y_Uniform1i(y_GetUniformLocation(g_toon_pre, "tex"), 0);
+    GLint u_cut = y_GetUniformLocation(g_toon_pre, "cut"), u_obj = y_GetUniformLocation(g_toon_pre, "obj"), u_use = y_GetUniformLocation(g_toon_pre, "usetex");
+    GLint u_zf = y_GetUniformLocation(g_toon_pre, "zfar");
+    int vp = -2, orr = -2, cut = -1, obj = -1, inb = 0, nvr = 0; unsigned tex = 0xFFFFFFFFu;
+    GLint vr[4][4];                                  // viewports usadas (tela dividida): a borda não cruza de uma para outra
+    float vo[4][4], zfar = 65536;                    // glOrtho de cada viewport (sombras de contato); l == r: sem glOrtho
+    g_replaying = 1;
+    for (int i = 0; i < n; i++) {
+        const TOON_TRI *t = &g_toon_tri[i];
+        if (t->vp != vp || t->ortho != orr) {
+            if (inb) { glEnd(); inb = 0; }
+            if (t->vp >= 0 && t->vp != vp) replay_cmd(&g_show.cmd[t->vp], NULL);   // viewport do jogo, com o mapeamento do mod
+            GLint v[4]; glGetIntegerv(GL_VIEWPORT, v);
+            int seen = 0;
+            for (int k = 0; k < nvr; k++) seen |= !memcmp(vr[k], v, sizeof v);
+            if (!seen && nvr < 4) {
+                memcpy(vr[nvr], v, sizeof v);
+                const GR_CMD *o = t->ortho >= 0 ? &g_show.cmd[t->ortho] : NULL;
+                for (int k = 0; k < 4; k++) vo[nvr][k] = o ? (float)o->d[k] : 0;
+                if (o && o->d[5] > o->d[4]) zfar = (float)(o->d[5] - o->d[4]);
+                nvr++;
+            }
+            glMatrixMode(GL_PROJECTION); glLoadIdentity();
+            if (t->ortho >= 0) replay_cmd(&g_show.cmd[t->ortho], NULL);
+            glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+            {   // profundidade do pré-passe: a certa só com as sombras de contato ligadas (toon_pre_zfar)
+                const GR_CMD *oc = t->ortho >= 0 ? &g_show.cmd[t->ortho] : NULL;
+                y_Uniform1f(u_zf, toon_pre_zfar(cfg.toon_contact > 0, oc != NULL, oc ? oc->d[4] : 0, oc ? oc->d[5] : 0));
+            }
+            vp = t->vp; orr = t->ortho;
+        }
+        if (t->tex != tex || t->cut != cut || t->obj != obj) {
+            if (inb) { glEnd(); inb = 0; }
+            if (t->tex != tex) { glBindTexture(GL_TEXTURE_2D, t->tex); y_Uniform1f(u_use, t->tex ? 1.f : 0.f); tex = t->tex; }
+            if (t->cut != cut) { y_Uniform1f(u_cut, (GLfloat)t->cut); cut = t->cut; }
+            if (t->obj != obj) { y_Uniform1f(u_obj, (GLfloat)t->obj); obj = t->obj; }
+        }
+        if (!inb) { glBegin(GL_TRIANGLES); inb = 1; }
+        for (int k = 0; k < 3; k++) { glTexCoord4f(t->tc[k][0], t->tc[k][1], 0, t->tc[k][2]); glVertex3fv(t->p[k]); }
+    }
+    if (inb) glEnd();
+    g_replaying = 0;
+    glMatrixMode(GL_PROJECTION); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    float aoms = 0;
+    if (do_ao) {                                     // passes 2 a 5: sombras de contato, antes do traço
+        LARGE_INTEGER a0, a1; QueryPerformanceCounter(&a0);
+        g_toon_bnc_ok = bnc; toon_ao_pass(vr, vo, nvr, zfar, scene && g_toon_scn_ok); g_toon_bnc_ok = 0;
+        QueryPerformanceCounter(&a1);
+        LARGE_INTEGER fq; QueryPerformanceFrequency(&fq); aoms = (float)((a1.QuadPart - a0.QuadPart) * 1000.0 / fq.QuadPart);
+    }
+    if (do_ink) {
+    // passe 6: borda no FBO do jogo, por baixo do que está mais perto
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, g_fbo);
+    glViewport(0, 0, g_fbo_w, g_fbo_h);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glColorMask(1, 1, 1, 0);
+    y_UseProgram(g_toon_edge);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, TOON_TEX_SCN);
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, TOON_TEX_DEP);
+    y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, TOON_TEX_COL);
+    y_Uniform1i(y_GetUniformLocation(g_toon_edge, "mtex"), 0); y_Uniform1i(y_GetUniformLocation(g_toon_edge, "dtex"), 1);
+    y_Uniform1i(y_GetUniformLocation(g_toon_edge, "stex"), 2);
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "usescene"), scene && g_toon_scn_ok ? 1.f : 0.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "nvr"), y_Uniform4f ? (GLfloat)nvr : 0.f);
+    for (int k = 0; k < nvr && y_Uniform4f; k++) {
+        char nm[8] = "vr[0]"; nm[3] = (char)('0' + k);
+        y_Uniform4f(y_GetUniformLocation(g_toon_edge, nm), (GLfloat)vr[k][0] / g_toon_w, (GLfloat)vr[k][1] / g_toon_h,
+                    (GLfloat)(vr[k][0] + vr[k][2]) / g_toon_w, (GLfloat)(vr[k][1] + vr[k][3]) / g_toon_h);
+    }
+    y_Uniform2f(y_GetUniformLocation(g_toon_edge, "px"), 1.0f / g_toon_w, 1.0f / g_toon_h);
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "r"), (GLfloat)toon_radius(cfg.toon_width, g_S));
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "strength"), cfg.toon_strength / 100.f);
+    y_Uniform1f(y_GetUniformLocation(g_toon_edge, "view"), (GLfloat)g_toon_view);
+    GLint u_ink = y_GetUniformLocation(g_toon_edge, "ink");
+    if (u_ink >= 0 && y_Uniform3f) y_Uniform3f(u_ink, 0.10f, 0.07f, 0.05f);
+    fx_quad();
+    }
+    y_UseProgram(0);
+    y_ActiveTexture(GL_TEXTURE0_ + 4); glBindTexture(GL_TEXTURE_2D, (GLuint)tex4);
+    y_ActiveTexture(GL_TEXTURE0_ + 3); glBindTexture(GL_TEXTURE_2D, (GLuint)tex3);
+    y_ActiveTexture(GL_TEXTURE0_ + 2); glBindTexture(GL_TEXTURE_2D, (GLuint)tex2);
+    y_ActiveTexture(GL_TEXTURE0_ + 1); glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
+    y_ActiveTexture(GL_TEXTURE0_); glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
+    glMatrixMode(GL_MODELVIEW); glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix();
+    glPopAttrib();
+    x_BindFramebuffer(GL_FRAMEBUFFER_EXT, (GLuint)fb);
+    if (cfg.debug) {
+        static int nf; static double acc; LARGE_INTEGER t1, fq; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
+        acc += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;
+        static double aacc;
+        aacc += aoms;
+        if (++nf >= 300) {
+            logf_("contorno: %.2f ms por quadro (cpu), %d triangulos, %d de objetos", acc / nf, n, nobj);
+            if (do_ao) {
+                double dsum = 0; int dn = 0;             // distância média dos objetos: calibra contact_radius
+                for (int i = 0; i < n; i++) if (g_toon_tri[i].obj) for (int k = 0; k < 3; k++) { dsum += -g_toon_tri[i].p[k][2]; dn++; }
+                float K = toon_keff(), D = dn ? (float)(dsum / dn) : 0;
+                TOON_CAM c = { 0, 0, (float)g_toon_aw, (float)g_toon_ah, vo[0][0], vo[0][1], vo[0][2], vo[0][3], K, zfar };
+                logf_("sombras de contato: %.2f ms por quadro (cpu), raio %d = %.1f px (meia resolucao) a %.0f, a distancia media dos objetos",
+                      aacc / nf, cfg.toon_contact_r, nvr && vo[0][1] > vo[0][0] && D > 0 ? toon_ao_radius_px(&c, (float)cfg.toon_contact_r, D) : 0.0f, D);
+            }
+            nf = 0; acc = 0; aacc = 0;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- volume (Projeto A, etapa A4)
+// Antes de cada repetição de g_show, as normais dos pontos de objeto saem das posições daquele quadro (interpoladas ou
+// não; toon_normals) e cada vértice de objeto ganha a cor do jogo sombreada (luz fixa em relação à câmera) com brilho
+// na borda; a repetição troca a cor só nesses vértices (toon_vertex_color). O quadro do próprio jogo, quando é mostrado
+// (fps=30, tela dividida), também sai pela repetição, no fim do quadro, se houver algum vértice sombreado.
+#define TOON_NW_PTS 32768     // mapa de pontos: até 3/4 (24 576 pontos distintos por quadro)
+#define TOON_NW_TRIS 16384
+static TOON_NWORK g_toon_nw;
+static float (*g_toon_nrm)[3];
+static int g_toon_vol_bad;             // sem memória: volume desligado
+static int g_toon_colok_n;             // quantas marcas podem estar ligadas (n de g_show da última preparação)
+static int g_toon_dbg;                 // debug Shift+F2: 0 normal, 1 volume desligado, 2 argila (só o sombreado, no máximo)
+static int toon_vol_on(void) {
+    return (cfg.toon_volume || cfg.toon_rim || g_toon_dbg == 2) && g_toon_dbg != 1 && !g_toon_vol_bad && !g_fx_bypass && g_rec_on &&
+           !g_ip_tint && !g_cls_tint;
+}
+static int toon_shade_prepare(int interp) {
+    static LONGLONG keep_t; static int keep_ok, keep_n;   // última preparação sem interpolação (mesmo tick: mesmas cores)
+    g_tv_dirty = 0;
+    static int keep_dbg;
+    if (!interp && keep_ok && keep_t == g_show_t && keep_dbg == g_toon_dbg && toon_vol_on() && g_rec_ok)
+        return g_toon_shaded = keep_n;
+    keep_ok = 0; g_toon_shaded = 0;
+    if (g_toon_colok && g_toon_colok_n) memset(g_toon_colok, 0, (size_t)g_toon_colok_n);
+    g_toon_colok_n = 0;
+    if (!toon_vol_on() || !g_rec_ok || g_show.overflow || g_show.n <= 0) return 0;
+    if (!g_toon_nrm) {
+        g_toon_nrm = malloc(sizeof *g_toon_nrm * REC_CAP); g_toon_col = malloc(sizeof *g_toon_col * REC_CAP); g_toon_colok = calloc(REC_CAP, 1);
+        if (!g_toon_nrm || !g_toon_col || !g_toon_colok || !toon_nwork_init(&g_toon_nw, TOON_NW_PTS, TOON_NW_TRIS)) {
+            free(g_toon_nrm); free(g_toon_col); free(g_toon_colok); g_toon_nrm = NULL; g_toon_col = NULL; g_toon_colok = NULL;
+            g_toon_vol_bad = 1; logf_("volume: desligado (sem memoria)"); return 0;
+        }
+        logf_("volume: forca %d%%, brilho na borda %d%%", cfg.toon_volume, cfg.toon_rim);
+    }
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    float K = toon_keff();
+    TOON_SRC src = { toon_pos, NULL, NULL };
+    int nv = toon_normals(g_show.cmd, g_show.n, interp ? &src : NULL, K, g_toon_nrm, &g_toon_nw);
+    if (nv <= 0) return 0;
+    float vol = cfg.toon_volume / 100.f, rim = cfg.toon_rim / 100.f, col[3] = { 1, 1, 1 };
+    int clay = g_toon_dbg == 2;
+    if (clay) { vol = 1; rim = 0.6f; }
+    static double f_sum, f_min = 9; static long f_n;     // debug: quanto o volume muda a cor (luminância depois / antes)
+    for (int i = 0; i < g_show.n; i++) {
+        const GR_CMD *c = &g_show.cmd[i];
+        if (c->op == GR_COLOR) {
+            if (clay) col[0] = col[1] = col[2] = 0.8f;
+            else { col[0] = (float)c->d[0]; col[1] = (float)c->d[1]; col[2] = (float)c->d[2]; }
+            continue;
+        }
+        if (c->op != GR_VERTEX) continue;
+        const float *n = g_toon_nrm[i];
+        if (n[0] == 0 && n[1] == 0 && n[2] == 0) continue;
+        float p[3] = { (float)c->d[0], (float)c->d[1], (float)c->d[2] }, q[3];
+        if (interp && g_ip_a[i] >= 0) ip_point(i, p);
+        toon_view(p[0], p[1], p[2], K, q);
+        float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        if (!(l > 0)) continue;
+        float v[3] = { -q[0] / l, -q[1] / l, -q[2] / l };
+        toon_shade(col, n, v, toon_light_side, vol, rim, g_toon_col[i]);
+        g_toon_colok[i] = 1; g_toon_shaded++;
+        if (cfg.debug) {
+            float y0 = 0.3f * col[0] + 0.59f * col[1] + 0.11f * col[2], y1 = 0.3f * g_toon_col[i][0] + 0.59f * g_toon_col[i][1] + 0.11f * g_toon_col[i][2];
+            if (y0 > 0.02f) { double f = y1 / y0; f_sum += f; f_n++; if (f < f_min) f_min = f; }
+        }
+    }
+    g_toon_colok_n = g_show.n;
+    if (!interp) { keep_ok = 1; keep_t = g_show_t; keep_n = g_toon_shaded; keep_dbg = g_toon_dbg; }
+    if (cfg.debug) {
+        static int nf; static double acc; LARGE_INTEGER t1, f; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f);
+        acc += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
+        if (++nf >= 300) {
+            logf_("volume: %.2f ms por quadro (cpu), %d vertices sombreados, cor media x%.2f (mais escura x%.2f)%s", acc / nf, g_toon_shaded,
+                  f_n ? f_sum / f_n : 1.0, f_n ? f_min : 1.0, clay ? " [argila]" : "");
+            nf = 0; acc = 0; f_sum = 0; f_n = 0; f_min = 9;
+        }
+    }
+    return g_toon_shaded;
+}
+// quadro do jogo mostrado (não pulado): sai de novo pela repetição, com as cores sombreadas
+static void toon_live(void) {
+    if (!toon_vol_on() || !g_rec_ok || g_show.overflow || g_show.n <= 0) return;
+    if (toon_shade_prepare(0) <= 0) return;
+    mn_new_pass();
+    g_replaying = 1; gr_replay(&g_show, replay_cmd, NULL); g_replaying = 0;
+}
+
 // ---------------------------------------------------------------- 60 fps (etapa 1): quadros extras na espera do jogo
 // O jogo chama a espera 0x415700 no fim de cada tick (0x4013a1). Antes dela, até o prazo do tick, o mod repete o
 // instantâneo do desenho pelos ganchos e troca o quadro, nos horários de pacer_next. Prazo do tick anterior (= início
 // deste) em [0x639b10], QPC por tick em [0x639af0], [0x4d07f8] = o jogo vai pular o desenho (atrasado).
 static int g_extra_off;   // debug: F3 desliga os quadros extras
 static void present_extra(void) {
-    fbo_present();
+    g_where = "contorno e luz (extra)"; toon_frame(g_toon_interp);
+    g_where = "pos-processamento (extra)"; fbo_present();
     if (g_shot_r) { g_shot_r = 0; shot_save("_r"); }
     else shot_check();
     if (g_swap_gdi) r_SwapBuffersGdi(g_swap_dc); else r_wglSwapBuffers(g_swap_dc);
     fbo_rebind();
     clear_bars();
-    g_frames++;
+    g_frames++; frame_mark();
+    g_where = "jogo";
 }
 static int split_screen(void) {                      // tela dividida: o jogo desenha cada jogador com a própria câmera
     int on = *(volatile BYTE *)0x4d2bd4 > 1;           // jogadores desenhados por quadro (0x40144b)
@@ -2613,7 +3867,7 @@ static int split_screen(void) {                      // tela dividida: o jogo de
     if (on != last) { if (last >= 0 || on) logf_("fps: tela dividida %s", on ? "ligada: quadros extras sem interpolar" : "desligada: interpolacao de volta"); last = on; }
     return on;
 }
-static int ip_active(void) { return g_rec_on && g_tag_on && !g_extra_off && g_pair_ok && g_swap_dc && !(g_hwnd && IsIconic(g_hwnd)) && !split_screen(); }
+static int ip_active(void) { return g_rec_on && g_extra_on && g_tag_on && !g_extra_off && g_pair_ok && g_swap_dc && !(g_hwnd && IsIconic(g_hwnd)) && !split_screen(); }
 static double ip_alpha_now(void) {                     // posição entre A e B, pelo tempo desde o fim de B
     LARGE_INTEGER now; QueryPerformanceCounter(&now);
     double span = (double)(g_show_t - g_prev_t);
@@ -2626,12 +3880,12 @@ static void __cdecl bbfix_pacer(void) {
         if (!freq) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); freq = f.QuadPart; period = pacer_period(freq, cfg.fps); }
         LONGLONG start = *(volatile LONGLONG *)0x639b10, end = start + *(volatile LONGLONG *)0x639af0, margin = freq / 500, t;
         if (!g0) g0 = start;
-        replay_ip(ip_alpha_now()); present_extra();
+        g_where = "repeticao (extra)"; replay_ip(ip_alpha_now()); present_extra();
         LARGE_INTEGER now; QueryPerformanceCounter(&now);
         LONGLONG after = now.QuadPart;
         while (!*(volatile DWORD *)0x4d07f8 && (t = pacer_next(g0, period, start, after, end, margin)) >= 0) {
             do { QueryPerformanceCounter(&now); if (now.QuadPart < t) YieldProcessor(); } while (now.QuadPart < t);
-            replay_ip(ip_alpha_now()); present_extra();
+            g_where = "repeticao (extra)"; replay_ip(ip_alpha_now()); present_extra();
             QueryPerformanceCounter(&now);
             after = now.QuadPart > t ? now.QuadPart : t;
         }
@@ -2644,7 +3898,10 @@ static void __cdecl bbfix_pacer(void) {
         LONGLONG after = now.QuadPart;                     // pontos que já passaram ficam para trás (sem rajada)
         while ((t = pacer_next(g0, period, start, after, end, margin)) >= 0) {
             do { QueryPerformanceCounter(&now); if (now.QuadPart < t) YieldProcessor(); } while (now.QuadPart < t);
+            toon_shade_prepare(0);
+            mn_new_pass();
             g_replaying = 1; gr_replay(&g_show, replay_cmd, NULL); g_replaying = 0;
+            g_toon_interp = 0;
             present_extra();
             QueryPerformanceCounter(&now);
             after = now.QuadPart > t ? now.QuadPart : t;
@@ -2654,7 +3911,7 @@ static void __cdecl bbfix_pacer(void) {
 }
 // ---------------------------------------------------------------- 60 fps (etapa 2): marcação das chaves no pool
 static struct { DWORD p, fr; unsigned n; } g_occ[1024];   // ocorrências de cada bloco/malha no quadro
-static void tag_new_frame(void) { g_tag_frame++; }
+static void tag_new_frame(void) { g_tag_frame++; cls_frame_end(); }
 static unsigned tag_occ(DWORD p) {
     unsigned h = (p * 2654435761u) >> 22;
     for (int k = 0; k < 64; k++, h = (h + 1) & 1023) {
@@ -2666,6 +3923,7 @@ static unsigned tag_occ(DWORD p) {
 static int __cdecl bbfix_room(void *blk) {             // 0x405470(bloco*): o ponto i do bloco vai para a posição usada + i
     if (blk && G_POOL) {
         DWORD first = G_POOL_USED, n = *(volatile DWORD *)((BYTE *)blk + 0x10), oc = tag_occ((DWORD)(ULONG_PTR)blk);
+        g_tag_cur_cls = TOON_CLS_BLOCK;
         for (DWORD i = 0; i < n && i < 0x4000; i++) tag_slot(first + i, (unsigned)(ULONG_PTR)blk, ip_key1(oc, n, i));
     }
     return ((int (__cdecl *)(void *))0x405470)(blk);
@@ -2688,8 +3946,12 @@ static void tag_mesh(void *mesh) {
 }
 int __cdecl bbfix_mesh_a(void *mesh, int a, int b);
 int __cdecl bbfix_mesh_b(void *mesh);
-int __cdecl bbfix_mesh_a(void *mesh, int a, int b) { tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *, int, int))0x406d90)(mesh, a, b); }
-int __cdecl bbfix_mesh_b(void *mesh) { tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *))0x406df0)(mesh); }
+static void mesh_site(DWORD ret) {  // volta para o jogo logo depois da chamada trocada (call rel32, 5 bytes)
+    g_tag_cur_cls = ret == 0x464726 ? TOON_CLS_MESH1 : ret == 0x469b1b ? TOON_CLS_MESH2 : ret == 0x463f67 ? TOON_CLS_MESH3 : ret == 0x469ada ? TOON_CLS_MESH4 : TOON_CLS_NONE;
+    g_cls_pieces[g_tag_cur_cls]++;
+}
+int __cdecl bbfix_mesh_a(void *mesh, int a, int b) { mesh_site((DWORD)(ULONG_PTR)__builtin_return_address(0)); tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *, int, int))0x406d90)(mesh, a, b); }
+int __cdecl bbfix_mesh_b(void *mesh) { mesh_site((DWORD)(ULONG_PTR)__builtin_return_address(0)); tag_mesh(mesh); bbfix_mesh_node = bbfix_mesh_aux = 0; return ((int (__cdecl *)(void *))0x406df0)(mesh); }
 void bbfix_stub_a_edi(void); void bbfix_stub_a_esi(void); void bbfix_stub_b_esi(void);
 __asm__(".text\n"
         ".globl _bbfix_stub_a_edi\n_bbfix_stub_a_edi:\n\tmovl %edi, _bbfix_mesh_node\n\tmovl %esi, _bbfix_mesh_aux\n\tjmp _bbfix_mesh_a\n"
@@ -2731,6 +3993,7 @@ static const struct { DWORD slot, fn; } g_prims[] = {
 static void tag_sprite(DWORD site, DWORD before, DWORD after) {
     if (!g_tag_on || after <= before || after - before > 0x3FFF) return;
     DWORD n = after - before, oc = tag_occ(site);
+    g_tag_cur_cls = TOON_CLS_SPRITE;
     for (DWORD i = 0; i < n; i++) { unsigned k0, k1; ip_sprite_key(site, oc, n, i, &k0, &k1); tag_slot(before + i, k0, k1); }
 }
 void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before) { tag_sprite(site, before, G_POOL_USED); }
@@ -2778,7 +4041,7 @@ static void install_tags(void) {
     logf_("fps: corte do cenario alargado (x%.2f, y%.2f) %s", WALK_FX, WALK_FY, wk ? "ligado" : "com falha");
 }
 static void install_pacer(void) {
-    if (!g_rec_on) return;
+    if (!g_rec_on || !g_extra_on) return;
     char r[5]; DWORD rel = (DWORD)(ULONG_PTR)bbfix_pacer - (0x4013a1 + 5);
     r[0] = (char)0xE8; memcpy(r + 1, &rel, 4);
     if (!patch_bytes(0x4013a1, "\xE8\x5A\x43\x01\x00", 5, r)) { g_rec_on = 0; logf_("fps: chamada da espera do jogo nao encontrada, usando 30"); }
@@ -2791,14 +4054,14 @@ static struct { const char *name; void **real; void *hook; } gl_hooks[] = {
     H(TexParameterf), H(TexParameteri), H(TexImage2D), H(TexSubImage2D), H(DrawBuffer), H(ReadBuffer),
     H(DeleteTextures),
 };
-static struct { const char *name; void **real; void *hook; } gl_probe_hooks[] = {
+static struct { const char *name; void **real; void *hook; } gl_draw_hooks[] = {
     H(BindTexture), H(Begin), H(End), H(Vertex2f), H(Vertex2fv), H(Vertex2i), H(Vertex2s), H(Vertex3f), H(Vertex3fv),
-    H(Vertex3i), H(Vertex4f), H(Vertex4fv), H(TexCoord2f), H(TexCoord2fv), H(DrawArrays), H(DrawElements), H(CallList),
-    H(CallLists), H(Rectf), H(Recti), H(VertexPointer), H(TexCoordPointer), H(TexCoord2d), H(TexCoord2dv), H(TexCoord2i),
+    H(Vertex3i), H(Vertex4f), H(Vertex4fv), H(TexCoord2f), H(TexCoord2fv),
+    H(TexCoord2d), H(TexCoord2dv), H(TexCoord2i),
     H(TexCoord2s), H(TexCoord3f), H(TexCoord3fv), H(TexCoord4f), H(TexCoord4fv), H(Color4ub), H(Color4ubv), H(Color4f),
     H(Color4fv), H(Color3f), H(Color3ub),
 };
-static struct { const char *name; void **real; void *hook; } gl_rec_hooks[] = {   // 60 fps (fps > 30) e medição do F5 (debug)
+static struct { const char *name; void **real; void *hook; } gl_rec_hooks[] = {   // 60 fps (fps > 30)
     H(Color3fv), H(BlendFunc), H(AlphaFunc), H(DepthFunc), H(DepthRange), H(ShadeModel), H(PolygonMode), H(Hint), H(ClearColor), H(LoadIdentity),
 };
 #undef H
@@ -2819,12 +4082,12 @@ static FARPROC WINAPI h_GetProcAddress(HMODULE m, LPCSTR name) {
     if (name[0] == 'g' && name[1] == 'l' && name[2] != 'u') {
         for (size_t i = 0; i < sizeof gl_hooks / sizeof *gl_hooks; i++)
             if (!strcmp(name + 2, gl_hooks[i].name)) { *gl_hooks[i].real = (void *)p; return (FARPROC)gl_hooks[i].hook; }
-        if (cfg.debug || cfg.fps > 30)
+        if (g_rec_on)
             for (size_t i = 0; i < sizeof gl_rec_hooks / sizeof *gl_rec_hooks; i++)
                 if (!strcmp(name + 2, gl_rec_hooks[i].name)) { *gl_rec_hooks[i].real = (void *)p; return (FARPROC)gl_rec_hooks[i].hook; }
-        if (cfg.hud_probe || cfg.hud_shadow || cfg.debug || cfg.fps > 30)
-            for (size_t i = 0; i < sizeof gl_probe_hooks / sizeof *gl_probe_hooks; i++)
-                if (!strcmp(name + 2, gl_probe_hooks[i].name)) { *gl_probe_hooks[i].real = (void *)p; return (FARPROC)gl_probe_hooks[i].hook; }
+        if (cfg.hud_shadow || cfg.hud_hd || g_rec_on || cfg.video_scene)   // sombra e HUD HD, 60 fps, marca do 3D nos vértices
+            for (size_t i = 0; i < sizeof gl_draw_hooks / sizeof *gl_draw_hooks; i++)
+                if (!strcmp(name + 2, gl_draw_hooks[i].name)) { *gl_draw_hooks[i].real = (void *)p; return (FARPROC)gl_draw_hooks[i].hook; }
     }
     if (name[0] == 'w' && name[1] == 'g' && name[2] == 'l') {
         if (!g_gl) g_gl = m;
@@ -2859,7 +4122,15 @@ static PFN_GSM r_GetSystemMetrics;
 static PFN_DW r_DestroyWindow;
 static WNDPROC g_orig_proc;
 
+static int m16_map(int *x, int *y);
+static int l16_map(int *x, int *y);
+static int s16_map(int *x, int *y);
+static int c16_map(int *x, int *y);
 static LPARAM map_mouse(LPARAM lp) {
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (m16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // menu 16:9
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (l16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // carregar 16:9
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (s16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // som 16:9
+    { int mx = (short)LOWORD(lp), my = (short)HIWORD(lp); if (c16_map(&mx, &my)) return MAKELPARAM(mx, my); }   // controles 16:9
     if (!scaling_active() || !g_vw || !g_vh) return lp;
     int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
     int gx = (int)((double)(x - g_vx) * g_gw / g_vw), gy = (int)((double)(y - g_vy) * g_gh / g_vh);
@@ -3034,19 +4305,90 @@ static double want_k(void) {
     double k = (double)g_vh / g_gh;
     return k < 1.0 ? 1.0 : k > 4.0 ? 4.0 : k;
 }
-static struct { HFONT src, dst; double k; } g_fc[32]; static int g_fcn;
+// menus da Opção 1: a fonte de texto do jogo (menu principal, Configuração) vira a Lilita One das letras novas,
+// que o make_pack.py copia para hd\letras (fonte só deste processo; a das teclas fica)
+static int g_lilita;
+static HDC vdc(void);
+static void menu_font_init(void) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\LilitaOne-Regular.ttf", g_dir);
+    if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) return;
+    g_lilita = AddFontResourceExA(p, FR_PRIVATE, 0) > 0;
+    logf_("menus: fonte %s %s", p, g_lilita ? "carregada (texto do menu principal e da Configuracao)" : "nao carregou");
+}
+static struct { HFONT src, dst; double k; int dy[3]; float cap, inkb; } g_fc[32]; static int g_fcn;   // cap/inkb: px da Lilita
+static struct { HFONT src; double k, s; HFONT dst; } g_ff[8]; static int g_ffn;   // linhas de lista: Lilita menor (fit_font)
 static HFONT scaled_font(HFONT f) {
-    if (g_k == 1.0 || !f) return f;
+    if (!f || (g_k == 1.0 && !g_lilita)) return f;
     for (int i = 0; i < g_fcn; i++) if (g_fc[i].src == f && g_fc[i].k == g_k) return g_fc[i].dst;
     LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return f;
+    int sw = g_lilita && menu_font_swap(lf.lfFaceName);
+    if (g_k == 1.0 && !sw) return f;                 // sem ampliar (hires_menu=0): só a fonte trocada é recriada
+    {
+        static char seen[8][LF_FACESIZE]; static int ns; int k = 0;
+        while (k < ns && strcmp(seen[k], lf.lfFaceName)) k++;
+        if (k == ns && ns < 8) { lstrcpynA(seen[ns++], lf.lfFaceName, LF_FACESIZE);
+            logf_("menu: fonte do jogo '%s' altura %ld peso %ld%s", lf.lfFaceName, (long)lf.lfHeight, (long)lf.lfWeight, sw ? " -> Lilita One" : ""); }
+    }
+    LOGFONTA o = lf;
+    if (sw) {                                       // Lilita One no tamanho da do jogo, estreitada se ocupar mais espaço
+        lstrcpynA(lf.lfFaceName, "Lilita One", LF_FACESIZE); lf.lfWeight = FW_NORMAL; lf.lfItalic = 0; lf.lfWidth = 0;
+        lf.lfHeight = (LONG)floor(lf.lfHeight * 0.88 + (lf.lfHeight < 0 ? -0.5 : 0.5));   // as pernas (g, j) cabem no retângulo do jogo
+        static const char smp[] = "Ponta dos pes / Camera para a esquerda Jogador configurado ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        HDC v = vdc(); HFONT fa = CreateFontIndirectA(&o), fb = CreateFontIndirectA(&lf);
+        if (fa && fb) {
+            SIZE sa = { 0, 0 }, sb = { 0, 0 }; TEXTMETRICA tb;
+            HGDIOBJ old = r_SelectObject(v, fa); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sa);
+            r_SelectObject(v, fb); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sb); GetTextMetricsA(v, &tb);
+            lf.lfWeight = menu_font_weight(sa.cx, sb.cx);  // estreitada: negrito do Windows, medida de novo já em negrito
+            if (lf.lfWeight != FW_NORMAL) {
+                HFONT fc = CreateFontIndirectA(&lf);
+                if (fc) { r_SelectObject(v, fc); GetTextExtentPoint32A(v, smp, (int)sizeof smp - 1, &sb); GetTextMetricsA(v, &tb);
+                          DeleteObject(fb); fb = fc; }  // fb já fora do DC (fc selecionada): pode apagar
+                else lf.lfWeight = FW_NORMAL;           // sem o negrito, a largura vem da medida em normal
+            }
+            r_SelectObject(v, old);
+            lf.lfWidth = menu_font_width(sa.cx, sb.cx, tb.tmAveCharWidth);
+            static int nl; if (nl++ < 6) logf_("menu: '%s' %ld px, Lilita One %ld px%s: largura media %ld", o.lfFaceName, (long)sa.cx, (long)sb.cx,
+                                             lf.lfWeight != FW_NORMAL ? " (negrito)" : "", (long)lf.lfWidth);
+        }
+        if (fa) DeleteObject(fa);
+        if (fb) DeleteObject(fb);
+    }
     lf.lfHeight = (LONG)floor(lf.lfHeight * g_k + (lf.lfHeight < 0 ? -0.5 : 0.5));
     lf.lfWidth = (LONG)floor(lf.lfWidth * g_k + 0.5);
     lf.lfQuality = ANTIALIASED_QUALITY;
     HFONT n = CreateFontIndirectA(&lf);
     if (!n) return f;
+    int dy[3] = { 0, 0, 0 }; float capn = 0, inkbn = 0;
+    if (sw) {   // a Lilita tem o topo das maiúsculas mais alto na célula: desce até onde o da fonte do jogo ficava
+        o.lfHeight = (LONG)floor(o.lfHeight * g_k + (o.lfHeight < 0 ? -0.5 : 0.5)); o.lfWidth = (LONG)floor(o.lfWidth * g_k + 0.5);
+        HDC v = vdc(); HFONT fo = CreateFontIndirectA(&o); float cap[2], cell[2]; int ok = fo != NULL;
+        HFONT ff[2] = { fo, n };
+        for (int i = 0; i < 2 && ok; i++) {
+            HGDIOBJ old = r_SelectObject(v, ff[i]); TEXTMETRICA tm; GLYPHMETRICS gm; MAT2 id = { {0,1}, {0,0}, {0,0}, {0,1} };
+            ok = GetTextMetricsA(v, &tm) && GetGlyphOutlineA(v, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR;
+            cap[i] = (float)(tm.tmAscent - gm.gmptGlyphOrigin.y); cell[i] = (float)tm.tmHeight;
+            r_SelectObject(v, old);
+        }
+        if (ok) for (int m = 0; m < 3; m++) dy[m] = menu_font_dy(m, cap[0], cell[0], cap[1], cell[1]);
+        if (ok) {                                    // pé do g da Lilita: a tinta toda de uma linha de lista
+            HGDIOBJ old = r_SelectObject(v, n); TEXTMETRICA tm; GLYPHMETRICS gm; MAT2 id = { {0,1}, {0,0}, {0,0}, {0,1} };
+            if (GetTextMetricsA(v, &tm) && GetGlyphOutlineA(v, 'g', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR) {
+                capn = cap[1]; inkbn = (float)tm.tmAscent + (float)((int)gm.gmBlackBoxY - gm.gmptGlyphOrigin.y);
+            }
+            r_SelectObject(v, old);
+        }
+        if (fo) DeleteObject(fo);
+        static int nl; if (ok && nl++ < 4) logf_("menu: Lilita One desce %d px (topo das maiusculas %.0f -> %.0f px, celula %.0f -> %.0f)",
+                                                 dy[0], cap[1], cap[0], cell[1], cell[0]);
+    }
     int slot = g_fcn < 32 ? g_fcn++ : 0;
-    if (slot == 0 && g_fcn == 32 && g_fc[0].dst) DeleteObject(g_fc[0].dst);
-    g_fc[slot].src = f; g_fc[slot].dst = n; g_fc[slot].k = g_k;
+    if (slot == 0 && g_fcn == 32 && g_fc[0].dst) {
+        for (int k = 0; k < g_ffn; k++) if (g_ff[k].src == g_fc[0].dst) { if (g_ff[k].dst) DeleteObject(g_ff[k].dst); g_ff[k].src = NULL; g_ff[k].dst = NULL; }
+        DeleteObject(g_fc[0].dst);
+    }
+    g_fc[slot].src = f; g_fc[slot].dst = n; g_fc[slot].k = g_k; memcpy(g_fc[slot].dy, dy, sizeof dy);
+    g_fc[slot].cap = capn; g_fc[slot].inkb = inkbn;
     return n;
 }
 static HDC vdc(void) {
@@ -3092,6 +4434,12 @@ static HBITMAP dib32(HDC dc, int w, int h, DWORD **bits) {
 // mediana para ignorar o que estiver desenhado por cima) e desenha a continuação nas laterais: 16:9 de verdade.
 // Fundo que não é nenhum dos dois: volta ao desfoque (menu_fill=1).
 static BYTE *fe_menu(void);
+static int m16_present(HDC dc);
+static int l16_present(HDC dc);
+static int s16_present(HDC dc);
+static int c16_present(HDC dc);
+static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc);
+static void c16_capture(HDC d, LPCSTR t, int n, const RECT *rc);
 #define BG_BIN 0.5
 #define BG_NB 1400
 typedef struct { int kind; double cx, cy, sx, P, rmax; int nb; float prof[BG_NB][3]; DWORD solid[4]; DWORD sig[48];
@@ -3751,6 +5099,10 @@ static void present_2d(int force) {
     g_last_present = now; g_dirty = 0;
     update_rect();
     HDC dc = GetDC(g_hwnd);
+    if (m16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // menu principal 16:9 (pacote hd\menu16x9): sem laterais
+    if (l16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de carregar 16:9 (hd\carregar16x9)
+    if (s16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // tela de Som 16:9 (hd\som16x9)
+    if (c16_present(dc)) { g_fill_pending = 0; ReleaseDC(g_hwnd, dc); return; }   // telas de Controles 16:9 (hd\controles16x9)
     if (g_vdw == g_vw && g_vdh == g_vh) BitBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, SRCCOPY);
     else { SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, NULL); StretchBlt(dc, g_vx, g_vy, g_vw, g_vh, g_vdc, 0, 0, g_vdw, g_vdh, SRCCOPY); }
     if (g_vx > 0 || g_vy > 0) {
@@ -3860,18 +5212,75 @@ static HFONT condensed_font(HFONT f, double fct) {       // fonte já ampliada, 
     g_cf[slot].src = f; g_cf[slot].k = g_k; g_cf[slot].f = fct; g_cf[slot].dst = nf;
     return nf;
 }
+// linha de uma lista (item tipo 7, como a dos jogos salvos): o jogo apaga cada linha antes de escrever, por cima do que
+// a de cima passou da altura dela; a fonte nova tem de caber na linha (menu_fit_row)
+static int in_list_item(const RECT *rc) {
+    BYTE *m = fe_menu();
+    for (int pn = 0; m && pn < 16 && !IsBadReadPtr(m, 0x20); pn++, m = *(BYTE **)(m + 0x18)) {
+        BYTE *it = *(BYTE **)(m + 8);
+        for (int k = 0; it && k < 96 && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            if (*(int *)(it + 0x6c) != 7) continue;
+            int x = *(int *)(it + 0x70), y = *(int *)(it + 0x74), w = *(int *)(it + 0x78), h = *(int *)(it + 0x7c);
+            if (rc->left >= x && rc->right <= x + w + 1 && rc->top >= y && rc->bottom <= y + h + 1) return 1;
+        }
+    }
+    return 0;
+}
+static HFONT fit_font(HFONT f, double s) {              // fonte já ampliada, menor por igual (altura e largura)
+    for (int i = 0; i < g_ffn; i++) if (g_ff[i].src == f && g_ff[i].k == g_k && fabs(g_ff[i].s - s) < 1e-3) return g_ff[i].dst;
+    LOGFONTA lf; if (!GetObjectA(f, sizeof lf, &lf)) return NULL;
+    lf.lfHeight = (LONG)floor(lf.lfHeight * s + (lf.lfHeight < 0 ? -0.5 : 0.5)); lf.lfWidth = (LONG)floor(lf.lfWidth * s + 0.5);
+    if (!lf.lfHeight) return NULL;
+    HFONT nf = CreateFontIndirectA(&lf); if (!nf) return NULL;
+    int slot = g_ffn < 8 ? g_ffn++ : 0;
+    if (g_ffn == 8 && slot == 0 && g_ff[0].dst) DeleteObject(g_ff[0].dst);
+    g_ff[slot].src = f; g_ff[slot].k = g_k; g_ff[slot].s = s; g_ff[slot].dst = nf;
+    return nf;
+}
 static int WINAPI h_DrawTextA(HDC d, LPCSTR t, int n, LPRECT rc, UINT f) {
     if (!(f & DT_CALCRECT) && !gdi_redirect(d)) bg_forget(d);
+    if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) l16_capture(d, t, n, rc);   // linhas da lista de jogos salvos
+    if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) c16_capture(d, t, n, rc);   // teclas e aviso da tela de Controles
     if (gdi_redirect(d) && rc && !(f & DT_CALCRECT)) {
         HDC v = vdc();
         RECT r2 = { KX(rc->left), KX(rc->top), KX(rc->right), KX(rc->bottom) };
+        HFONT vf = (HFONT)GetCurrentObject(v, OBJ_FONT), ff = NULL; int dyl = 0;
+        char tb[28] = ""; { int tl = !t ? 0 : n < 0 ? (int)strlen(t) : n; if (tl > 24) tl = 24; if (tl > 0) memcpy(tb, t, (size_t)tl); tb[tl > 0 ? tl : 0] = 0; }   // para o log
+        for (int i = 0; i < g_fcn; i++) if (g_fc[i].dst == vf) {       // Lilita: topo das letras onde o jogo esperava
+            int m = (f & DT_SINGLELINE) ? ((f & DT_VCENTER) ? MN_DT_VCENTER : (f & DT_BOTTOM) ? MN_DT_BOTTOM : MN_DT_TOP) : MN_DT_TOP;   // VCENTER vence
+            dyl = g_fc[i].dy[m];
+            long rh = rc->bottom - rc->top;
+            if (m == MN_DT_TOP && !(f & (DT_WORDBREAK | DT_SINGLELINE)) && rh >= 12 && rh <= 40 && g_fc[i].inkb > g_fc[i].cap &&
+                in_list_item(rc)) {                                            // linha de lista: cabe na linha
+                float fdy, sc; menu_fit_row((float)(r2.bottom - r2.top), g_fc[i].cap, g_fc[i].inkb, &fdy, &sc);
+                if (sc < 0.999f) ff = fit_font(vf, sc);
+                if (sc >= 0.999f || ff) dyl = (int)floorf(fdy + 0.5f);       // sem a fonte menor: fica como as outras
+                static int nl; if (nl++ < 4) logf_("menu: linha de lista '%.20s' cabe na altura %ld px (desce %d, tamanho %.0f%%)", tb, (long)(r2.bottom - r2.top), dyl, sc * 100);
+            }
+            r2.top += dyl; r2.bottom += dyl; break;
+        }
+        if (cfg.debug) {                                 // diagnóstico: retângulo, alinhamento e recorte de cada texto (uma vez)
+            static unsigned seen[96]; static int ns; unsigned h = 5381;
+            for (int k = 0; t && k < 24 && (n < 0 ? t[k] : k < n); k++) h = h * 33 + (unsigned char)t[k];
+            h ^= (unsigned)(rc->bottom - rc->top) << 20;
+            int k = 0; while (k < ns && seen[k] != h) k++;
+            if (k == ns && ns < 96) {
+                seen[ns++] = h; TEXTMETRICA tm = { 0 }; GetTextMetricsA(v, &tm);
+                logf_("texto '%.24s' ret %ld,%ld-%ld,%ld (alt %ld) flags %04x desce %d | celula %ld px, recorte %s %ld,%ld-%ld,%ld",
+                      tb, (long)rc->left, (long)rc->top, (long)rc->right, (long)rc->bottom, (long)(rc->bottom - rc->top), f, dyl,
+                      (long)tm.tmHeight, g_paint_dc == d ? "pintura" : "nenhum", (long)g_paint_rc.left, (long)g_paint_rc.top,
+                      (long)g_paint_rc.right, (long)g_paint_rc.bottom);
+            }
+        }
         int cl = vclip_begin(d, v);
+        HGDIOBJ fo = ff ? r_SelectObject(v, ff) : NULL;
         double sq = (f & (DT_CENTER | DT_RIGHT | DT_WORDBREAK)) ? 1.0 : label_squeeze(d, t, n, rc);
         HFONT cf = sq < 0.999 ? condensed_font((HFONT)GetCurrentObject(v, OBJ_FONT), sq) : NULL;
         if (cf) {
             static int nl; if (nl++ < 8) logf_("menu: nome '%.24s' estreitado para %.0f%% (encostava no vizinho)", t, sq * 100);
             HGDIOBJ o = r_SelectObject(v, cf); r_DrawTextA(v, t, n, &r2, f | DT_CENTER); r_SelectObject(v, o);
         } else r_DrawTextA(v, t, n, &r2, f);
+        if (fo) r_SelectObject(v, fo);
         vclip_end(v, cl);
         touched();
         RECT m = *rc; return r_DrawTextA(d, t, n, &m, f | DT_CALCRECT);   // altura em unidades do jogo
@@ -4038,21 +5447,16 @@ static void poll_pad(void) {
     if (b & XB_RIGHT) right = 1;
     BYTE *k = g_padkeys, *d = g_paddik;
 #define PRESS(vk, dik) do { k[(vk)] = 0x80; d[(dik)] = 0x80; } while (0)
-    if (aj.live) {   // joystick analógico: o analógico esquerdo vai pelo joystick, aqui só o direcional
-        up = (b & XB_UP) != 0; down = (b & XB_DOWN) != 0; left = (b & XB_LEFT) != 0; right = (b & XB_RIGHT) != 0;
-    }
     if (up)    { PRESS(g_vk[K_UP], g_dik[K_UP]);       PRESS(VK_UP, 0xC8); }
     if (down)  { PRESS(g_vk[K_DOWN], g_dik[K_DOWN]);   PRESS(VK_DOWN, 0xD0); }
     if (left)  { PRESS(g_vk[K_LEFT], g_dik[K_LEFT]);   PRESS(VK_LEFT, 0xCB); }
     if (right) { PRESS(g_vk[K_RIGHT], g_dik[K_RIGHT]); PRESS(VK_RIGHT, 0xCD); }
-    if (b & XB_A) { if (!aj.live) PRESS(g_vk[K_JUMP], g_dik[K_JUMP]); if (cfg.a_enter) PRESS(VK_RETURN, 0x1C); }
-    if (!aj.live) {   // com o joystick analógico, os botões de ação chegam ao jogo por ele
-        if (b & XB_X) PRESS(g_vk[K_KICK], g_dik[K_KICK]);
-        if (b & XB_B) PRESS(g_vk[K_EARS], g_dik[K_EARS]);
-        if (b & XB_Y) PRESS(g_vk[K_ACTION], g_dik[K_ACTION]);
-        if (b & XB_LB) PRESS(g_vk[K_FRIEND], g_dik[K_FRIEND]);
-        if (b & XB_RB) PRESS(g_vk[K_CAMSW], g_dik[K_CAMSW]);
-    }
+    if (b & XB_A) { PRESS(g_vk[K_JUMP], g_dik[K_JUMP]); if (cfg.a_enter) PRESS(VK_RETURN, 0x1C); }
+    if (b & XB_X) PRESS(g_vk[K_KICK], g_dik[K_KICK]);
+    if (b & XB_B) PRESS(g_vk[K_EARS], g_dik[K_EARS]);
+    if (b & XB_Y) PRESS(g_vk[K_ACTION], g_dik[K_ACTION]);
+    if (b & XB_LB) PRESS(g_vk[K_FRIEND], g_dik[K_FRIEND]);
+    if (b & XB_RB) PRESS(g_vk[K_CAMSW], g_dik[K_CAMSW]);
     if (b & XB_START) PRESS(VK_ESCAPE, 0x01);          // menu / pausa
     if (b & XB_BACK) PRESS(VK_F4, 0x3E);               // "F4 menu anterior"
     if ((b & XB_B) && pad_menu_back(now, g_f4_prompt_tick)) {   // com "menu anterior" na tela, B também volta
@@ -4071,7 +5475,6 @@ static void poll_pad(void) {
         caml |= sl; camr |= sr;
     }
     if (b & XB_RS) caml = camr = 1;   // visão em primeira pessoa = as duas teclas de câmera
-    if (aj.live) caml = camr = 0;      // a câmera também vai pelo joystick
     if (caml) PRESS(g_vk[K_CAML], g_dik[K_CAML]);
     if (camr) PRESS(g_vk[K_CAMR], g_dik[K_CAMR]);
 #undef PRESS
@@ -4126,6 +5529,906 @@ static int fe_collect(BYTE *d, FEITEM *o, int max) {
         }
     }
     return n;
+}
+// ---------------------------------------------------------------- menu principal em 16:9 (pacote hd\menu16x9)
+// tools/hd_menu/menu16x9.py faz, a partir de uma imagem 16:9 do usuário, o fundo (com os ícones e sem os rótulos), os
+// ícones recortados, o brilho de cada um, os rótulos normal e realçado e o layout.ini. Com o menu principal na tela
+// (os itens de imagem com esses nomes), a janela inteira sai daqui; o jogo continua com os itens dele: o mouse e o
+// controle são traduzidos da área de cada item na imagem para o centro do item no jogo.
+// Um pacote por tela desse tipo (ícones com nome): o menu principal e a Configuração. Vale o pacote cujos itens são
+// os únicos clicáveis visíveis da tela (m16_pick); cada um guarda as imagens já no tamanho da janela.
+typedef struct {
+    const char *dir;                                    // pasta em bin\hd
+    M16_LAYOUT L; int state;                            // 0 = não lido, 1 = pronto, -1 = sem pacote
+    M16_IMG src[1 + 4 * M16_ITEMS];                     // 0 = fundo; 1+4i: ícone, brilho, rótulo, rótulo realçado
+    struct { int W, H; M16_FIT f; M16_IMG base, img[4 * M16_ITEMS]; int pos[4 * M16_ITEMS][2]; } c;
+} M16_PACK;
+enum { M16_PACKS = 2 };
+static M16_PACK g_m16p[M16_PACKS] = { { .dir = "menu16x9" }, { .dir = "config16x9" } };
+static int g_m16_cur;                                   // pacote da tela atual (m16_scan)
+static HDC g_m16_dc; static HBITMAP g_m16_bm; static HGDIOBJ g_m16_old; static unsigned char *g_m16_bits; static int g_m16_bw, g_m16_bh;
+static struct { BYTE *it; int x, y, w, h; } g_m16_map[M16_ITEMS]; static int g_m16_hover = -1;
+static int m16_read(const M16_PACK *P, const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\%s\\%s", g_dir, P->dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int m16_load_pack(M16_PACK *P) {
+    if (P->state) return P->state > 0;
+    P->state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!m16_read(P, "layout.ini", &b, &n)) return 0;
+    int items = m16_parse((const char *)b, &P->L); free(b);
+    if (!items) { logf_("%s: layout.ini invalido", P->dir); return 0; }
+    int ok = m16_read(P, "fundo.bmp", &b, &n) && m16_bmp_any(b, n, &P->src[0]);
+    if (ok) free(b);
+    static const char *fmt[4] = { "icone_%d.bmp", "brilho_%d.bmp", "rotulo_%d.bmp", "rotulo_%d_hl.bmp" };
+    for (int i = 0; ok && i < P->L.n; i++)
+        for (int k = 0; ok && k < 4; k++) {
+            char nm[32]; snprintf(nm, sizeof nm, fmt[k], i);
+            ok = m16_read(P, nm, &b, &n) && m16_bmp32(b, n, &P->src[1 + 4 * i + k]);
+            if (ok) free(b);
+            else logf_("%s: falta %s", P->dir, nm);
+        }
+    if (!ok) { for (int i = 0; i < 1 + 4 * M16_ITEMS; i++) m16_free(&P->src[i]); return 0; }
+    P->state = 1;
+    logf_("%s: pacote com %d itens, fundo %dx%d", P->dir, P->L.n, P->L.w, P->L.h);
+    return 1;
+}
+static int m16_load(void) {                            // algum pacote pronto?
+    int any = 0;
+    for (int k = 0; k < M16_PACKS; k++) any |= m16_load_pack(&g_m16p[k]);
+    return any;
+}
+static int m16_scan(void) {                           // uma tela com pacote está na tela? (itens e realce do jogo)
+    if (g_gl_on || !g_hwnd || !m16_load()) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    enum { GMAX = 160 };
+    static BYTE *its[GMAX]; static char nms[GMAX][32]; static M16_GITEM gi[GMAX]; static unsigned char hov[GMAX];
+    int n = 0, map[M16_ITEMS];
+    memset(g_m16_map, 0, sizeof g_m16_map); g_m16_hover = -1;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(nms[n], it + 0x2c, 32);
+            if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;          // nome sem fim nos 32 bytes: não casa com nada
+            gi[n] = (M16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, nms[n] };
+            its[n] = it; hov[n] = h == it; n++;
+        }
+    }
+    const M16_LAYOUT *packs[M16_PACKS];
+    for (int k = 0; k < M16_PACKS; k++) packs[k] = g_m16p[k].state > 0 ? &g_m16p[k].L : NULL;
+    int cur = m16_pick(packs, M16_PACKS, gi, n, map);
+    if (cur < 0) {
+        static int nl;                                          // os itens de um pacote estão lá, mas há outro clicável
+        for (int k = 0; k < M16_PACKS; k++) {
+            if (!packs[k]) continue;
+            int named = 0;
+            for (int j = 0; j < n; j++) for (int i = 0; i < packs[k]->n; i++) if (gi[j].type == 4 && !strcmp(gi[j].name, packs[k]->it[i].name)) named++;
+            if (named >= packs[k]->n && nl++ < 5) logf_("%s: menu com os itens do pacote e outro item clicavel visivel (%d itens): desenho normal", g_m16p[k].dir, n);
+        }
+        return 0;
+    }
+    g_m16_cur = cur;
+    for (int i = 0; i < g_m16p[cur].L.n; i++) {
+        BYTE *it = its[map[i]];
+        g_m16_map[i].it = it; g_m16_map[i].x = *(int *)(it + 0x70); g_m16_map[i].y = *(int *)(it + 0x74);
+        g_m16_map[i].w = *(int *)(it + 0x78); g_m16_map[i].h = *(int *)(it + 0x7c);
+        if (hov[map[i]]) g_m16_hover = i;
+    }
+    return 1;
+}
+static void m16_uncache(M16_PACK *P) {
+    m16_free(&P->c.base);
+    for (int i = 0; i < 4 * M16_ITEMS; i++) m16_free(&P->c.img[i]);
+    P->c.W = P->c.H = 0;
+}
+static int m16_scaled(const M16_IMG *s, double k, M16_IMG *d) {
+    d->w = (int)(s->w * k + 0.5); d->h = (int)(s->h * k + 0.5);
+    if (d->w < 1) d->w = 1;
+    if (d->h < 1) d->h = 1;
+    if (!(d->px = malloc((size_t)d->w * d->h * 4))) return 0;
+    m16_scale(s, d); return 1;
+}
+static int m16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    if (P->c.W == W && P->c.H == H && P->c.base.px) return 1;
+    m16_uncache(P);
+    M16_FIT f = m16_fit(P->L.w, P->L.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&P->src[0], s, &pl)) return 0;
+    P->c.base.w = W; P->c.base.h = H;
+    if (!(P->c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) P->c.base.px[i * 4 + 3] = 255;
+    m16_over(&P->c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 0; i < P->L.n; i++) {
+        const M16_ITEM *it = &P->L.it[i];
+        int px[4][2] = { { it->icon_x, it->icon_y }, { it->glow_x, it->glow_y }, { it->lbl_x, it->lbl_y }, { it->hl_x, it->hl_y } };
+        for (int k = 0; k < 4; k++) {
+            const M16_IMG *src = &P->src[1 + 4 * i + k];
+            double kk = k == 0 ? s * 1.06 : s;        // ícone realçado: 6% maior, no mesmo centro
+            if (!m16_scaled(src, kk, &P->c.img[4 * i + k])) { m16_uncache(P); return 0; }
+            double cx = px[k][0] + src->w / 2.0, cy = px[k][1] + src->h / 2.0;
+            P->c.pos[4 * i + k][0] = f.ox + (int)(cx * s - P->c.img[4 * i + k].w / 2.0 + 0.5);
+            P->c.pos[4 * i + k][1] = f.oy + (int)(cy * s - P->c.img[4 * i + k].h / 2.0 + 0.5);
+        }
+    }
+    P->c.W = W; P->c.H = H; P->c.f = f;
+    logf_("%s: imagens prontas para %dx%d (escala %.3f)", P->dir, W, H, s);
+    return 1;
+}
+static int m16_present(HDC dc) {
+    if (!m16_scan() || g_winw <= 0 || g_winh <= 0 || !m16_cache(g_winw, g_winh)) return 0;
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    if (!g_m16_dc || g_m16_bw != g_winw || g_m16_bh != g_winh) {
+        if (g_m16_dc) { SelectObject(g_m16_dc, g_m16_old); DeleteObject(g_m16_bm); DeleteDC(g_m16_dc); g_m16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_m16_dc = CreateCompatibleDC(scr);
+        g_m16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_m16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_m16_dc || !g_m16_bm) { if (g_m16_bm) DeleteObject(g_m16_bm); if (g_m16_dc) DeleteDC(g_m16_dc); g_m16_dc = NULL; return 0; }
+        g_m16_old = SelectObject(g_m16_dc, g_m16_bm); g_m16_bw = g_winw; g_m16_bh = g_winh;
+    }
+    M16_IMG out = { g_winw, g_winh, g_m16_bits };
+    memcpy(out.px, P->c.base.px, (size_t)g_winw * g_winh * 4);
+    for (int i = 0; i < P->L.n; i++) {
+        if (i == g_m16_hover) {
+            m16_over(&out, &P->c.img[4 * i + 1], P->c.pos[4 * i + 1][0], P->c.pos[4 * i + 1][1]);   // brilho
+            m16_over(&out, &P->c.img[4 * i + 0], P->c.pos[4 * i + 0][0], P->c.pos[4 * i + 0][1]);   // ícone maior
+            m16_over(&out, &P->c.img[4 * i + 3], P->c.pos[4 * i + 3][0], P->c.pos[4 * i + 3][1]);   // rótulo realçado
+        } else m16_over(&out, &P->c.img[4 * i + 2], P->c.pos[4 * i + 2][0], P->c.pos[4 * i + 2][1]);
+    }
+    GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_m16_dc, 0, 0, SRCCOPY);
+    static int last = -2, lastp = -1;                  // troca de realce ou de tela
+    if (g_m16_hover != last || g_m16_cur != lastp) { last = g_m16_hover; lastp = g_m16_cur; static int nl; if (nl++ < 24) logf_("%s: realce no item %d", P->dir, g_m16_hover); }
+    return 1;
+}
+// ponto da janela -> ponto do jogo no menu principal: dentro da área de um item, o centro do item no jogo; fora, um
+// canto vazio (nada é realçado)
+static int m16_map(int *x, int *y) {
+    if (!m16_scan()) return 0;
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    M16_FIT f = m16_fit(P->L.w, P->L.h, g_winw, g_winh);
+    int i = m16_hit(&P->L, f, *x, *y);
+    if (i >= 0) { *x = g_m16_map[i].x + g_m16_map[i].w / 2; *y = g_m16_map[i].y + g_m16_map[i].h / 2; }
+    else { *x = 4; *y = 4; }
+    return 1;
+}
+// controle: os itens do menu principal ganham a posição da imagem (em pixels do jogo, podem sair do 640x480), para
+// as setas seguirem o desenho e o cursor ir para o centro visual de cada um
+// item na posição original do jogo (x, y): as telas 16:9 trocam a posição em v para a do desenho
+static int fe_at(const FEITEM *v, int x, int y) { return *(int *)(v->it + 0x70) == x && *(int *)(v->it + 0x74) == y; }
+static void m16_fe_fix(FEITEM *v, int n) {
+    if (!m16_scan() || !g_vw || !g_vh) return;
+    M16_PACK *P = &g_m16p[g_m16_cur];
+    M16_FIT f = m16_fit(P->L.w, P->L.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < P->L.n; i++) if (v[k].it == g_m16_map[i].it && v[k].row < 0) {
+            const M16_RECT *a = &P->L.it[i].area;
+            double wx0 = f.ox + a->x0 * f.s, wy0 = f.oy + a->y0 * f.s, wx1 = f.ox + a->x1 * f.s, wy1 = f.oy + a->y1 * f.s;
+            v[k].x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v[k].y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
+            v[k].w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v[k].h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
+        }
+}
+
+// ---------------------------------------------------------------- tela de carregar 16:9 (pacote hd\carregar16x9)
+// Como o menu principal: o mod desenha a tela inteira a partir do pacote e traduz mouse e controle para os itens do
+// jogo. As linhas da lista são as do jogo: o texto que ele escreve em cada linha (a escolhida em branco).
+enum { L16I_FUNDO, L16I_TITULO, L16I_FAIXA, L16I_CENOURA, L16I_UP, L16I_UP_OFF, L16I_DOWN, L16I_DOWN_OFF, L16I_OFF1,
+       L16I_BTN, L16I_NSRC = L16I_BTN + 4 * L16_BUTTONS,   // botão k: ícone, brilho, rótulo, rótulo realçado
+       L16I_FAIXA_H = L16I_NSRC, L16I_UP_H, L16I_DOWN_H, L16I_N };   // feitas no cache: linha e setas sob o cursor
+static L16_LAYOUT g_l16; static int g_l16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_l16_src[L16I_N];
+static struct { int W, H; M16_FIT f; M16_IMG base, img[L16I_N]; int cap_px; HFONT font; int asc, cap_top; } g_l16c;
+static HDC g_l16_dc; static HBITMAP g_l16_bm; static HGDIOBJ g_l16_old; static unsigned char *g_l16_bits; static int g_l16_bw, g_l16_bh;
+static L16_ROWSET g_l16_rows;
+static struct { BYTE *it; int x, y, w, h; } g_l16_btn[L16_BUTTONS], g_l16_arr[2], g_l16_lst;
+static int g_l16_hover = -1, g_l16_sup_on, g_l16_top, g_l16_count, g_l16_vis, g_l16_sel = -1, g_l16_hrow = -1, g_l16_harr = -1;
+static int l16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\carregar16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int l16_load(void) {
+    if (g_l16_state) return g_l16_state > 0;
+    g_l16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!l16_read("layout.ini", &b, &n)) return 0;
+    int ok = l16_parse((const char *)b, &g_l16); free(b);
+    if (!ok) { logf_("tela de carregar 16:9: layout.ini invalido"); return 0; }
+    static const char *nm[L16I_BTN] = { "fundo.bmp", "titulo.bmp", "faixa.bmp", "cenoura.bmp", "seta_cima.bmp",
+                                        "seta_cima_off.bmp", "seta_baixo.bmp", "seta_baixo_off.bmp", "rotulo_1_off.bmp" };
+    static const char *bf[4] = { "icone_%d.bmp", "brilho_%d.bmp", "rotulo_%d.bmp", "rotulo_%d_hl.bmp" };
+    for (int i = 0; ok && i < L16I_NSRC; i++) {
+        char f[32];
+        if (i < L16I_BTN) snprintf(f, sizeof f, "%s", nm[i]); else snprintf(f, sizeof f, bf[(i - L16I_BTN) % 4], (i - L16I_BTN) / 4);
+        ok = l16_read(f, &b, &n) && (i == L16I_FUNDO ? m16_bmp_any(b, n, &g_l16_src[i]) : m16_bmp32(b, n, &g_l16_src[i]));
+        if (ok) free(b); else logf_("tela de carregar 16:9: falta %s", f);
+    }
+    if (!ok) { for (int i = 0; i < L16I_NSRC; i++) m16_free(&g_l16_src[i]); return 0; }
+    g_l16_state = 1;
+    logf_("tela de carregar 16:9: pacote com %d linhas, fundo %dx%d", g_l16.row_n, g_l16.w, g_l16.h);
+    return 1;
+}
+// item tipo 7 (lista) do menu atual que contém o retângulo rc (pixels do jogo), ou NULL
+static BYTE *l16_list_at(const RECT *rc) {
+    BYTE *m = fe_menu();
+    for (int pn = 0; m && pn < 16 && !IsBadReadPtr(m, 0x20); pn++, m = *(BYTE **)(m + 0x18)) {
+        BYTE *it = *(BYTE **)(m + 8);
+        for (int k = 0; it && k < 96 && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            if (*(int *)(it + 0x6c) != 7) continue;
+            int x = *(int *)(it + 0x70), y = *(int *)(it + 0x74), w = *(int *)(it + 0x78), h = *(int *)(it + 0x7c);
+            if (rc->left >= x && rc->right <= x + w + 1 && rc->top >= y && rc->bottom <= y + h + 1) return it;
+        }
+    }
+    return NULL;
+}
+static void l16_capture(HDC d, LPCSTR t, int n, const RECT *rc) {
+    if (!t || g_l16_state < 0 || !l16_load()) return;
+    BYTE *it = l16_list_at(rc); if (!it) return;
+    int y = *(int *)(it + 0x74), top = *(int *)(it + 0xec), cnt = *(volatile int *)0x4d226c;
+    if (top < 0) top = 0;
+    (void)d;
+    l16_rows_set(&g_l16_rows, top, cnt, (rc->top - y) / 22, t, n);
+}
+static int l16_scan(void) {                           // a tela de carregar está na tela? (itens, lista, realce)
+    if (g_gl_on || !g_hwnd || !l16_load()) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    enum { GMAX = 160 };
+    static BYTE *its[GMAX], *hov[GMAX]; static char nms[GMAX][32]; static L16_GITEM gi[GMAX];
+    int n = 0;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(nms[n], it + 0x2c, 32);
+            if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;
+            gi[n] = (L16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, *(int *)(it + 0x74), nms[n] };
+            its[n] = it; hov[n] = h; n++;
+        }
+    }
+    int map[L16_BUTTONS], lst, arr[2];
+    if (!l16_match(&g_l16, gi, n, map, &lst, arr)) return 0;
+#define L16_SET(dst, p_) do { (dst).it = (p_); (dst).x = *(int *)((p_) + 0x70); (dst).y = *(int *)((p_) + 0x74); \
+                              (dst).w = *(int *)((p_) + 0x78); (dst).h = *(int *)((p_) + 0x7c); } while (0)
+    g_l16_hover = -1; g_l16_harr = -1;
+    for (int k = 0; k < L16_BUTTONS; k++) { L16_SET(g_l16_btn[k], its[map[k]]); if (hov[map[k]] == its[map[k]]) g_l16_hover = k; }
+    for (int k = 0; k < 2; k++) { L16_SET(g_l16_arr[k], its[arr[k]]); if (hov[arr[k]] == its[arr[k]]) g_l16_harr = k; }
+    L16_SET(g_l16_lst, its[lst]);
+#undef L16_SET
+    g_l16_top = *(int *)(its[lst] + 0xec); if (g_l16_top < 0) g_l16_top = 0;
+    g_l16_count = *(volatile int *)0x4d226c;
+    g_l16_vis = g_l16_lst.h / 22;
+    if (g_l16_vis > g_l16.row_n) {                     // a lista do jogo mostra mais linhas que o painel: tela normal
+        static int nl; if (!nl++) logf_("tela de carregar 16:9: a lista do jogo tem %d linhas e o pacote %d: desenho normal (gere o pacote de novo)", g_l16_vis, g_l16.row_n);
+        return 0;
+    }
+    // o item da lista guarda a linha escolhida em +0xfc e a que está sob o cursor em +0xf4 (-1 = nenhuma; log de 26/11)
+    g_l16_sel = *(int *)(its[lst] + 0xfc); g_l16_hrow = *(int *)(its[lst] + 0xf4);
+    return 1;
+}
+static void l16_uncache(void) {
+    m16_free(&g_l16c.base);
+    for (int i = 0; i < L16I_N; i++) m16_free(&g_l16c.img[i]);
+    if (g_l16c.font) DeleteObject(g_l16c.font);
+    g_l16c.font = NULL; g_l16c.W = g_l16c.H = 0;
+}
+static int l16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_l16c.W == W && g_l16c.H == H && g_l16c.base.px) return 1;
+    l16_uncache();
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_l16_src[L16I_FUNDO], s, &pl)) return 0;
+    g_l16c.base.w = W; g_l16c.base.h = H;
+    if (!(g_l16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_l16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_l16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 1; i < L16I_NSRC; i++) {
+        double k = (i >= L16I_BTN && (i - L16I_BTN) % 4 == 0) ? s * 1.06 : s;   // ícone realçado: 6% maior
+        if (!m16_scaled(&g_l16_src[i], k, &g_l16c.img[i])) { l16_uncache(); return 0; }
+    }
+    // linha sob o cursor: a faixa mais fraca; setas sob o cursor: acesas e 15% maiores
+    if (!m16_scaled(&g_l16_src[L16I_FAIXA], s, &g_l16c.img[L16I_FAIXA_H]) || !m16_scaled(&g_l16_src[L16I_UP], s * 1.15, &g_l16c.img[L16I_UP_H]) ||
+        !m16_scaled(&g_l16_src[L16I_DOWN], s * 1.15, &g_l16c.img[L16I_DOWN_H])) { l16_uncache(); return 0; }
+    { M16_IMG *h = &g_l16c.img[L16I_FAIXA_H]; for (int i = 0; i < h->w * h->h * 4; i++) h->px[i] = (unsigned char)(h->px[i] * 45 / 100); }
+    // Lilita One com as maiúsculas na altura do pacote: tamanho medido pelo H numa fonte de prova
+    int cap = (int)(g_l16.row_cap * s + 0.5); if (cap < 6) cap = 6;
+    HDC sc = GetDC(NULL), m = CreateCompatibleDC(sc); ReleaseDC(NULL, sc);
+    HFONT probe = CreateFontA(-200, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, g_lilita ? "Lilita One" : "Arial");
+    HGDIOBJ o = SelectObject(m, probe); GLYPHMETRICS gm; MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
+    int capH = GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR && gm.gmBlackBoxY ? (int)gm.gmBlackBoxY : 140;
+    SelectObject(m, o); DeleteObject(probe);
+    int em = (int)(200.0 * cap / capH + 0.5);
+    g_l16c.font = CreateFontA(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, g_lilita ? "Lilita One" : "Arial");
+    o = SelectObject(m, g_l16c.font); TEXTMETRICA tm; GetTextMetricsA(m, &tm);
+    g_l16c.asc = tm.tmAscent; g_l16c.cap_top = tm.tmAscent - cap;
+    if (GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR) g_l16c.cap_top = tm.tmAscent - gm.gmptGlyphOrigin.y;
+    SelectObject(m, o); DeleteDC(m);
+    g_l16c.cap_px = cap; g_l16c.W = W; g_l16c.H = H; g_l16c.f = f;
+    logf_("tela de carregar 16:9: imagens prontas para %dx%d (escala %.3f, letra %d px)", W, H, s, cap);
+    return 1;
+}
+static void l16_put(M16_IMG *out, int i, double x, double y, int center) {   // imagem i do cache em (x, y) do pacote
+    M16_FIT f = g_l16c.f; const M16_IMG *im = &g_l16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (center) { px -= im->w / 2; py -= im->h / 2; }
+    m16_over(out, im, px, py);
+}
+static void l16_text_row(HDC m, int r, const char *t, int sel) {   // linha r do painel em Lilita One
+    M16_FIT f = g_l16c.f;
+    int x = f.ox + (int)(g_l16.row_x * f.s + 0.5), avail = (int)((g_l16.row_end - g_l16.row_x) * f.s);
+    int cy = f.oy + (int)((g_l16.row_y + r * (double)g_l16.row_pitch) * f.s + 0.5);
+    int len = (int)strlen(t), pct = l16_split_pct(t);
+    SIZE sz; GetTextExtentPoint32A(m, t, len, &sz);
+    double k = l16_text_scale(sz.cx, avail);
+    HFONT small = NULL; HGDIOBJ o = NULL; int cap_top = g_l16c.cap_top, capp = g_l16c.cap_px;
+    if (k < 0.999) {                                 // nome comprido: letra menor para caber antes da cenoura
+        LOGFONTA lf; GetObjectA(g_l16c.font, sizeof lf, &lf); LONG h0 = lf.lfHeight; lf.lfHeight = (LONG)(lf.lfHeight * k - 0.5);
+        if (lf.lfHeight > -6) lf.lfHeight = -6;     // nome enorme: letra mínima legível (a ponta passa da cenoura)
+        if (h0 < 0) k = (double)lf.lfHeight / h0;
+        if ((small = CreateFontIndirectA(&lf)) != NULL) { o = SelectObject(m, small); cap_top = (int)(cap_top * k + 0.5); capp = (int)(capp * k + 0.5); }
+    }
+    int top = cy - capp / 2 - cap_top, sh = f.s * 3 < 1 ? 1 : (int)(f.s * 3 + 0.5);
+    SetTextColor(m, RGB(10, 15, 40)); TextOutA(m, x + sh, top + sh, t, len);
+    int split = sel && pct > 0 ? pct : len;           // a porcentagem em azul claro na escolhida (como na imagem)
+    SetTextColor(m, sel ? RGB(255, 205, 90) : RGB(255, 255, 255)); TextOutA(m, x, top, t, split);
+    if (split < len) {
+        GetTextExtentPoint32A(m, t, split, &sz);
+        SetTextColor(m, RGB(110, 200, 255)); TextOutA(m, x + sz.cx, top, t + split, len - split);
+    }
+    if (small) { SelectObject(m, o); DeleteObject(small); }
+}
+// ponto da janela -> ponto do jogo na tela de carregar: linha do painel -> centro da linha da lista do jogo; setas e
+// botões -> centro do item; fora deles, um canto vazio
+static int l16_map(int *x, int *y) {
+    if (!l16_scan()) return 0;
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh); int idx = -1;
+    int k = l16_hit(&g_l16, f, g_l16_src[L16I_UP].w, g_l16_src[L16I_UP].h, *x, *y, &idx);
+    int gx = 4, gy = 4;
+    if (k == L16_ROW && idx < g_l16_vis && g_l16_top + idx < g_l16_count) { gx = g_l16_lst.x + g_l16_lst.w / 2; gy = g_l16_lst.y + idx * 22 + 11; }
+    else if (k == L16_UP || k == L16_DOWN) { int a = k == L16_DOWN; gx = g_l16_arr[a].x + g_l16_arr[a].w / 2; gy = g_l16_arr[a].y + g_l16_arr[a].h / 2; }
+    else if (k == L16_BUTTON) { gx = g_l16_btn[idx].x + g_l16_btn[idx].w / 2; gy = g_l16_btn[idx].y + g_l16_btn[idx].h / 2; }
+    *x = gx; *y = gy;
+    return 1;
+}
+// controle: linhas, setas e botões ganham a posição do desenho (em pixels do jogo, podem sair do 640x480), para as
+// setas seguirem a tela e o cursor ir ao centro visual de cada um
+static void l16_fe_rect(FEITEM *v, double wx0, double wy0, double wx1, double wy1) {
+    v->x = (int)floor((wx0 - g_vx) * g_gw / g_vw); v->y = (int)floor((wy0 - g_vy) * g_gh / g_vh);
+    v->w = (int)ceil((wx1 - wx0) * g_gw / g_vw); v->h = (int)ceil((wy1 - wy0) * g_gh / g_vh);
+}
+static void fe_hover(const FEITEM *f);
+static void fe_click(const FEITEM *f);
+// item de controle da seta a (0 cima, 1 baixo) no lugar do desenho
+static void l16_arrow_fe(int a, FEITEM *o) {
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh);
+    double ax = a ? g_l16.down_x : g_l16.up_x, ay = a ? g_l16.down_y : g_l16.up_y;
+    o->it = g_l16_arr[a].it; o->row = -1;
+    const M16_IMG *im = &g_l16_src[a ? L16I_DOWN : L16I_UP];
+    l16_fe_rect(o, f.ox + ax * f.s, f.oy + ay * f.s, f.ox + (ax + im->w) * f.s, f.oy + (ay + im->h) * f.s);
+}
+// as setas saem da navegação do controle (passar da linha de cima ou de baixo rola a lista: l16_pad_scroll); devolve
+// o novo número de itens
+static int l16_fe_fix(FEITEM *v, int n) {
+    if (!l16_scan() || !g_vw || !g_vh) return n;
+    M16_FIT f = m16_fit(g_l16.w, g_l16.h, g_winw, g_winh);
+    int m = 0;
+    for (int k = 0; k < n; k++) if (v[k].it != g_l16_arr[0].it && v[k].it != g_l16_arr[1].it) v[m++] = v[k];
+    n = m;
+    for (int k = 0; k < n; k++) {
+        if (v[k].it == g_l16_lst.it && v[k].row >= 0) {
+            int r = v[k].row - g_l16_top; if (r < 0 || r >= g_l16.row_n) continue;
+            M16_RECT rc; l16_row_rect(&g_l16, f, r, &rc);
+            l16_fe_rect(&v[k], rc.x0, rc.y0, rc.x1, rc.y1);
+            continue;
+        }
+        for (int b = 0; b < L16_BUTTONS; b++) if (v[k].it == g_l16_btn[b].it && v[k].row < 0) {
+            const M16_RECT *a = &g_l16.b[b].area;
+            l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
+        }
+    }
+    return n;
+}
+// controle numa linha da lista andando para cima ou para baixo: na ponta, clica a seta (a lista rola) e o foco fica
+// na mesma posição da tela, que passa a mostrar o jogo seguinte. 1 = rolou (*row = novo índice do foco)
+static int l16_pad_scroll(const FEITEM *cur, int dy, int *row) {
+    if (!cur || cur->row < 0 || cur->it != g_l16_lst.it || !l16_scan()) return 0;
+    int d = l16_scroll_dir(cur->row, g_l16_top, g_l16_vis, g_l16_count, dy);
+    if (!d) return 0;
+    FEITEM a; l16_arrow_fe(d < 0 ? 0 : 1, &a);
+    fe_click(&a); fe_hover(cur);
+    *row = cur->row + d;
+    return 1;
+}
+static int l16_present(HDC dc) {
+    if (!l16_scan() || g_winw <= 0 || g_winh <= 0 || !l16_cache(g_winw, g_winh)) return 0;
+    if (!g_l16_dc || g_l16_bw != g_winw || g_l16_bh != g_winh) {
+        if (g_l16_dc) { SelectObject(g_l16_dc, g_l16_old); DeleteObject(g_l16_bm); DeleteDC(g_l16_dc); g_l16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_l16_dc = CreateCompatibleDC(scr);
+        g_l16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_l16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_l16_dc || !g_l16_bm) { if (g_l16_bm) DeleteObject(g_l16_bm); if (g_l16_dc) DeleteDC(g_l16_dc); g_l16_dc = NULL; g_l16_bm = NULL; return 0; }
+        g_l16_old = SelectObject(g_l16_dc, g_l16_bm); g_l16_bw = g_winw; g_l16_bh = g_winh;
+    }
+    l16_rows_view(&g_l16_rows, g_l16_top, g_l16_count, g_l16_vis);
+    g_l16_sup_on = g_l16_sel >= 0 && g_l16_sel < g_l16_count;   // Suprimir aceso com um jogo escolhido (o jogo não o apaga)
+    M16_IMG out = { g_winw, g_winh, g_l16_bits };
+    memcpy(out.px, g_l16c.base.px, (size_t)g_winw * g_winh * 4);
+    l16_put(&out, L16I_TITULO, g_l16.title_x, g_l16.title_y, 0);
+    const M16_IMG *au = &g_l16_src[L16I_UP], *ad = &g_l16_src[L16I_DOWN];
+    if (g_l16_harr == 0 && g_l16_top > 0) l16_put(&out, L16I_UP_H, g_l16.up_x + au->w / 2.0, g_l16.up_y + au->h / 2.0, 1);
+    else l16_put(&out, g_l16_top > 0 ? L16I_UP : L16I_UP_OFF, g_l16.up_x, g_l16.up_y, 0);
+    if (g_l16_harr == 1 && g_l16_top + g_l16_vis < g_l16_count) l16_put(&out, L16I_DOWN_H, g_l16.down_x + ad->w / 2.0, g_l16.down_y + ad->h / 2.0, 1);
+    else l16_put(&out, g_l16_top + g_l16_vis < g_l16_count ? L16I_DOWN : L16I_DOWN_OFF, g_l16.down_x, g_l16.down_y, 0);
+    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) {
+        if (!g_l16_rows.has[r]) continue;
+        double dy = r * (double)g_l16.row_pitch;
+        if (g_l16_top + r == g_l16_sel) {
+            l16_put(&out, L16I_FAIXA, g_l16.bar_x, g_l16.bar_y + dy, 0);
+            l16_put(&out, L16I_CENOURA, g_l16.carrot_x, g_l16.carrot_y + dy, 0);
+        } else if (g_l16_top + r == g_l16_hrow) l16_put(&out, L16I_FAIXA_H, g_l16.bar_x, g_l16.bar_y + dy, 0);
+    }
+    for (int k = 0; k < L16_BUTTONS; k++) {
+        int b = L16I_BTN + 4 * k;
+        if (k == g_l16_hover) {
+            const M16_IMG *ic = &g_l16_src[b];
+            l16_put(&out, b + 1, g_l16.b[k].glow_x, g_l16.b[k].glow_y, 0);
+            l16_put(&out, b, g_l16.b[k].icon_x + ic->w / 2.0, g_l16.b[k].icon_y + ic->h / 2.0, 1);
+            l16_put(&out, b + 3, g_l16.b[k].hl_x, g_l16.b[k].hl_y, 0);
+        } else if (k == 1 && !g_l16_sup_on) l16_put(&out, L16I_OFF1, g_l16.b[1].off_x, g_l16.b[1].off_y, 0);
+        else l16_put(&out, b + 2, g_l16.b[k].lbl_x, g_l16.b[k].lbl_y, 0);
+    }
+    GdiFlush();
+    HGDIOBJ o = SelectObject(g_l16_dc, g_l16c.font); SetBkMode(g_l16_dc, TRANSPARENT);
+    for (int r = 0; r < g_l16_vis && r < L16_ROWS; r++) if (g_l16_rows.has[r]) l16_text_row(g_l16_dc, r, g_l16_rows.text[r], g_l16_top + r == g_l16_sel);
+    SelectObject(g_l16_dc, o); GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_l16_dc, 0, 0, SRCCOPY);
+    static int last = -2; if (g_l16_hover != last) { last = g_l16_hover; static int nl; if (nl++ < 12) logf_("tela de carregar 16:9: realce no botao %d", g_l16_hover); }
+    return 1;
+}
+// ---------------------------------------------------------------- tela de Som 16:9 (pacote hd\som16x9)
+// Como as outras telas 16:9: o mod desenha a tela inteira a partir do pacote, com o volume do jogo (float em +0xF0 de
+// cada barra), e traduz mouse e controle para os itens do jogo. A barra só mostra o volume, como no jogo; "–" e "+"
+// mudam (o jogo soma passo × 1/8). As contas ficam em som16.c.
+enum { S16I_FUNDO, S16I_CHEIA, S16I_PUX, S16I_PUX_HL, S16I_MENOS_HL, S16I_MAIS_HL, S16I_ICONE, S16I_BRILHO, S16I_ROTULO,
+       S16I_ROTULO_HL, S16I_N };
+static S16_LAYOUT g_s16; static int g_s16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_s16_src[S16I_N];
+static struct { int W, H; M16_FIT f; M16_IMG base, img[S16I_N]; } g_s16c;
+static HDC g_s16_dc; static HBITMAP g_s16_bm; static HGDIOBJ g_s16_old; static unsigned char *g_s16_bits; static int g_s16_bw, g_s16_bh;
+static struct { BYTE *it; int x, y, w, h; } g_s16_bar[2], g_s16_minus[2], g_s16_plus[2], g_s16_back;
+static float g_s16_vol[2];
+static int g_s16_hbar = -1, g_s16_hminus = -1, g_s16_hplus = -1, g_s16_hback, g_s16_lit = -1;
+static int s16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\som16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int s16_load(void) {
+    if (g_s16_state) return g_s16_state > 0;
+    g_s16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!s16_read("layout.ini", &b, &n)) return 0;
+    int ok = s16_parse((const char *)b, &g_s16); free(b);
+    if (!ok) { logf_("som16x9: layout.ini invalido"); return 0; }
+    static const char *nm[S16I_N] = { "fundo.bmp", "cheia.bmp", "puxador.bmp", "puxador_hl.bmp", "menos_hl.bmp",
+                                      "mais_hl.bmp", "icone.bmp", "brilho.bmp", "rotulo.bmp", "rotulo_hl.bmp" };
+    for (int i = 0; ok && i < S16I_N; i++) {
+        ok = s16_read(nm[i], &b, &n) && (i == S16I_FUNDO ? m16_bmp_any(b, n, &g_s16_src[i]) : m16_bmp32(b, n, &g_s16_src[i]));
+        if (ok) free(b); else logf_("som16x9: falta %s", nm[i]);
+    }
+    if (!ok) { for (int i = 0; i < S16I_N; i++) m16_free(&g_s16_src[i]); return 0; }
+    g_s16_state = 1;
+    logf_("som16x9: pacote com fundo %dx%d", g_s16.w, g_s16.h);
+    return 1;
+}
+static int s16_scan(void) {                           // a tela de Som está na tela? (itens, volumes, realce)
+    if (g_gl_on || !g_hwnd || !s16_load()) return 0;
+    BYTE *d = fe_menu(); if (!d) return 0;
+    enum { GMAX = 160 };
+    static BYTE *its[GMAX], *hov[GMAX]; static char nms[GMAX][32]; static S16_GITEM gi[GMAX];
+    int n = 0;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(nms[n], it + 0x2c, 32);
+            if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;
+            gi[n] = (S16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, -1, *(int *)(it + 0xec), nms[n] };
+            its[n] = it; hov[n] = h; n++;
+        }
+    }
+    for (int i = 0; i < n; i++) {                     // "-" e "+" apontam a barra deles em +0xE8
+        if (gi[i].type != 0) continue;
+        BYTE *p = *(BYTE **)(its[i] + 0xe8);
+        for (int j = 0; j < n; j++) if (its[j] == p) { gi[i].link = j; break; }
+    }
+    int bar[2], minus[2], plus[2], back;
+    if (!s16_match(&g_s16, gi, n, bar, minus, plus, &back)) return 0;
+#define S16_SET(dst, i_) do { BYTE *p_ = its[i_]; (dst).it = p_; (dst).x = *(int *)(p_ + 0x70); (dst).y = *(int *)(p_ + 0x74); \
+                              (dst).w = *(int *)(p_ + 0x78); (dst).h = *(int *)(p_ + 0x7c); } while (0)
+    int hover = -1;
+    for (int k = 0; k < 2; k++) {
+        S16_SET(g_s16_bar[k], bar[k]); S16_SET(g_s16_minus[k], minus[k]); S16_SET(g_s16_plus[k], plus[k]);
+        g_s16_vol[k] = *(float *)(its[bar[k]] + 0xf0);
+    }
+    S16_SET(g_s16_back, back);
+#undef S16_SET
+    for (int i = 0; i < n; i++) if (hov[i] == its[i]) { hover = i; break; }
+    g_s16_hbar = g_s16_hminus = g_s16_hplus = -1; g_s16_hback = hover >= 0 && hover == back;
+    for (int k = 0; k < 2; k++) {
+        if (hover == bar[k]) g_s16_hbar = k;
+        if (hover == minus[k]) g_s16_hminus = k;
+        if (hover == plus[k]) g_s16_hplus = k;
+    }
+    g_s16_lit = s16_lit_bar(bar, minus, plus, hover);
+    return 1;
+}
+static void s16_uncache(void) {
+    m16_free(&g_s16c.base);
+    for (int i = 0; i < S16I_N; i++) m16_free(&g_s16c.img[i]);
+    g_s16c.W = g_s16c.H = 0;
+}
+static int s16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_s16c.W == W && g_s16c.H == H && g_s16c.base.px) return 1;
+    s16_uncache();
+    M16_FIT f = m16_fit(g_s16.w, g_s16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_s16_src[S16I_FUNDO], s, &pl)) return 0;
+    g_s16c.base.w = W; g_s16c.base.h = H;
+    if (!(g_s16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_s16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_s16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 1; i < S16I_N; i++) {                // "–"/"+" acesos 10% maiores; o ícone do Voltar 6%, como o menu
+        double k = i == S16I_MENOS_HL || i == S16I_MAIS_HL ? s * 1.10 : i == S16I_ICONE ? s * 1.06 : s;
+        if (!m16_scaled(&g_s16_src[i], k, &g_s16c.img[i])) { s16_uncache(); return 0; }
+    }
+    g_s16c.W = W; g_s16c.H = H; g_s16c.f = f;
+    logf_("som16x9: imagens prontas para %dx%d (escala %.3f)", W, H, s);
+    return 1;
+}
+static void s16_put(M16_IMG *out, int i, double x, double y, int center) {   // imagem i do cache em (x, y) do pacote
+    M16_FIT f = g_s16c.f; const M16_IMG *im = &g_s16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (center) { px -= im->w / 2; py -= im->h / 2; }
+    m16_over(out, im, px, py);
+}
+static void s16_put_w(M16_IMG *out, int i, double x, double y, int w) {    // só as w primeiras colunas (faixa cheia)
+    M16_FIT f = g_s16c.f; const M16_IMG *im = &g_s16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (w > im->w) w = im->w;
+    for (int r = 0; w > 0 && r < im->h; r++) { M16_IMG row = { w, 1, im->px + (size_t)r * im->w * 4 }; m16_over(out, &row, px, py + r); }
+}
+static int s16_present(HDC dc) {
+    if (!s16_scan() || g_winw <= 0 || g_winh <= 0 || !s16_cache(g_winw, g_winh)) return 0;
+    if (!g_s16_dc || g_s16_bw != g_winw || g_s16_bh != g_winh) {
+        if (g_s16_dc) { SelectObject(g_s16_dc, g_s16_old); DeleteObject(g_s16_bm); DeleteDC(g_s16_dc); g_s16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_s16_dc = CreateCompatibleDC(scr);
+        g_s16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_s16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_s16_dc || !g_s16_bm) { if (g_s16_bm) DeleteObject(g_s16_bm); if (g_s16_dc) DeleteDC(g_s16_dc); g_s16_dc = NULL; g_s16_bm = NULL; return 0; }
+        g_s16_old = SelectObject(g_s16_dc, g_s16_bm); g_s16_bw = g_winw; g_s16_bh = g_winh;
+    }
+    M16_IMG out = { g_winw, g_winh, g_s16_bits };
+    memcpy(out.px, g_s16c.base.px, (size_t)g_winw * g_winh * 4);
+    double s = g_s16c.f.s;
+    for (int k = 0; k < 2; k++) {
+        s16_put_w(&out, S16I_CHEIA, g_s16.bar[k].strip_x, g_s16.bar[k].strip_y, (int)(s16_fill_px(&g_s16, k, g_s16_vol[k]) * s + 0.5));
+        double cy = g_s16.bar[k].knob_y + g_s16_src[S16I_PUX].h / 2.0;
+        s16_put(&out, k == g_s16_lit ? S16I_PUX_HL : S16I_PUX, s16_knob_cx(&g_s16, k, g_s16_vol[k]), cy, 1);
+        const M16_RECT *m = &g_s16.bar[k].minus, *p = &g_s16.bar[k].plus;
+        if (k == g_s16_hminus) s16_put(&out, S16I_MENOS_HL, (m->x0 + m->x1) / 2.0, (m->y0 + m->y1) / 2.0, 1);
+        if (k == g_s16_hplus) s16_put(&out, S16I_MAIS_HL, (p->x0 + p->x1) / 2.0, (p->y0 + p->y1) / 2.0, 1);
+    }
+    if (g_s16_hback) {
+        const M16_IMG *ic = &g_s16_src[S16I_ICONE];
+        s16_put(&out, S16I_BRILHO, g_s16.back.glow_x, g_s16.back.glow_y, 0);
+        s16_put(&out, S16I_ICONE, g_s16.back.icon_x + ic->w / 2.0, g_s16.back.icon_y + ic->h / 2.0, 1);
+        s16_put(&out, S16I_ROTULO_HL, g_s16.back.hl_x, g_s16.back.hl_y, 0);
+    } else s16_put(&out, S16I_ROTULO, g_s16.back.lbl_x, g_s16.back.lbl_y, 0);
+    GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_s16_dc, 0, 0, SRCCOPY);
+    static int last = -99;                             // troca de realce (barra acesa, "-", "+", Voltar)
+    int now = g_s16_hback ? 100 : g_s16_hminus >= 0 ? 10 + g_s16_hminus : g_s16_hplus >= 0 ? 20 + g_s16_hplus : g_s16_hbar >= 0 ? 30 + g_s16_hbar : -1;
+    if (now != last) { last = now; static int nl; if (nl++ < 16) logf_("som16x9: realce %d, volumes %.3f %.3f", now, g_s16_vol[0], g_s16_vol[1]); }
+    return 1;
+}
+// ponto da janela -> ponto do jogo na tela de Som: sobre a barra, o "-", o "+" ou o Voltar da arte, o centro do item
+// do jogo (na barra só acende: o jogo não faz nada com o clique nela); fora, um canto vazio
+static int s16_map(int *x, int *y) {
+    if (!s16_scan()) return 0;
+    M16_FIT f = m16_fit(g_s16.w, g_s16.h, g_winw, g_winh); int k = -1;
+    int h = s16_hit(&g_s16, f, *x, *y, &k);
+    int gx = 4, gy = 4;
+#define S16_C(r) do { gx = (r).x + (r).w / 2; gy = (r).y + (r).h / 2; } while (0)
+    if (h == S16_BAR && k >= 0 && k < 2) S16_C(g_s16_bar[k]);
+    else if (h == S16_MINUS && k >= 0 && k < 2) S16_C(g_s16_minus[k]);
+    else if (h == S16_PLUS && k >= 0 && k < 2) S16_C(g_s16_plus[k]);
+    else if (h == S16_BACK) S16_C(g_s16_back);
+#undef S16_C
+    *x = gx; *y = gy;
+    return 1;
+}
+// controle: "-", "+" e Voltar ganham a posição do desenho (as barras não entram na navegação, como no jogo)
+static void s16_fe_fix(FEITEM *v, int n) {
+    if (!s16_scan() || !g_vw || !g_vh) return;
+    M16_FIT f = m16_fit(g_s16.w, g_s16.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++) {
+        if (v[k].row >= 0) continue;
+        const M16_RECT *a = NULL;
+        for (int b = 0; b < 2; b++) {
+            if (v[k].it == g_s16_minus[b].it) a = &g_s16.bar[b].minus;
+            if (v[k].it == g_s16_plus[b].it) a = &g_s16.bar[b].plus;
+        }
+        if (v[k].it == g_s16_back.it) a = &g_s16.back.area;
+        if (a) l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
+    }
+}
+// ---------------------------------------------------------------- tela de Controles 16:9 (pacote hd\controles16x9)
+// As três telas de Controles do jogo (menu 2: Jogador 1 no teclado; 5: Jogador 2 no teclado; 6: joystick) com a arte
+// do pacote. As teclas são o que o jogo escreve com DrawTextA em cada linha (guardadas em c16_capture); as caixinhas
+// saem do número do menu; a linha esperando a tecla nova é a única cuja tecla o jogo escreve em outra cor, com o
+// aviso dele na tela. O controle continua só nas caixinhas e no Voltar (o A gravaria a si mesmo como tecla nova).
+// As contas ficam em ctl16.c.
+enum { C16I_FUNDO, C16I_ACT, C16I_ACT_HL = C16I_ACT + C16_ACTIONS, C16I_ROT = C16I_ACT_HL + C16_ACTIONS,
+       C16I_OPT = C16I_ROT + 2, C16I_CAIXA = C16I_OPT + 3 * C16_OPTS, C16I_CAIXA_ON, C16I_FAIXA, C16I_FAIXA_D, C16I_ICONE,
+       C16I_BRILHO, C16I_ROTULO, C16I_ROTULO_HL, C16I_NSRC,
+       C16I_CAIXA_OFF = C16I_NSRC, C16I_OPT_HL, C16I_N = C16I_OPT_HL + 2 * C16_OPTS };   // só no cache
+static C16_LAYOUT g_c16; static int g_c16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
+static M16_IMG g_c16_src[C16I_NSRC];
+static struct { int W, H; M16_FIT f; M16_IMG base, img[C16I_N]; HFONT key, warn; int key_cap, key_top, warn_cap, warn_top; } g_c16c;
+static HDC g_c16_dc; static HBITMAP g_c16_bm; static HGDIOBJ g_c16_old; static unsigned char *g_c16_bits; static int g_c16_bw, g_c16_bh;
+enum { C16_GMAX = 160 };
+static BYTE *g_c16_its[C16_GMAX], *g_c16_hov[C16_GMAX]; static char g_c16_nms[C16_GMAX][32]; static C16_GITEM g_c16_gi[C16_GMAX];
+static int g_c16_n, g_c16_menu, g_c16_hover = -1;       // item do jogo sob o ponteiro (índice em g_c16_gi)
+static int g_c16_mouse = -1;                            // item sob o mouse pelo desenho (c16_map)
+static C16_SCREEN g_c16s; static C16_KEYS g_c16k;
+static int c16_read(const char *name, unsigned char **buf, long *size) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\controles16x9\\%s", g_dir, name);
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = n > 0 ? malloc((size_t)n + 1) : NULL;
+    int ok = b && fread(b, 1, (size_t)n, f) == (size_t)n; fclose(f);
+    if (!ok) { free(b); return 0; }
+    b[n] = 0; *buf = b; *size = n; return 1;
+}
+static int c16_load(void) {
+    if (g_c16_state) return g_c16_state > 0;
+    g_c16_state = -1;
+    if (!cfg.menu_hd) return 0;
+    unsigned char *b; long n;
+    if (!c16_read("layout.ini", &b, &n)) return 0;
+    int ok = c16_parse((const char *)b, &g_c16); free(b);
+    if (!ok) { logf_("controles 16:9: layout.ini invalido"); return 0; }
+    char nm[C16I_NSRC][24];
+    snprintf(nm[C16I_FUNDO], 24, "fundo.bmp");
+    for (int a = 0; a < C16_ACTIONS; a++) { snprintf(nm[C16I_ACT + a], 24, "acao%02d.bmp", a); snprintf(nm[C16I_ACT_HL + a], 24, "acao%02d_hl.bmp", a); }
+    for (int r = 0; r < 2; r++) snprintf(nm[C16I_ROT + r], 24, "rotulo%d.bmp", r);
+    for (int k = 0; k < C16_OPTS; k++) {               // por opção: desmarcada, marcada, apagada
+        snprintf(nm[C16I_OPT + 3 * k], 24, "opcao%d.bmp", k); snprintf(nm[C16I_OPT + 3 * k + 1], 24, "opcao%d_on.bmp", k);
+        snprintf(nm[C16I_OPT + 3 * k + 2], 24, "opcao%d_off.bmp", k);
+    }
+    snprintf(nm[C16I_CAIXA], 24, "caixa.bmp"); snprintf(nm[C16I_CAIXA_ON], 24, "caixa_on.bmp");
+    snprintf(nm[C16I_FAIXA], 24, "faixa.bmp"); snprintf(nm[C16I_FAIXA_D], 24, "faixa_dourada.bmp");
+    snprintf(nm[C16I_ICONE], 24, "icone.bmp"); snprintf(nm[C16I_BRILHO], 24, "brilho.bmp");
+    snprintf(nm[C16I_ROTULO], 24, "rotulo.bmp"); snprintf(nm[C16I_ROTULO_HL], 24, "rotulo_hl.bmp");
+    for (int i = 0; ok && i < C16I_NSRC; i++) {
+        ok = c16_read(nm[i], &b, &n) && (i == C16I_FUNDO ? m16_bmp_any(b, n, &g_c16_src[i]) : m16_bmp32(b, n, &g_c16_src[i]));
+        if (ok) free(b); else logf_("controles 16:9: falta %s", nm[i]);
+    }
+    if (!ok) { for (int i = 0; i < C16I_NSRC; i++) m16_free(&g_c16_src[i]); return 0; }
+    g_c16_state = 1;
+    logf_("controles 16:9: pacote com fundo %dx%d", g_c16.w, g_c16.h);
+    return 1;
+}
+static int c16_scan(void) {                           // uma das telas de Controles está na tela? (itens, menu, realce)
+    if (g_gl_on || !g_hwnd || !c16_load()) return 0;
+    int menu = *(volatile int *)0x63972c;
+    if (!c16_menu(&g_c16k, menu)) { g_c16_mouse = -1; return 0; }   // fora dos Controles: nada de antes vale na volta
+    BYTE *d = fe_menu(); if (!d) return 0;
+    int n = 0;
+    for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
+        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        for (int k = 0; it && k < 96 && n < C16_GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
+            memcpy(g_c16_nms[n], it + 0x2c, 32);
+            if (!memchr(g_c16_nms[n], 0, 32)) g_c16_nms[n][0] = 0;
+            g_c16_gi[n] = (C16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, *(int *)(it + 0x70), *(int *)(it + 0x74),
+                                       *(int *)(it + 0x78), *(int *)(it + 0x7c), g_c16_nms[n] };
+            g_c16_its[n] = it; g_c16_hov[n] = h; n++;
+        }
+    }
+    if (!c16_match(&g_c16, g_c16_gi, n, &g_c16s)) return 0;
+    g_c16_n = n;
+    if (menu != g_c16_menu) { g_c16_menu = menu; logf_("controles 16:9: menu %d, %d linhas", menu, g_c16s.nrows); }
+    g_c16_hover = -1;
+    for (int i = 0; i < n; i++) if (g_c16_hov[i] == g_c16_its[i]) { g_c16_hover = i; break; }
+    return 1;
+}
+// texto que o jogo escreve na tela de Controles: nome de linha (zera a tecla), tecla (com a cor) ou o aviso de espera
+static void c16_capture(HDC d, LPCSTR t, int n, const RECT *rc) {
+    if (!t || !rc || g_c16_state < 0 || !c16_scan()) return;
+    int slot = -1, kind = c16_classify(g_c16_gi, &g_c16s, rc->left, rc->top, rc->right, t, n, &slot);
+    if (kind == C16_T_NONE) return;
+    unsigned col = (unsigned)GetTextColor(d) & 0xffffff;
+    if (kind == C16_T_KEY && cfg.debug) {
+        static unsigned seen[8]; static int ns;
+        int i = 0; while (i < ns && seen[i] != col) i++;
+        if (i == ns && ns < 8) { seen[ns++] = col; logf_("controles 16:9: tecla na vaga %d cor %06x", slot, col); }
+    }
+    c16_keys_put(&g_c16k, slot, kind, rc->left, t, n, col);
+    g_dirty = 1;
+}
+static void c16_uncache(void) {
+    m16_free(&g_c16c.base);
+    for (int i = 0; i < C16I_N; i++) m16_free(&g_c16c.img[i]);
+    if (g_c16c.key) DeleteObject(g_c16c.key);
+    if (g_c16c.warn) DeleteObject(g_c16c.warn);
+    g_c16c.key = g_c16c.warn = NULL; g_c16c.W = g_c16c.H = 0;
+}
+static HFONT c16_font(int cap, int *top) {             // Lilita One com a maiúscula de cap px; *top = do topo ao topo do H
+    HDC sc = GetDC(NULL), m = CreateCompatibleDC(sc); ReleaseDC(NULL, sc);
+    const char *face = g_lilita ? "Lilita One" : "Arial";
+    HFONT probe = CreateFontA(-200, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face);
+    HGDIOBJ o = SelectObject(m, probe); GLYPHMETRICS gm; MAT2 id = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
+    int capH = GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR && gm.gmBlackBoxY ? (int)gm.gmBlackBoxY : 140;
+    SelectObject(m, o); DeleteObject(probe);
+    HFONT f = CreateFontA(-(int)(200.0 * cap / capH + 0.5), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face);
+    o = SelectObject(m, f); TEXTMETRICA tm; GetTextMetricsA(m, &tm);
+    *top = tm.tmAscent - cap;
+    if (GetGlyphOutlineA(m, 'H', GGO_METRICS, &gm, 0, NULL, &id) != GDI_ERROR) *top = tm.tmAscent - gm.gmptGlyphOrigin.y;
+    SelectObject(m, o); DeleteDC(m);
+    return f;
+}
+static int c16_cache(int W, int H) {                  // tudo já no tamanho da janela (uma vez por tamanho)
+    if (g_c16c.W == W && g_c16c.H == H && g_c16c.base.px) return 1;
+    c16_uncache();
+    M16_FIT f = m16_fit(g_c16.w, g_c16.h, W, H); double s = f.s;
+    M16_IMG pl; if (!m16_scaled(&g_c16_src[C16I_FUNDO], s, &pl)) return 0;
+    g_c16c.base.w = W; g_c16c.base.h = H;
+    if (!(g_c16c.base.px = calloc((size_t)W * H, 4))) { m16_free(&pl); return 0; }
+    for (int i = 0; i < W * H; i++) g_c16c.base.px[i * 4 + 3] = 255;
+    m16_over(&g_c16c.base, &pl, f.ox, f.oy); m16_free(&pl);
+    for (int i = 1; i < C16I_NSRC; i++)                // ícone do Voltar realçado 6% maior, como no menu
+        if (!m16_scaled(&g_c16_src[i], i == C16I_ICONE ? s * 1.06 : s, &g_c16c.img[i])) { c16_uncache(); return 0; }
+    if (!m16_scaled(&g_c16_src[C16I_CAIXA], s, &g_c16c.img[C16I_CAIXA_OFF])) { c16_uncache(); return 0; }
+    { M16_IMG *o = &g_c16c.img[C16I_CAIXA_OFF]; for (int i = 0; i < o->w * o->h * 4; i++) o->px[i] = (unsigned char)(o->px[i] / 2); }
+    for (int k = 0; k < C16_OPTS; k++) for (int st = 0; st < 2; st++) {   // texto da opção sob o ponteiro
+        M16_IMG *o = &g_c16c.img[C16I_OPT_HL + 2 * k + st];
+        if (!m16_scaled(&g_c16_src[C16I_OPT + 3 * k + st], s, o)) { c16_uncache(); return 0; }
+        if (!st) { m16_tint(o, 255, 218, 95); continue; }  // desmarcada (branca): dourada, como os nomes realçados
+        for (int i = 0; i < o->w * o->h; i++) {           // marcada (azul-clara): mais clara
+            unsigned char *p = o->px + i * 4;
+            for (int c = 0; c < 3; c++) { int v = p[c] + (p[3] - p[c]) * 35 / 100; p[c] = (unsigned char)(v > p[3] ? p[3] : v); }
+        }
+    }
+    g_c16c.key_cap = (int)(g_c16.key_cap * s + 0.5); if (g_c16c.key_cap < 6) g_c16c.key_cap = 6;
+    g_c16c.warn_cap = (int)(g_c16.warn_cap * s + 0.5); if (g_c16c.warn_cap < 6) g_c16c.warn_cap = 6;
+    g_c16c.key = c16_font(g_c16c.key_cap, &g_c16c.key_top);
+    g_c16c.warn = c16_font(g_c16c.warn_cap, &g_c16c.warn_top);
+    g_c16c.W = W; g_c16c.H = H; g_c16c.f = f;
+    logf_("controles 16:9: imagens prontas para %dx%d (escala %.3f, tecla %d px)", W, H, s, g_c16c.key_cap);
+    return 1;
+}
+static void c16_put(M16_IMG *out, int i, double x, double y, int center) {   // imagem i do cache em (x, y) do pacote
+    M16_FIT f = g_c16c.f; const M16_IMG *im = &g_c16c.img[i];
+    int px = f.ox + (int)(x * f.s + 0.5), py = f.oy + (int)(y * f.s + 0.5);
+    if (center) { px -= im->w / 2; py -= im->h / 2; }
+    m16_over(out, im, px, py);
+}
+// texto com contorno escuro (8 deslocamentos de 1/12 da letra): alinhado à direita em x (right) ou centrado em x, com
+// a maiúscula centrada em cy; reduzido para caber em avail (pixels da janela)
+static void c16_text(HDC m, const char *t, HFONT font, int cap, int cap_top, int x, int right, int cy, int avail, COLORREF col) {
+    int len = (int)strlen(t); if (!len) return;
+    HGDIOBJ o = SelectObject(m, font); HFONT small = NULL;
+    SIZE sz; GetTextExtentPoint32A(m, t, len, &sz);
+    double k = 1; c16_key_fit(sz.cx, avail, &k);
+    if (k < 0.999) {
+        LOGFONTA lf; GetObjectA(font, sizeof lf, &lf); lf.lfHeight = (LONG)(lf.lfHeight * k - 0.5);
+        if (lf.lfHeight > -6) lf.lfHeight = -6;
+        if ((small = CreateFontIndirectA(&lf)) != NULL) { SelectObject(m, small); cap = (int)(cap * k + 0.5); cap_top = (int)(cap_top * k + 0.5); GetTextExtentPoint32A(m, t, len, &sz); }
+    }
+    int tx = right ? x - sz.cx : x - sz.cx / 2, ty = cy - cap / 2 - cap_top, d = cap / 12 < 1 ? 1 : cap / 12;
+    SetTextColor(m, RGB(16, 20, 44));
+    for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (dx || dy) TextOutA(m, tx + dx * d, ty + dy * d, t, len);
+    SetTextColor(m, col); TextOutA(m, tx, ty, t, len);
+    SelectObject(m, o); if (small) DeleteObject(small);
+}
+static int c16_present(HDC dc) {
+    if (!c16_scan() || g_winw <= 0 || g_winh <= 0 || !c16_cache(g_winw, g_winh)) return 0;
+    if (!g_c16_dc || g_c16_bw != g_winw || g_c16_bh != g_winh) {
+        if (g_c16_dc) { SelectObject(g_c16_dc, g_c16_old); DeleteObject(g_c16_bm); DeleteDC(g_c16_dc); g_c16_dc = NULL; }
+        BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = g_winw; bi.bmiHeader.biHeight = -g_winh;
+        bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+        HDC scr = GetDC(NULL); g_c16_dc = CreateCompatibleDC(scr);
+        g_c16_bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, (void **)&g_c16_bits, NULL, 0); ReleaseDC(NULL, scr);
+        if (!g_c16_dc || !g_c16_bm) { if (g_c16_bm) DeleteObject(g_c16_bm); if (g_c16_dc) DeleteDC(g_c16_dc); g_c16_dc = NULL; g_c16_bm = NULL; return 0; }
+        g_c16_old = SelectObject(g_c16_dc, g_c16_bm); g_c16_bw = g_winw; g_c16_bh = g_winh;
+    }
+    M16_IMG out = { g_winw, g_winh, g_c16_bits };
+    memcpy(out.px, g_c16c.base.px, (size_t)g_winw * g_winh * 4);
+    const C16_LAYOUT *L = &g_c16; const C16_SCREEN *S = &g_c16s;
+    unsigned on = 0;                                     // linhas que se clicam: só elas contam para a espera
+    for (int s = 0; s < S->nrows; s++) if (g_c16_gi[S->row[s]].visible) on |= 1u << s;
+    int wait = g_c16k.warn[0] ? c16_waiting(&g_c16k, S->nrows, on) : -1;   // só com o aviso do jogo na tela
+    for (int s = 0; s < S->nrows; s++) {
+        int a = S->act[s]; double cy = L->row_y + (double)s * L->row_pitch;
+        int clickable = g_c16_gi[S->row[s]].visible;
+        if (s == wait) c16_put(&out, C16I_FAIXA_D, L->band_x0, cy - L->band_h / 2.0, 0);
+        else if (clickable && (g_c16_hover == S->row[s] || g_c16_mouse == S->row[s])) c16_put(&out, C16I_FAIXA, L->band_x0, cy - L->band_h / 2.0, 0);
+        c16_put(&out, (s == wait ? C16I_ACT_HL : C16I_ACT) + a, L->name_x + L->act_dx[a], cy + L->act_dy[a], 0);
+    }
+    for (int r = 0; r < 2; r++) c16_put(&out, C16I_ROT + r, L->label_x[r], L->label_y[r], 0);
+    for (int k = 0; k < C16_OPTS; k++) {
+        int st = c16_opt_state(g_c16_menu, k, g_c16_gi[S->opt[k]].visible);
+        c16_put(&out, st == 2 ? C16I_CAIXA_ON : st == 1 ? C16I_CAIXA : C16I_CAIXA_OFF, L->opt[k].box_x, L->opt[k].box_y, 0);
+        int lit = st > 0 && g_c16_hover == S->opt[k];
+        int img = lit ? C16I_OPT_HL + 2 * k + (st == 2) : C16I_OPT + 3 * k + (st == 2 ? 1 : st == 1 ? 0 : 2);
+        c16_put(&out, img, L->opt[k].txt_x, L->opt[k].txt_y, 0);
+    }
+    if (g_c16_hover == S->back) {
+        const M16_IMG *ic = &g_c16_src[C16I_ICONE];
+        c16_put(&out, C16I_BRILHO, L->back.glow_x, L->back.glow_y, 0);
+        c16_put(&out, C16I_ICONE, L->back.icon_x + ic->w / 2.0, L->back.icon_y + ic->h / 2.0, 1);
+        c16_put(&out, C16I_ROTULO_HL, L->back.hl_x, L->back.hl_y, 0);
+    } else c16_put(&out, C16I_ROTULO, L->back.lbl_x, L->back.lbl_y, 0);   // a mão fica no fundo
+    GdiFlush();
+    M16_FIT f = g_c16c.f; SetBkMode(g_c16_dc, TRANSPARENT);
+    int kend = f.ox + (int)(L->key_end * f.s + 0.5), avail = (int)((L->key_end - L->key_x0) * f.s);
+    for (int s = 0; s < S->nrows; s++) {
+        char kt[96]; if (!c16_key_text(&g_c16k, s, kt, sizeof kt)) continue;
+        int cy = f.oy + (int)((L->row_y + (double)s * L->row_pitch) * f.s + 0.5);
+        c16_text(g_c16_dc, kt, g_c16c.key, g_c16c.key_cap, g_c16c.key_top, kend, 1, cy, avail, RGB(252, 253, 254));
+    }
+    if (wait >= 0)
+        c16_text(g_c16_dc, g_c16k.warn, g_c16c.warn, g_c16c.warn_cap, g_c16c.warn_top, f.ox + (int)(L->warn_cx * f.s + 0.5), 0,
+                 f.oy + (int)(L->warn_cy * f.s + 0.5), (int)(L->warn_w * f.s), RGB(255, 236, 150));
+    GdiFlush();
+    BitBlt(dc, 0, 0, g_winw, g_winh, g_c16_dc, 0, 0, SRCCOPY);
+    return 1;
+}
+// ponto da janela -> ponto do jogo nas telas de Controles: linha clicável, opção ativa ou Voltar -> centro do item do
+// jogo; fora deles, um canto vazio. A faixa sob o ponteiro só muda com o jogo redesenhando: marca para desenhar de novo
+static int c16_map(int *x, int *y) {
+    if (!c16_scan()) return 0;
+    M16_FIT f = m16_fit(g_c16.w, g_c16.h, g_winw, g_winh); int idx = -1;
+    int h = c16_hit(&g_c16, &g_c16s, f, *x, *y, &idx), g = -1;
+    if (h == C16_ROW && idx >= 0 && idx < g_c16s.nrows && g_c16_gi[g_c16s.row[idx]].visible) g = g_c16s.row[idx];
+    else if (h == C16_OPT && idx >= 0 && idx < C16_OPTS && g_c16_gi[g_c16s.opt[idx]].visible) g = g_c16s.opt[idx];
+    else if (h == C16_BACK) g = g_c16s.back;
+    if (g != g_c16_mouse) { g_c16_mouse = g; g_dirty = 1; }
+    int gx = 4, gy = 4;
+    if (g >= 0) { gx = g_c16_gi[g].x + g_c16_gi[g].w / 2; gy = g_c16_gi[g].y + g_c16_gi[g].h / 2; }
+    *x = gx; *y = gy;
+    return 1;
+}
+// controle: as opções e o Voltar ganham a posição do desenho (as linhas não entram: o jogo espera uma tecla)
+static void c16_fe_fix(FEITEM *v, int n) {
+    if (!c16_scan() || !g_vw || !g_vh) return;
+    M16_FIT f = m16_fit(g_c16.w, g_c16.h, g_winw, g_winh);
+    for (int k = 0; k < n; k++) {
+        if (v[k].row >= 0) continue;
+        const M16_RECT *a = NULL;
+        for (int o = 0; o < C16_OPTS; o++) if (v[k].it == g_c16_its[g_c16s.opt[o]]) a = &g_c16.opt[o].area;
+        if (v[k].it == g_c16_its[g_c16s.back]) a = &g_c16.back.area;
+        if (a) l16_fe_rect(&v[k], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
+    }
 }
 static void fe_point(const FEITEM *f, POINT *p) {      // centro do item em coordenadas da janela
     double mx = f->x + f->w / 2.0, my = f->y + f->h / 2.0;
@@ -4199,6 +6502,10 @@ static void fe_pad(void) {
     if (d != f_menu) { f_menu = d; have_focus = 0; }     // trocou de tela
     FEITEM v[96]; int n = fe_collect(d, v, 96);
     if (!n) return;
+    m16_fe_fix(v, n);
+    n = l16_fe_fix(v, n);
+    s16_fe_fix(v, n);
+    c16_fe_fix(v, n);
     int cur = have_focus ? fe_find(v, n, f_it, f_row) : -1;
     int fire = 0;
     if (dir && dir != dir_prev) { fire = 1; dir_next = now + 380; }
@@ -4208,6 +6515,9 @@ static void fe_pad(void) {
         int u = fe_under_cursor(v, n);
         if (u >= 0 && u != cur && !have_focus) cur = u;   // começa de onde o mouse estava
         int nx;
+        if (cur >= 0 && (dir == 1 || dir == 2)) {         // tela de carregar 16:9: rola a lista nas pontas
+            int row; if (l16_pad_scroll(&v[cur], dir == 1 ? -1 : 1, &row)) { f_it = v[cur].it; f_row = row; have_focus = 1; return; }
+        }
         if (cur < 0) nx = u >= 0 ? u : fe_first(v, n);
         else nx = fe_step(v, n, cur, dir == 3 ? -1 : dir == 4 ? 1 : 0, dir == 1 ? -1 : dir == 2 ? 1 : 0);
         if (nx < 0) nx = cur;
@@ -4220,12 +6530,12 @@ static void fe_pad(void) {
         f_it = v[cur].it; f_row = v[cur].row; have_focus = 1;
         fe_click(&v[cur]);
         if (v[cur].row >= 0)                              // escolheu um jogo salvo: o foco vai para "Carregar"
-            for (int i = 0; i < n; i++) if (v[i].row < 0 && v[i].x == 539 && v[i].y == 355) { f_it = v[i].it; f_row = -1; fe_hover(&v[i]); break; }
+            for (int i = 0; i < n; i++) if (v[i].row < 0 && fe_at(&v[i], 539, 355)) { f_it = v[i].it; f_row = -1; fe_hover(&v[i]); break; }
         static int nlog; if (nlog++ < 20) { char t[24]; int j = 0; BYTE *tx = v[cur].it + 0x2c; for (; j < 23 && tx[j] >= 32; j++) t[j] = (char)tx[j]; t[j] = 0; logf_("controle no menu: clique em '%s'", t); }
         return;
     }
     if (pressed & XB_B) {                                 // "Voltar": a mãozinha em (35,375) de cada tela
-        for (int i = 0; i < n; i++) if (v[i].row < 0 && v[i].x == 35 && v[i].y == 375) { have_focus = 0; fe_click(&v[i]); return; }
+        for (int i = 0; i < n; i++) if (v[i].row < 0 && fe_at(&v[i], 35, 375)) { have_focus = 0; fe_click(&v[i]); return; }
     }
 }
 
@@ -4382,7 +6692,8 @@ static PFN_LoadCfg r_LoadCfg;
 static void apply_config_mem(void) {
     BYTE *c = (BYTE *)0x639f80;
     if (*(DWORD *)c != 0x14) { logf_("config.pc: versao %lu inesperada, nada alterado", *(DWORD *)c); return; }
-    int *renderer = (int *)(c + 0x04);             // 2 = OpenGL (4/5 = a última tentativa falhou, 1 = Direct3D, 0 = software)
+    int *renderer = (int *)(c + 0x04);             // 2 = OpenGL padrão do sistema (4/5 = a última tentativa falhou; 0 e 1 = os
+                                                   // outros drivers OpenGL da lista do jogo, 3dfx e SGI por software: o exe não tem Direct3D)
     if (cfg.force_gl && *renderer != 2) { logf_("config.pc: renderizador %d -> 2 (OpenGL)", *renderer); *renderer = 2; }
     WORD *res = (WORD *)(c + 0x10);
     if (cfg.game_res == 1 && g_nat_w > 0) {
@@ -4398,6 +6709,7 @@ static void __cdecl h_LoadCfg(void) { r_LoadCfg(); apply_config_mem(); }
 typedef void (__cdecl *PFN_AdjPal)(BYTE *pal);
 static PFN_AdjPal r_AdjPal;
 static void __cdecl h_AdjPal(BYTE *pal) {
+    if (va_decide() == VA_SCENE) return;            // 0.15: cores originais; o ajuste do menu Vídeo vai no fim da cena
     int n = *(int *)(pal + 0x0c); DWORD *e = *(DWORD **)(pal + 0x14);
     DWORD *orig = (n > 1 && n <= 4096 && e) ? malloc((size_t)n * 4) : NULL;
     if (orig) memcpy(orig, e, (size_t)n * 4);
@@ -4432,7 +6744,7 @@ static void __cdecl h_AdjPal(BYTE *pal) {
     static int nlog; if (fixed && nlog++ < 10) logf_("paleta de %d cores: %d cores separadas apos o ajuste de cor do jogo", n, fixed);
 }
 static void install_pal_hook(void) {
-    if (!cfg.hd_tex && !cfg.dump_tex && !(cfg.xinput && cfg.pad_prompts == 2)) return;
+    if (!cfg.hd_tex && !cfg.dump_tex && !(cfg.xinput && cfg.pad_prompts == 2) && !cfg.video_scene) return;
     static const BYTE e[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
     r_AdjPal = (PFN_AdjPal)detour(0x407d30, e, sizeof e, (void *)h_AdjPal, "ajuste de cor das paletas");
 }
@@ -4479,8 +6791,11 @@ static void patch_vtbl(void **vtbl, int idx, void *hook, void **orig) {
     vtbl[idx] = hook;
     VirtualProtect(&vtbl[idx], 4, old, &old);
 }
+static int vk_down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 static HRESULT WINAPI h_DID_GetDeviceState(void *self, DWORD cb, void *data) {
     HRESULT r = r_DID_GetDeviceState(self, cb, data);
+    if (self == g_kbd && cb == 256 && data && cfg.debug && SUCCEEDED(r) && g_hwnd && GetForegroundWindow() == g_hwnd)
+        kbd_merge(data, vk_down);                   // debug: teclas que o Windows vê (Esc, Enter, setas), para testar de longe
     if (self == g_kbd && cb == 256 && data && cfg.xinput) {
         poll_pad();
         BYTE *k = data; int any = 0;
@@ -4494,176 +6809,7 @@ static HRESULT WINAPI h_DID_GetDeviceState(void *self, DWORD cb, void *data) {
     return r;
 }
 
-// ---------------------------------------------------------------- joystick analógico (analog_joystick)
-// O jogo lê um joystick do DirectInput 5 e monta com ele o pacote do controle do PS1 em modo analógico
-// (0x40e7cd: lX/lY + 0x80 -> bytes 6/7 do pacote, id 0x73), então o andar analógico do código do PS1 funciona.
-// O Windows 10/11 muitas vezes não lista joystick DI5 para o controle Xbox (e nenhum quando a Steam Input fica com
-// ele), então o mod oferece um que lê o XInput. Botões na ordem das ações de joystick do jogo (máscaras em
-// 0x488704, mapa padrão 0..9):
-//   0 A = X (pular), 1 X = Quadrado (chutar), 2 B = Círculo (orelhas), 3 LB = L1 (chamar), 4 RB = R1 (câmera),
-//   5 Y = Triângulo (ação), 6/7 = L2/R2 (girar a câmera: LT/RT e o analógico direito; clique = os dois).
-// Start/Back continuam no teclado (Esc/F4), para a pausa não abrir e fechar no mesmo toque.
-static const GUID k_xjoy_guid = { 0xbb2f1a51, 0x77c1, 0x4c2e, { 0x8d, 0x31, 0x58, 0x4a, 0x4f, 0x59, 0x41, 0x4e } };
-static const GUID k_xjoy_prod = { 0x02fd045e, 0x0000, 0x0000, { 0x00, 0x00, 0x50, 0x49, 0x44, 0x56, 0x49, 0x44 } };
-static const GUID k_IID_Unknown = { 0x00000000, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
-static const GUID k_IID_DevA  = { 0x5944E680, 0xC92E, 0x11CF, { 0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
-static const GUID k_IID_Dev2A = { 0x5944E682, 0xC92E, 0x11CF, { 0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
-typedef struct { DWORD dwSize; GUID guidInstance, guidProduct; DWORD dwDevType; char inst[260], product[260];
-                 GUID guidFFDriver; WORD wUsagePage, wUsage; } XJ_DEVINST;
-typedef struct { DWORD dwSize, dwHeaderSize, dwObj, dwHow; } XJ_PROPHDR;
-typedef BOOL (CALLBACK *XJ_ENUMCB)(const XJ_DEVINST *, void *);
-typedef HRESULT (WINAPI *PFN_DI_EnumDevices)(void *, DWORD, XJ_ENUMCB, void *, DWORD);
-static PFN_DI_EnumDevices r_DI_EnumDevices;
-static LONG xj_min[2] = { 0, 0 }, xj_max[2] = { 65535, 65535 };
-static DWORD xj_dead = 0;
-static LONG xj_ref = 1;
-static void *xj_obj;
-static int xj_port = -1;
-
-static int xj_pad(XSTATE *st) {
-    if (!x_GetState) init_xinput();
-    if (!x_GetState) return 0;
-    if (xj_port >= 0 && x_GetState((DWORD)xj_port, st) == 0) return 1;
-    for (int i = 0; i < 4; i++) if (x_GetState((DWORD)i, st) == 0) { xj_port = i; return 1; }
-    xj_port = -1; return 0;
-}
-static void xj_info(XJ_DEVINST *d, DWORD size) {
-    if (size > sizeof *d) size = sizeof *d;
-    memset(d, 0, size); d->dwSize = size;
-    d->guidInstance = k_xjoy_guid; d->guidProduct = k_xjoy_prod; d->dwDevType = 0x00010204;  // joystick, gamepad, HID
-    strcpy(d->inst, "Xbox pad (XInput, bblit2-fix)"); strcpy(d->product, "Xbox pad (XInput, bblit2-fix)");
-}
-static HRESULT WINAPI xj_QueryInterface(void *self, REFIID riid, void **out) {
-    if (!out) return E_POINTER;
-    if (IsEqualGUID(riid, &k_IID_DevA) || IsEqualGUID(riid, &k_IID_Dev2A) || IsEqualGUID(riid, &k_IID_Unknown)) {
-        *out = self; InterlockedIncrement(&xj_ref); return S_OK;
-    }
-    *out = NULL; return E_NOINTERFACE;
-}
-static ULONG WINAPI xj_AddRef(void *self) { (void)self; return (ULONG)InterlockedIncrement(&xj_ref); }
-static ULONG WINAPI xj_Release(void *self) { (void)self; LONG r = InterlockedDecrement(&xj_ref); if (r < 1) xj_ref = r = 1; return (ULONG)r; }
-static HRESULT WINAPI xj_GetCapabilities(void *self, DWORD *caps) {
-    (void)self; if (!caps) return E_POINTER;
-    caps[1] = 1 | 2; caps[2] = 0x00010204; caps[3] = 2; caps[4] = 10; caps[5] = 0;   // conectado + leitura por Poll, 2 eixos, 10 botões
-    return S_OK;
-}
-static HRESULT WINAPI xj_EnumObjects(void *self, void *cb, void *ref, DWORD f) { (void)self; (void)cb; (void)ref; (void)f; return S_OK; }
-static HRESULT WINAPI xj_GetProperty(void *self, const GUID *prop, XJ_PROPHDR *h) {
-    (void)self;
-    if ((ULONG_PTR)prop == 4 && h && h->dwHow == 1 && h->dwObj < 8) { LONG *r = (LONG *)(h + 1); r[0] = xj_min[h->dwObj / 4]; r[1] = xj_max[h->dwObj / 4]; return S_OK; }
-    if ((ULONG_PTR)prop == 5 && h) { *(DWORD *)(h + 1) = xj_dead; return S_OK; }
-    return 0x80004001;
-}
-static HRESULT WINAPI xj_SetProperty(void *self, const GUID *prop, const XJ_PROPHDR *h) {
-    (void)self; if (!h) return E_POINTER;
-    int from = 0, to = 2;
-    if (h->dwHow == 1) { if (h->dwObj >= 8) return S_OK; from = h->dwObj / 4; to = from + 1; }
-    for (int a = from; a < to; a++) {
-        if ((ULONG_PTR)prop == 4) { const LONG *r = (const LONG *)(h + 1); xj_min[a] = r[0]; xj_max[a] = r[1]; }
-        else if ((ULONG_PTR)prop == 5) xj_dead = *(const DWORD *)(h + 1);
-    }
-    return S_OK;
-}
-static HRESULT WINAPI xj_Ok0(void *self) { (void)self; return S_OK; }
-static HRESULT WINAPI xj_Ok1(void *self, void *a) { (void)self; (void)a; return S_OK; }
-static HRESULT WINAPI xj_Ok2(void *self, void *a, DWORD b) { (void)self; (void)a; (void)b; return S_OK; }
-static LONG xj_axis(int a, double v) {   // -1..1 -> o alcance que o jogo pediu (SetProperty)
-    double f = (v + 1.0) / 2.0;
-    return xj_min[a] + (LONG)((xj_max[a] - xj_min[a]) * f + 0.5);
-}
-static HRESULT WINAPI xj_GetDeviceState(void *self, DWORD size, void *data) {
-    (void)self;
-    if (size != 80 || !data) return 0x80070057;
-    memset(data, 0, size);
-    LONG *ax = (LONG *)data; DWORD *pov = (DWORD *)((BYTE *)data + 32); BYTE *bt = (BYTE *)data + 48;
-    pov[0] = pov[1] = pov[2] = pov[3] = 0xFFFFFFFF;
-    XSTATE st;
-    if (!xj_pad(&st)) { ax[0] = xj_axis(0, 0); ax[1] = xj_axis(1, 0); return S_OK; }
-    static int logged; if (!logged++) logf_("joystick analogico: lendo o controle XInput %d (alcance %ld..%ld; zona morta %d%%, inicio %d%%, maximo %d%%/%d%%)", xj_port, xj_min[0], xj_max[0], aj.dead, aj.start, aj.outer, aj.outer_r);
-    XPAD *p = &st.Gamepad;
-    double x, y;   // a zona morta do jogo (xj_dead) fica de fora: a do mod já é redonda e mais curta
-    stick_shape(p->sThumbLX / 32767.0, p->sThumbLY / 32767.0, aj.dead, aj.start, aj.outer, &x, &y);
-    ax[0] = xj_axis(0, x); ax[1] = xj_axis(1, -y);           // DirectInput: para cima = valores menores
-    WORD b = p->wButtons;
-    if (cfg.swap_ab) { WORD a = b & XB_A, bb = b & XB_B; b &= ~(XB_A | XB_B); if (a) b |= XB_B; if (bb) b |= XB_A; }
-    if (b & XB_A)  bt[0] = 0x80;
-    if (b & XB_X)  bt[1] = 0x80;
-    if (b & XB_B)  bt[2] = 0x80;
-    if (b & XB_LB) bt[3] = 0x80;
-    if (b & XB_RB) bt[4] = 0x80;
-    if (b & XB_Y)  bt[5] = 0x80;
-    int caml = 0, camr = 0;
-    { int lt = p->bLeftTrigger > 60, rt = p->bRightTrigger > 60; if (cfg.inv_trig) { int t = lt; lt = rt; rt = t; } caml |= lt; camr |= rt; }
-    if (aj.partner) {   // analógico direito -> analógico direito do PS1 (o amigo); a câmera fica no LT/RT
-        double rx, ry;
-        stick_shape(p->sThumbRX / 32767.0, p->sThumbRY / 32767.0, aj.dead, aj.start, aj.outer_r, &rx, &ry);
-        bbfix_rx = stick_ps1(rx); bbfix_ry = stick_ps1(-ry);   // PS1: para cima = 0
-        static unsigned char lx = 0x7f, ly = 0x7f; static int nl;
-        if (cfg.debug && (abs(bbfix_rx - lx) > 60 || abs(bbfix_ry - ly) > 60) && nl++ < 20) { lx = bbfix_rx; ly = bbfix_ry; logf_("analogico direito -> pacote PS1: %d %d", bbfix_rx, bbfix_ry); }
-    } else if (cfg.cam_stick) { int sl = p->sThumbRX < -16000, sr = p->sThumbRX > 16000; if (cfg.inv_stick) { int t = sl; sl = sr; sr = t; } caml |= sl; camr |= sr; }
-    if (b & XB_RS) caml = camr = 1;
-    if (caml) bt[6] = 0x80;
-    if (camr) bt[7] = 0x80;
-    return S_OK;
-}
-static HRESULT WINAPI xj_GetDeviceData(void *self, DWORD o, void *d, DWORD *io, DWORD f) { (void)self; (void)o; (void)d; (void)f; if (io) *io = 0; return S_OK; }
-static HRESULT WINAPI xj_GetObjectInfo(void *self, void *i, DWORD o, DWORD h) { (void)self; (void)i; (void)o; (void)h; return 0x80004001; }
-static HRESULT WINAPI xj_GetDeviceInfo(void *self, XJ_DEVINST *d) { (void)self; if (!d) return E_POINTER; xj_info(d, d->dwSize ? d->dwSize : sizeof *d); return S_OK; }
-static HRESULT WINAPI xj_RunControlPanel(void *self, HWND w, DWORD f) { (void)self; (void)w; (void)f; return S_OK; }
-static HRESULT WINAPI xj_Initialize(void *self, HINSTANCE h, DWORD v, REFGUID g) { (void)self; (void)h; (void)v; (void)g; return S_OK; }
-static HRESULT WINAPI xj_CreateEffect(void *self, REFGUID g, const void *e, void **o, void *u) { (void)self; (void)g; (void)e; (void)u; if (o) *o = NULL; return 0x80040201; }
-static HRESULT WINAPI xj_EnumEffects(void *self, void *cb, void *ref, DWORD t) { (void)self; (void)cb; (void)ref; (void)t; return S_OK; }
-static HRESULT WINAPI xj_GetEffectInfo(void *self, void *i, REFGUID g) { (void)self; (void)i; (void)g; return 0x80040201; }
-static HRESULT WINAPI xj_GetFFState(void *self, DWORD *o) { (void)self; (void)o; return 0x80040201; }
-static HRESULT WINAPI xj_SendFFCommand(void *self, DWORD f) { (void)self; (void)f; return 0x80040201; }
-static HRESULT WINAPI xj_EnumCreated(void *self, void *cb, void *ref, DWORD f) { (void)self; (void)cb; (void)ref; (void)f; return S_OK; }
-static HRESULT WINAPI xj_Escape(void *self, void *e) { (void)self; (void)e; return 0x80040201; }
-static HRESULT WINAPI xj_SendDeviceData(void *self, DWORD s, const void *d, DWORD *io, DWORD f) { (void)self; (void)s; (void)d; (void)io; (void)f; return 0x80040201; }
-static void *xj_vtbl[] = {
-    (void *)xj_QueryInterface, (void *)xj_AddRef, (void *)xj_Release, (void *)xj_GetCapabilities, (void *)xj_EnumObjects,
-    (void *)xj_GetProperty, (void *)xj_SetProperty, (void *)xj_Ok0 /* Acquire */, (void *)xj_Ok0 /* Unacquire */,
-    (void *)xj_GetDeviceState, (void *)xj_GetDeviceData, (void *)xj_Ok1 /* SetDataFormat */, (void *)xj_Ok1 /* SetEventNotification */,
-    (void *)xj_Ok2 /* SetCooperativeLevel */, (void *)xj_GetObjectInfo, (void *)xj_GetDeviceInfo, (void *)xj_RunControlPanel,
-    (void *)xj_Initialize, (void *)xj_CreateEffect, (void *)xj_EnumEffects, (void *)xj_GetEffectInfo, (void *)xj_GetFFState,
-    (void *)xj_SendFFCommand, (void *)xj_EnumCreated, (void *)xj_Escape, (void *)xj_Ok0 /* Poll */, (void *)xj_SendDeviceData,
-};
-
-// right_stick_partner: o código de joystick do jogo grava "centro" (0x7f) no analógico direito do pacote do PS1
-// (bytes 4/5, em 0x40e80a). Este trecho grava o analógico direito de verdade, e o código do PS1, que continua lá,
-// volta a mover o amigo com ele (o personagem que não está sendo controlado).
-__attribute__((naked, used)) void bbfix_rs_stub(void) {
-    __asm__ volatile(
-        "pushl %eax\n\t"
-        "movb _bbfix_rx, %al\n\t"
-        "movb %al, 4(%esi)\n\t"
-        "movb _bbfix_ry, %al\n\t"
-        "movb %al, 5(%esi)\n\t"
-        "popl %eax\n\t"
-        "ret\n\t");
-}
-static void patch_rs_partner(void) {   // mov [esi+4],al; mov [esi+5],al -> call bbfix_rs_stub; nop
-    char r[6]; DWORD rel = (DWORD)(ULONG_PTR)bbfix_rs_stub - (0x40e80a + 5);
-    r[0] = (char)0xE8; memcpy(r + 1, &rel, 4); r[5] = (char)0x90;
-    patch_bytes(0x40e80a, "\x88\x46\x04\x88\x46\x05", 6, r);
-}
-static HRESULT WINAPI h_DI_EnumDevices(void *self, DWORD type, XJ_ENUMCB cb, void *ref, DWORD flags) {
-    if (aj.on && cb && (type == 0 || type == 4)) {   // todos os dispositivos ou só joysticks
-        XSTATE st;
-        if (xj_pad(&st)) {
-            XJ_DEVINST d; xj_info(&d, sizeof d);
-            BOOL go = cb(&d, ref);
-            logf_("joystick analogico: oferecido ao jogo (XInput %d), jogo %s", xj_port, go ? "continua" : "escolheu");
-            if (!go) return S_OK;
-        } else logf_("joystick analogico: nenhum controle XInput conectado");
-    }
-    return r_DI_EnumDevices(self, type, cb, ref, flags);
-}
 static HRESULT WINAPI h_DI_CreateDevice(void *self, REFGUID g, void **dev, void *outer) {
-    if (aj.on && g && dev && IsEqualGUID(g, &k_xjoy_guid)) {
-        xj_obj = xj_vtbl; InterlockedIncrement(&xj_ref); *dev = &xj_obj; aj.live = 1;
-        logf_("joystick analogico: o jogo abriu o joystick (movimento analogico como no PS1)");
-        return 0;
-    }
     HRESULT r = r_DI_CreateDevice(self, g, dev, outer);
     if (r == 0 && dev && *dev && g && IsEqualGUID(g, &k_GUID_SysKeyboard)) {
         g_kbd = *dev;
@@ -4675,7 +6821,6 @@ static HRESULT WINAPI h_DI_CreateDevice(void *self, REFGUID g, void **dev, void 
 static void hook_dinput(void *di) {
     if (!di || !cfg.enabled) return;
     patch_vtbl(*(void ***)di, 3, (void *)h_DI_CreateDevice, (void **)&r_DI_CreateDevice);
-    if (aj.on) patch_vtbl(*(void ***)di, 4, (void *)h_DI_EnumDevices, (void **)&r_DI_EnumDevices);
 }
 
 
@@ -4848,36 +6993,13 @@ static void write_site(DWORD va, const BYTE *expect, int n, void *stub, const ch
     logf_("%s: gancho em %08lx", name, va);
 }
 // Alcance de cada objeto: o jogo compara a distância com o alcance do objeto (word +0x76) e desliga quem está fora.
-// O mod multiplica esse alcance. Diagnóstico (debug=1): registra os objetos que só ficam ligados por causa do mod e
-// F6 escolhe um tipo deles para ficar com o alcance original (para achar o que esconde o Piu-Piu).
-static struct { BYTE cat; WORD id; } g_rtypes[64]; static int g_rtypen, g_rexcl = -1, g_rlogic = 1;
-static int rtype_index(BYTE cat, WORD id, int add) {
-    for (int i = 0; i < g_rtypen; i++) if (g_rtypes[i].cat == cat && g_rtypes[i].id == id) return i;
-    if (add && g_rtypen < 64) { g_rtypes[g_rtypen].cat = cat; g_rtypes[g_rtypen].id = id; return g_rtypen++; }
-    return -1;
-}
+// O mod multiplica esse alcance.
 static DWORD __cdecl range_decide(const BYTE *o, DWORD dist, DWORD range) {
-    BYTE cat = o[0x31];
+    (void)dist;
     // objetos de lógica (categoria 0x10: sem modelo, gatilhos e pontos de passagem) não ganham nada visível com o
     // alcance maior e, ligados de longe, mexem no jogo (o Piu-Piu ia parar num ponto distante): alcance original
-    if (cat == 0x10 && g_rlogic) return range;
-    DWORD eff = (DWORD)(((unsigned long long)range * (DWORD)g_kr) >> 8);
-    if (!cfg.debug || g_kr == 256) return eff;
-    WORD id = *(const WORD *)(o + 0x14c);
-    int band = dist > range && dist <= eff;            // ligado só por causa do mod
-    int ti = rtype_index(cat, id, band);
-    if (band) {
-        static const BYTE *seen[400]; static int ns, nl;
-        int k; for (k = 0; k < ns; k++) if (seen[k] == o) break;
-        if (k == ns && ns < 400 && nl < 300) {
-            seen[ns++] = o; nl++;
-            logf_("alcance: obj %p tipo %d (cat %02x id %04x) flags6e %04x f8 %08lx f24 %08lx w36 %04x p9c %08lx p118 %08lx alcance %lu dist %lu",
-                  (const void *)o, ti, cat, id, *(const WORD *)(o + 0x6e), *(const DWORD *)(o + 8), *(const DWORD *)(o + 0x24),
-                  *(const WORD *)(o + 0x36), *(const DWORD *)(o + 0x9c), *(const DWORD *)(o + 0x118), range, dist);
-        }
-    }
-    if (g_rexcl >= 0 && ti == g_rexcl) return range;   // F7: esse tipo fica com o alcance original
-    return eff;
+    if (o[0x31] == 0x10) return range;
+    return (DWORD)(((unsigned long long)range * (DWORD)g_kr) >> 8);
 }
 static void install_object_hooks(void) {
     g_kr = cfg.actor_dist * 256 / 100;
@@ -4976,7 +7098,7 @@ static int btn_for_scancode(int sc) {
 }
 typedef int (__cdecl *PFN_KeyName)(int sc, char *buf);
 static int __cdecl kn_text(int sc, char *buf) {
-    if (sc == 0x3e) { DWORD t = GetTickCount(); g_f4_prompt_tick = t ? t : 1; InterlockedIncrement(&g_f4_prompt_n); }
+    if (sc == 0x3e) { DWORD t = GetTickCount(); g_f4_prompt_tick = t ? t : 1; }
     if (cfg.xinput && cfg.pad_prompts && g_pad_on && buf) {
         int b = btn_for_scancode(sc);
         if (b >= 0) {
@@ -4987,51 +7109,6 @@ static int __cdecl kn_text(int sc, char *buf) {
     }
     g_kn_icon = 0;
     return ((PFN_KeyName)0x40fbe0)(sc, buf);
-}
-// hud_probe: registra o texto cru de cada mensagem que pede uma tecla (op 0x14 em 0x4673c6), uma vez por mensagem
-static void __cdecl op14_log(DWORD id, const BYTE *txt, DWORD pos) {
-    static DWORD seen[48]; static int nseen, nl;
-    if (nl >= 60 || !txt || IsBadReadPtr(txt, 96)) return;
-    DWORD h = 2166136261u ^ (id & 0xff);
-    for (int i = 0; i < 24; i++) h = (h ^ txt[i]) * 16777619u;
-    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 48) seen[nseen++] = h;
-    char hx[96 * 3 + 1], as[97]; int o = 0;
-    for (int i = 0; i < 96; i++) { o += snprintf(hx + o, sizeof hx - o, "%02x ", txt[i]); as[i] = txt[i] >= 32 && txt[i] < 127 ? (char)txt[i] : '.'; }
-    as[96] = 0;
-    const BYTE *st = *(BYTE **)0x639f70;
-    logf_("op14: acao %02lx pos %lu esquema %d estado %lx | %s| %s", id & 0xff, pos & 0xffff, st ? st[0x95] : -1, st ? *(DWORD *)st : 0, as, hx);
-    nl++;
-}
-// o que a op 0x14 deixou em 0x4d5fe0 (via 0 = nome da tecla com aspas/ícone, 1 = vazio com ícone do Enter)
-static void __cdecl op14_out(DWORD via) {
-    static DWORD seen[32]; static int nseen, nl;
-    const BYTE *o = (const BYTE *)0x4d5fe0;
-    DWORD h = 2166136261u ^ via;
-    for (int i = 0; i < 16; i++) h = (h ^ o[i]) * 16777619u;
-    if (nl >= 40) return;
-    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 32) seen[nseen++] = h;
-    char hx[16 * 3 + 1]; int n = 0;
-    for (int i = 0; i < 16; i++) n += snprintf(hx + n, sizeof hx - n, "%02x ", o[i]);
-    logf_("op14: resultado via %lu tecla %02lx pad %d | %s", via, *(DWORD *)0x4d5f20, (int)g_pad_on, hx);
-    nl++;
-}
-// hud_probe: cada texto novo que passa pela função de texto do jogo (0x466ce0), com os 4 argumentos e os bytes crus
-static void __cdecl txt_log(const DWORD *sp) {
-    static DWORD seen[512]; static int nseen, nl;
-    if (nl >= 400) return;
-    const BYTE *t = (const BYTE *)sp[2];
-    if (!t || IsBadReadPtr(t, 160)) return;
-    DWORD h = 2166136261u;
-    for (int i = 0; i < 48; i++) h = (h ^ t[i]) * 16777619u;
-    for (int i = 0; i < nseen; i++) if (seen[i] == h) return;
-    if (nseen < 512) seen[nseen++] = h;
-    char hx[160 * 3 + 1], as[161]; int o = 0;
-    for (int i = 0; i < 160; i++) { o += snprintf(hx + o, sizeof hx - o, "%02x ", t[i]); as[i] = t[i] >= 32 && t[i] < 127 ? (char)t[i] : '.'; }
-    as[160] = 0;
-    logf_("texto: a1 %08lx a3 %08lx a4 %08lx | %s| %s", sp[1], sp[3], sp[4], as, hx);
-    nl++;
 }
 // ---- menus "nome ... valor" centrados (Configuração > Som etc.): os x dos textos do jogo são trocados na memória,
 // antes de a função de texto lê-los, pelo original + o deslocamento medido no quadro anterior (menu_center.c)
@@ -5083,11 +7160,10 @@ static void mc_frame_end(void) {
     g_mc_usedn = un; g_mc_shift = sh; g_mc_curn = 0;
 }
 static void __cdecl txt_hook(const DWORD *sp) {
-    if (cfg.hud_probe) txt_log(sp);
     if (cfg.center_menus && sp[2]) mc_text((BYTE *)sp[2]);
 }
 static void install_text_hook(void) {
-    if (!cfg.center_menus && !cfg.hud_probe) return;
+    if (!cfg.center_menus) return;
     static const BYTE e0[] = { 0x81, 0xec, 0xcc, 0x00, 0x00, 0x00 };   // 0x466ce0: sub esp, 0xcc (função de texto)
     if (memcmp((void *)0x466ce0, e0, sizeof e0)) { logf_("texto: bytes inesperados em 0x466ce0, menus sem centralizar"); return; }
     BYTE *s0 = stub_mem(64), *q = s0;
@@ -5099,36 +7175,6 @@ static void install_text_hook(void) {
     memcpy(q, e0, sizeof e0); q += sizeof e0;
     put_jmp(q, (void *)0x466ce6);
     write_site(0x466ce0, e0, sizeof e0, s0, "texto do jogo");
-}
-static void install_op14_probe(void) {
-    static const BYTE e[] = { 0x8b, 0xfa, 0x83, 0xff, 0x14 };   // mov edi, edx / cmp edi, 0x14
-    if (memcmp((void *)0x4673c6, e, sizeof e)) { logf_("op14: bytes inesperados"); return; }
-    BYTE *st = stub_mem(64), *p = st;
-    *p++ = 0x60;                                                          // pushad
-    *p++ = 0x56; *p++ = 0x53; *p++ = 0x52;                                // push esi / push ebx / push edx
-    *p++ = 0xe8; *(DWORD *)p = (DWORD)op14_log - (DWORD)(p + 4); p += 4;  // call op14_log
-    *p++ = 0x83; *p++ = 0xc4; *p++ = 0x0c;                                // add esp, 12
-    *p++ = 0x61;                                                          // popad
-    memcpy(p, e, sizeof e); p += sizeof e;                                // instruções originais (a flag do cmp segue)
-    p += put_jmp(p, (void *)0x4673cb);
-    write_site(0x4673c6, e, sizeof e, st, "op14 (texto das dicas)");
-    static const BYTE e2[] = { 0xe9, 0x8e, 0x02, 0x00, 0x00 };          // 0x46769c: jmp 0x46792f (fim do nome da tecla)
-    static const BYTE e3[] = { 0xc6, 0x44, 0x24, 0x18, 0x01 };          // 0x4676a1: mov byte [esp+0x18], 1 (ícone do Enter)
-    if (!memcmp((void *)0x46769c, e2, 5) && !memcmp((void *)0x4676a1, e3, 5)) {
-        BYTE *s2 = stub_mem(64), *q = s2;
-        *q++ = 0x60; *q++ = 0x6a; *q++ = 0x00;                                    // pushad / push 0
-        *q++ = 0xe8; *(DWORD *)q = (DWORD)op14_out - (DWORD)(q + 4); q += 4;      // call op14_out
-        *q++ = 0x83; *q++ = 0xc4; *q++ = 0x04; *q++ = 0x61;                       // add esp, 4 / popad
-        put_jmp(q, (void *)0x46792f);
-        write_site(0x46769c, e2, 5, s2, "op14 (nome da tecla)");
-        BYTE *s3 = stub_mem(64); q = s3;
-        *q++ = 0x60; *q++ = 0x6a; *q++ = 0x01;                                    // pushad / push 1
-        *q++ = 0xe8; *(DWORD *)q = (DWORD)op14_out - (DWORD)(q + 4); q += 4;      // call op14_out
-        *q++ = 0x83; *q++ = 0xc4; *q++ = 0x04; *q++ = 0x61;                       // add esp, 4 / popad
-        memcpy(q, e3, 5); q += 5;
-        put_jmp(q, (void *)0x4676a6);
-        write_site(0x4676a1, e3, 5, s3, "op14 (icone do Enter)");
-    } else logf_("op14: bytes inesperados no fim");
 }
 static void install_pad_prompts(void) {
     if (!cfg.xinput || !cfg.pad_prompts) return;
@@ -5161,43 +7207,78 @@ static void install_pad_prompts(void) {
     logf_("dicas de botao: com controle conectado, as teclas viram botoes do Xbox (%s)", cfg.pad_prompts == 2 ? "icones" : "nomes");
 }
 
-// debug=1: F9 passa por alcance/LOD do mod e originais (4 combinações); F6 escolhe um tipo de objeto para ficar com
-// o alcance original; F11 liga/desliga os efeitos de imagem
+// I largo (menus da Opção 1): com as letras novas, o pacote pode trazer o I 1 texel mais largo (hd\letras\i_largo.txt
+// diz quanto o avanço sobe); a tabela da fonte do jogo (um byte por caractere) ganha isso no I, i, Í e í
+static int wide_i_has(unsigned long long h) {          // o I está na lista HD e o .bmp dele está no pacote
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\%016llx.bmp", g_dir, h);
+    return hd_has(h) && GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
+}
+static void install_wide_i(void) {
+    if (!glyph_wide_i_ready(cfg.hd_tex, cfg.hud_hd, g_hud_dir, wide_i_has(0xc5363aa3dd02343aULL), wide_i_has(0xf7eeee695f2cadd8ULL)))
+        return;
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\i_largo.txt", g_dir);
+    FILE *f = fopen(p, "rb");
+    if (!f) return;
+    char b[16] = { 0 };
+    size_t n = fread(b, 1, sizeof b - 1, f); fclose(f); b[n] = 0;
+    int extra = glyph_i_extra(b);
+    if (!extra) { logf_("I largo: i_largo.txt com valor inesperado, avanco do I mantido"); return; }
+    unsigned char *adv = (unsigned char *)0x4cf370;
+    DWORD old;
+    if (!VirtualProtect(adv, 256, PAGE_READWRITE, &old)) { logf_("I largo: tabela de avanco sem acesso, mantida"); return; }
+    int r = glyph_widen_i(adv, extra);
+    VirtualProtect(adv, 256, old, &old);
+    if (r > 0) logf_("I largo: avanco do I, do i e dos acentuados +%d (letras novas)", extra);
+    else logf_("I largo: tabela de avanco inesperada, mantida");
+}
+
+// debug=1: F9 passa por alcance/LOD do mod e originais (4 combinações); F11 liga/desliga os efeitos de imagem
 static void debug_keys(void) {
-    static int prev6, prev7;
-    int d6 = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
-    if (d6 && !prev6) { g_rlogic = !g_rlogic; logf_("F6: objetos de logica (cat 10) com o alcance %s", g_rlogic ? "ORIGINAL (padrao)" : "do mod (como antes)"); }
-    prev6 = d6;
-    int d7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
-    if (d7 && !prev7) {
-        g_rexcl = g_rexcl + 1 >= g_rtypen ? -1 : g_rexcl + 1;
-        if (g_rexcl < 0) logf_("F7: todos os tipos com o alcance do mod");
-        else logf_("F7: tipo %d (cat %02x id %04x) com o alcance ORIGINAL", g_rexcl, g_rtypes[g_rexcl].cat, g_rtypes[g_rexcl].id);
-    }
-    prev7 = d7;
     static int prev2;
     int d2 = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
-    if (d2 && !prev2 && g_rec_on) { g_ip_tint = !g_ip_tint; logf_("F2: pintura do que nao e interpolado %s", g_ip_tint ? "LIGADA" : "desligada"); }
+    if (d2 && !prev2 && g_rec_on && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {   // Shift+F2: diagnóstico do volume
+        g_toon_dbg = (g_toon_dbg + 1) % 3;
+        logf_("Shift+F2: volume %s", g_toon_dbg == 1 ? "DESLIGADO (para comparar)" : g_toon_dbg == 2 ? "em ARGILA (so o sombreado, no maximo)" : "normal");
+    } else if (d2 && !prev2 && g_rec_on && !(GetAsyncKeyState(VK_CONTROL) & 0x8000)) {   // F2: desligada -> o que não é interpolado -> medição A1 -> desligada
+        if (!g_ip_tint && !g_cls_tint) { g_ip_tint = 1; logf_("F2: pintura do que nao e interpolado LIGADA"); }
+        else if (g_ip_tint) {
+            g_ip_tint = 0; g_cls_tint = 1; g_cls_prev_extra = g_extra_off; g_extra_off = 1; cls_reset();
+            logf_("F2: medicao A1 LIGADA (quadros extras desligados): cenario com a cor do jogo, malha 464721 vermelho, 469b16 verde, 463f62 azul, 469ad5 amarelo, sprites ciano, sem marca magenta");
+        } else { g_cls_tint = 0; g_extra_off = g_cls_prev_extra; logf_("F2: pinturas desligadas"); }
+    }
     prev2 = d2;
     static int prev3;
     int d3 = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
-    if (d3 && !prev3 && g_rec_on) { g_extra_off = !g_extra_off; logf_("F3: quadros extras %s", g_extra_off ? "DESLIGADOS" : "ligados"); }
+    if (d3 && !prev3 && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
+        // Ctrl+Shift+F3: barras mostradas pela metade (só a largura do desenho; a vida não muda e a barra volta sozinha)
+        *(volatile short *)0x4CF1AA = 40; *(volatile short *)0x4CF1BA = 40;
+        logf_("Ctrl+Shift+F3: barras mostradas em 40 de 80 (conferir o corte)");
+    } else if (d3 && !prev3 && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) {   // Ctrl+F3: HUD preso na tela (conferir o HUD sem pausar)
+        volatile unsigned char *v4 = (volatile unsigned char *)0x4D28E4;   // variável 4 do script, bit 0 = manter o HUD
+        *v4 ^= 1;
+        logf_("Ctrl+F3: HUD %s", (*v4 & 1) ? "PRESO na tela" : "normal");
+    } else if (d3 && !prev3 && g_rec_on) { g_extra_off = !g_extra_off; logf_("F3: quadros extras %s", g_extra_off ? "DESLIGADOS" : "ligados"); }
     prev3 = d3;
-    static int prev5;
-    int d5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
-    if (d5 && !prev5 && !fp_state) { fp_state = 1; logf_("F5: medicao dos 60 fps armada"); }
-    prev5 = d5;
     static int prev8;
     int d8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
     if (d8 && !prev8) { g_sim_pad = (g_sim_pad + 1) % 3; logf_("F8: controle %s", g_sim_pad == 1 ? "DESCONECTADO (simulado)" : g_sim_pad == 2 ? "CONECTADO (simulado)" : "real"); }
     prev8 = d8;
     static int prev11;
     int d11 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
-    if (d11 && !prev11) { g_fx_bypass = !g_fx_bypass; logf_("F11: efeitos de imagem %s", g_fx_bypass ? "DESLIGADOS" : "ligados"); }
-    static int prev10;
-    int d10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
-    if (d10 && !prev10 && cfg.hud_probe && !pr_frame_dump) pr_frame_dump = 1;
-    prev10 = d10;
+    if (d11 && !prev11) {
+        if ((GetAsyncKeyState(VK_CONTROL) & 0x8000) && !g_toon_ao_ok) logf_("Ctrl+F11: passe da luz indisponivel");
+        else if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {  // Ctrl+F11: luz rebatida do ini -> desligada -> em dobro
+            static int keep_bounce = -1, step;
+            if (keep_bounce < 0) keep_bounce = cfg.toon_bounce;
+            step = (step + 1) % 3;
+            cfg.toon_bounce = step == 1 ? 0 : step == 2 ? (keep_bounce * 2 > 100 ? 100 : keep_bounce * 2) : keep_bounce;
+            logf_("Ctrl+F11: luz rebatida %d%%", cfg.toon_bounce);
+        } else if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {   // Shift+F11: o que o contorno vê (diagnóstico)
+            g_toon_view = (g_toon_view + 1) % 5;
+            logf_("Shift+F11: mostrando %s", g_toon_view == 1 ? "a MASCARA do contorno (vermelho = objeto)" : g_toon_view == 2 ? "a PROFUNDIDADE do pre-passe" :
+                  g_toon_view == 3 ? "so as SOMBRAS DE CONTATO (branco = sem sombra)" : g_toon_view == 4 ? "so a LUZ REBATIDA (cinza medio = neutro)" : "o normal");
+        } else { g_fx_bypass = !g_fx_bypass; logf_("F11: efeitos de imagem e contorno %s", g_fx_bypass ? "DESLIGADOS" : "ligados"); }
+    }
     prev11 = d11;
     static int prev, st;                    // F9 em 4 passos: alcance e LOD separados, para achar qual dos dois causa algo
     int down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
@@ -5245,15 +7326,45 @@ HRESULT WINAPI DllRegisterServer(void) { return E_FAIL; }
 HRESULT WINAPI DllUnregisterServer(void) { return E_FAIL; }
 
 // ---------------------------------------------------------------- init
+// o log da sessão anterior vai para bin\logs com a hora em que ela terminou; ficam os keep_logs mais novos
+static int log_keep(const char *lp, char *kept, size_t kn) {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (cfg.keep_logs <= 0 || !GetFileAttributesExA(lp, GetFileExInfoStandard, &a) || (!a.nFileSizeLow && !a.nFileSizeHigh)) return 0;
+    FILETIME lt; SYSTEMTIME t;
+    if (!FileTimeToLocalFileTime(&a.ftLastWriteTime, &lt) || !FileTimeToSystemTime(&lt, &t)) return 0;
+    char dir[MAX_PATH], dst[MAX_PATH];
+    snprintf(dir, sizeof dir, "%s\\logs", g_dir); CreateDirectoryA(dir, NULL);
+    lk_name(kept, kn, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    snprintf(dst, sizeof dst, "%s\\%s", dir, kept);
+    if (!MoveFileExA(lp, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) return 0;
+    static char nm[512][32]; static const char *pn[512]; static int old[512]; int n = 0;
+    char pat[MAX_PATH]; snprintf(pat, sizeof pat, "%s\\bblit2fix_*.log", dir);
+    WIN32_FIND_DATAA f; HANDLE h = FindFirstFileA(pat, &f);
+    if (h != INVALID_HANDLE_VALUE) {
+        do if (n < 512 && strlen(f.cFileName) < sizeof nm[0]) { strcpy(nm[n], f.cFileName); pn[n] = nm[n]; n++; } while (FindNextFileA(h, &f));
+        FindClose(h);
+    }
+    int k = lk_old(pn, n, cfg.keep_logs, old);
+    for (int i = 0; i < k; i++) { snprintf(dst, sizeof dst, "%s\\%s", dir, pn[old[i]]); DeleteFileA(dst); }
+    return 1;
+}
 static void init(HMODULE self) {
     GetModuleFileNameA(self, g_dir, MAX_PATH);
     char *s = strrchr(g_dir, '\\'); if (s) *s = 0;
     InitializeCriticalSection(&g_lock);
     load_config();
     char lp[MAX_PATH]; snprintf(lp, sizeof lp, "%s\\bblit2fix.log", g_dir);
+    char kept[40]; int moved = log_keep(lp, kept, sizeof kept);
     g_log = fopen(lp, "w");
     logf_("BBLIT2 Fix %s", FIX_VERSION);
+    if (moved) logf_("log da sessao anterior guardado em logs\\%s", kept);
     if (!cfg.enabled) { logf_("desativado no ini (enabled=0)"); return; }
+    // cada efeito com a sua chave (0 = desligado)
+    logf_("efeitos: contorno %d (%d px, %d%%), volume %d, rim %d, sombras de contato (SSAO) %d (raio %d), rebatida %d | "
+          "pos: %s, bloom %d (limiar %d), nitidez %d, saturacao %d, contraste %d, vinheta %d, brilho %d",
+          cfg.toon_outline, cfg.toon_width, cfg.toon_strength, cfg.toon_volume, cfg.toon_rim, cfg.toon_contact, cfg.toon_contact_r,
+          cfg.toon_bounce, fx.on ? "ligado" : "DESLIGADO", fx.bloom, fx.threshold, fx.sharpen, fx.saturation,
+          fx.contrast, fx.vignette, fx.brightness);
     host_ok = check_host();
     if (!host_ok) return;
 
@@ -5306,14 +7417,9 @@ static void init(HMODULE self) {
     if (!r_GetProcAddress) r_GetProcAddress = GetProcAddress;
     if (!r_LoadLibraryA) r_LoadLibraryA = LoadLibraryA;
 
-    if (cfg.unlock_joy || aj.on)  // jb 0x40f1a0 ("Joystick are not supported in WinNT") -> nops
+    if (cfg.debug) game_log_install();                 // printf de depuração do jogo -> log
+    if (cfg.unlock_joy)  // jb 0x40f1a0 ("Joystick are not supported in WinNT") -> nops
         patch_bytes(0x40ef48, "\x0f\x82\x52\x02\x00\x00", 6, "\x90\x90\x90\x90\x90\x90");
-    if (aj.on) {
-        // o jogo também transforma o joystick em direcional (que faz correr), mas fora do centro: esquerda/cima
-        // abaixo de 0x10 (~88% do curso), direita/baixo acima de 0xc8 (~57%). Direita/baixo passam a 0xf0 (~88%).
-        patch_bytes(0x40e95c, "\xb9\xc8\x00\x00\x00", 5, "\xb9\xf0\x00\x00\x00");
-        if (aj.partner) patch_rs_partner();
-    }
 
     r_RegQueryValueExA = hook_iat(exe, "ADVAPI32.dll", "RegQueryValueExA", h_RegQueryValueExA);
     r_RegOpenKeyExA = hook_iat(exe, "ADVAPI32.dll", "RegOpenKeyExA", h_RegOpenKeyExA);
@@ -5326,15 +7432,17 @@ static void init(HMODULE self) {
     install_draw_distance();
     install_object_hooks();
     hd_load_list();
+    cena_load_index();
     {   char d[MAX_PATH]; snprintf(d, sizeof d, "%s\\hd", g_dir); DWORD at = GetFileAttributesA(d);
         g_hud_dir = at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_DIRECTORY);
         if (cfg.hud_hd && g_hud_dir) logf_("HUD HD: pasta hd encontrada (texturas do HUD exportadas para hd\\hud\\fonte)"); }
     install_pal_hook();
     install_pad_prompts();
+    install_wide_i();
     install_text_hook();
-    if (cfg.hud_probe) install_op14_probe();
+    menu_font_init();
     load_keymap();
-    logf_("config: aspect=%d msaa=%d vsync=%d xinput=%d unlock_dinput_joystick=%d analog_joystick=%d right_stick_partner=%d fps=%d", cfg.aspect, cfg.msaa, cfg.vsync, cfg.xinput, cfg.unlock_joy, aj.on, aj.partner, cfg.fps);
+    logf_("config: aspect=%d msaa=%d vsync=%d xinput=%d unlock_dinput_joystick=%d fps=%d", cfg.aspect, cfg.msaa, cfg.vsync, cfg.xinput, cfg.unlock_joy, cfg.fps);
     rec_init();
     install_pacer();
     install_tags();

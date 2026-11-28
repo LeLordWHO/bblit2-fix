@@ -57,6 +57,7 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 - **HUD da fase em HD (opcional)**: as silhuetas do Pernalonga e do Taz, os números, o espelho, as medalhas e os outros ícones do HUD ficam lisos de verdade. Com a pasta `hd` existindo, o mod salva as texturas do HUD em `hd\hud\fonte` na primeira vez que o jogo as carrega; rodando o `make_pack.py` de novo, as silhuetas em preto e branco são **retraçadas** (contorno em curvas, sem serrilhado e sem perder olhos, dedos e pernas) e os ícones coloridos passam pelo Real-ESRGAN. Sem o pacote, o HUD continua no xBR (`hud_hd`).
 - **Sombra suave no HUD**: as silhuetas e os ícones do HUD ganham uma sombra escura e desfocada, deslocada para baixo e para a direita, que destaca o HUD do cenário (`[hud] shadow`, em % de opacidade; 0 desliga).
 - **Pacote HD dos menus (opcional)**: o script `tools/hd_menu/make_pack.py` amplia 4× os ícones, logos e fundos dos menus com o Real-ESRGAN, a partir dos arquivos do seu jogo, e pode deixar a tela inicial no mesmo azul escuro da tela de configuração. O mod usa a pasta `bin\hd` sozinho e mistura cada ícone ao fundo pronto, sem retângulo em volta. Veja [tools/hd_menu](tools/hd_menu/README.md).
+- **Menu principal, Configuração, Som, Controles e tela de carregar em 16:9 (opcional)**: a partir de uma imagem ilustrada sua para cada tela, os scripts `tools/hd_menu/menu16x9.py`, `tools/hd_menu/config16x9.py`, `tools/hd_menu/som16x9.py`, `tools/hd_menu/controles16x9.py` e `tools/hd_menu/carregar16x9.py` montam as pastas `bin\hd\menu16x9`, `bin\hd\config16x9`, `bin\hd\som16x9`, `bin\hd\controles16x9` e `bin\hd\carregar16x9`. Com elas, essas telas ocupam a tela toda em alta resolução, com o item sob o mouse ou o controle realçado; na de carregar, a lista é a dos seus jogos salvos, com o escolhido em dourado; na de Som, as barras mostram o volume do jogo; nas de Controles, as teclas são as que o jogo usa. O jogo continua decidindo tudo: o mod só desenha e traduz o mouse e o controle. Veja [tools/hd_menu](tools/hd_menu/README.md).
 - **Telas Vídeo e Controles** do menu voltam a mostrar todos os itens (com a imagem ampliada, o jogo só redesenhava um item de cada vez).
 - **Qualidade automática**: se o PC não segurar 30 quadros por segundo, o mod reduz o antisserrilhado sozinho.
 
@@ -67,11 +68,10 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 - **Controle nos menus do início**: a seta do mouse some enquanto você navega pelo controle e volta quando o mouse se mexe.
 - **Menus de opções centralizados**: os menus "nome ... valor" (como Opções > Som) ficam no meio da tela; em português os nomes longos empurravam tudo para a esquerda (`center_menus`).
 - Câmera no analógico direito e em LT/RT, com inversão configurável.
-- **Andar analógico como no PS1** (opcional, `analog_joystick=1`): inclinar pouco anda devagar, inclinar tudo corre, em qualquer direção. O mod oferece ao jogo um joystick do DirectInput que lê o controle XInput, e o código do PS1 que continua no jogo faz o resto. Com `right_stick_partner=1`, o analógico direito move o amigo ao mesmo tempo, como no PS1 (a câmera fica no LT/RT). Contribuição de [LeLordWHO](https://github.com/LeLordWHO).
 
 | Controle | Ação |
 |---|---|
-| Analógico esquerdo / direcional | Andar (com `analog_joystick=1`, devagar ou correndo conforme a inclinação, como no PS1) |
+| Analógico esquerdo / direcional | Andar |
 | A | Pular (e Enter nos menus) |
 | X | Chutar |
 | B | Orelhas / escapar |
@@ -79,7 +79,6 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 | LB | Chamar o amigo |
 | RB | Trocar a câmera |
 | LT / RT ou analógico direito | Girar a câmera |
-| Analógico direito, com `right_stick_partner=1` | Mover o amigo ao mesmo tempo, como no PS1 (a câmera fica só no LT / RT) |
 | Clique no analógico direito | Visão em primeira pessoa |
 | Start | Pausa (Esc) |
 | Back | Menu anterior (F4) |
@@ -87,7 +86,7 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 **Outros**
 - **Idioma detectado pelo CD**: a versão brasileira só tem as falas em `SPEECH\05`; se o registro estiver em outro idioma, o jogo fica em inglês e **sem vozes**. Agora menus e falas saem em português.
 - **Jogo em segundo plano**: clicar no outro monitor ou em outra janela não derruba mais o jogo (o original destrói e recria a janela e o OpenGL a cada perda de foco). Alt+Tab funciona.
-- Log de diagnóstico em `bin\bblit2fix.log`.
+- Log de diagnóstico em `bin\bblit2fix.log`; os das sessões anteriores ficam em `bin\logs` (os 30 mais novos, `keep_logs` no `[fix]`).
 
 **Para rodar em qualquer PC**
 - Funciona com a pasta do jogo copiada para qualquer lugar, mesmo em um PC onde o jogo nunca foi instalado (sem a chave no registro). O jogo passa a usar a pasta de onde está rodando: `config.pc` e saves ficam na própria pasta `bin`.
@@ -95,7 +94,7 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
 - Escala do Windows acima de 100% (notebooks costumam vir com 125% ou 150%) não reduz mais a resolução.
 - Monitores 16:9, 16:10 e 21:9 em widescreen; monitores 5:4 ficam em 4:3 com faixas em cima e embaixo.
 - Se a placa recusar alguma coisa (memória, limite de tamanho, falta de shaders), o mod tenta uma configuração mais leve, até desligar o recurso, e registra o que fez no log. Em monitores 4K o supersampling fica desligado (a imagem já é nítida e seria pesado demais).
-- Se uma execução travar na abertura, o jogo cai sozinho para Direct3D/software na vez seguinte; o mod devolve o OpenGL (`force_opengl`), de que as melhorias dependem.
+- Se uma execução travar na abertura, o jogo cai sozinho para outro driver da lista dele (3dfx ou SGI por software) na vez seguinte; o mod devolve o OpenGL padrão do sistema (`force_opengl`), de que as melhorias dependem. O jogo só desenha em OpenGL 1.1: não tem DirectDraw nem Direct3D.
 
 ## Requisitos
 
@@ -106,6 +105,8 @@ Resumo em imagens: [`docs/comparacao_v010.png`](docs/comparacao_v010.png) e [`do
   Com qualquer outro `bblit2.exe`, o mod fica desligado (só o proxy do DirectInput continua ativo).
 - O CD (ou a ISO montada): o jogo lê as fases e as falas do disco.
 - Placa de vídeo com OpenGL. Antisserrilhado e efeitos pedem OpenGL 3.0 ou superior (qualquer placa ou vídeo integrado dos últimos ~12 anos); sem isso, o mod desliga só esses recursos. Testado: NVIDIA RTX 3080, driver 616.92.
+
+**Até a versão 0.15, o mod foi pensado para rodar em qualquer PC.** A partir da 0.16, as novidades podem exigir mais da máquina e usar recursos modernos da placa de vídeo. A referência passa a ser o PC de testes (RTX 3080). Em PC mais fraco, use a 0.15.
 
 ## Instalação
 
@@ -130,7 +131,7 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `object_distance` | `[video]` | 200 | Distância em que itens e personagens aparecem, % da original (100–400) |
 | `lod_distance` | `[video]` | 400 | Distância até a troca pelos modelos simplificados, % da original (100–1000) |
 | `auto_quality` | `[video]` | 1 | Reduz o antisserrilhado se o PC não segurar 30 fps |
-| `force_opengl` | `[video]` | 1 | Volta para OpenGL se o jogo tiver caído para Direct3D/software |
+| `force_opengl` | `[video]` | 1 | Volta para o OpenGL padrão se o jogo tiver caído para outro driver (3dfx, SGI por software) |
 | `background` | `[video]` | 1 | Continua rodando sem foco (0 = comportamento original) |
 | `native_res` | `[video]` | 1 | Grava no `config.pc` a resolução certa para o monitor |
 | `vsync` | `[video]` | 1 | Sincronia vertical |
@@ -149,9 +150,6 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `invert_camera_stick` | `[pad]` | 1 | Inverte o giro da câmera no analógico direito |
 | `invert_camera_triggers` | `[pad]` | 1 | Inverte o giro da câmera em LT/RT |
 | `deadzone` | `[pad]` | 30 | Zona morta do analógico esquerdo, % |
-| `analog_joystick` | `[pad]` | 0 | Andar analógico como no PS1 (devagar ou correndo pela inclinação) |
-| `right_stick_partner` | `[pad]` | 0 | Com `analog_joystick=1`: analógico direito move o amigo, câmera no LT/RT |
-| `analog_deadzone` / `analog_start` / `analog_outer` / `analog_outer_right` | `[pad]` | 10 / 20 / 95 / 90 | Com `analog_joystick=1`: zona morta, velocidade logo depois dela e inclinação que já conta como o máximo (%) |
 | `language` | `[game]` | -1 | -1 = pelas falas do CD; 0 = inglês … 5 = português |
 | `enabled` | `[postfx]` | 1 | Liga os efeitos de imagem (0 desliga todos) |
 | `bloom` | `[postfx]` | 25 | Brilho suave em volta das partes claras (0–100) |
@@ -161,22 +159,36 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `contrast` | `[postfx]` | 105 | Contraste, % |
 | `vignette` | `[postfx]` | 20 | Cantos levemente escurecidos (0–100) |
 | `brightness` | `[postfx]` | 100 | Brilho por gama, % (50–200): acima de 100 clareia os tons médios sem manchar as cores; abaixo escurece |
+| `outline` / `outline_width` / `outline_strength` | `[toon]` | 1 / 2 / 85 | **Toon Outline**: traço de desenho animado nos personagens e objetos (liga, espessura em px, força %) |
+| `volume` | `[toon]` | 60 | Volume nos personagens e objetos: luz de cima e da esquerda (0–100) |
+| `rim` | `[toon]` | 30 | **Rim Light**: brilho na borda do lado da sombra (0–100) |
+| `contact_shadows` / `contact_radius` | `[toon]` | 60 / 120 | **SSAO** (sombras de contato): cantos, junções e bases mais escuros (força 0–100, raio em unidades do jogo) |
+| `bounce_light` | `[toon]` | 40 | Luz rebatida: a cor de uma superfície tinge o que está perto (0–100; precisa de `[postfx] enabled=1`) |
 
 **F12** salva uma captura da tela do jogo, na resolução do monitor e sem perdas, em `bin\capturas\`.
 
-Com `debug=1` (seção `[fix]`), algumas teclas ajudam a comparar: **F9** passa pelas combinações de alcance dos objetos e LOD do mod e originais, **F6** liga/desliga o alcance original dos objetos de lógica, **F7** devolve o alcance original a um tipo de objeto de cada vez, **F11** liga e desliga os efeitos de imagem, **F2** pinta o que não está sendo interpolado (por cor, conforme o motivo), **F3** desliga os quadros intermediários (volta aos 30 do jogo, para comparar), **F5** grava uma medição do desenho em `fps_probe_N.bin` e **F8** finge que o controle foi desconectado/conectado (para testar as dicas). Com `debug=1`, o F12 também grava uma cópia pequena em `capturas\ultima.bmp`. `dump_textures=1` grava as texturas carregadas em `texdump.bin`, com a assinatura usada pela lista HD; uma lista extra pode ir em `bin\bblit2fix_hd.txt` (uma assinatura hexadecimal por linha).
+Com `debug=1` (seção `[fix]`), algumas teclas ajudam a comparar: **F9** passa pelas combinações de alcance dos objetos e LOD do mod e originais, **F11** liga e desliga os efeitos de imagem, **F2** pinta o que não está sendo interpolado (por cor, conforme o motivo), **F3** desliga os quadros intermediários (volta aos 30 do jogo, para comparar) e **F8** finge que o controle foi desconectado/conectado (para testar as dicas). Com `debug=1`, o F12 também grava uma cópia pequena em `capturas\ultima.bmp`; e o log registra os erros do OpenGL com o texto do driver e o trecho do mod em que apareceram. O log de fps traz também o "1% pior" (fps médio do 1% de quadros mais lentos). Com `debug=1`, as teclas Esc, Enter, setas, F4, Q, W, E, R, A, S, D e F apertadas no Windows também chegam ao jogo (para testar a distância, por acesso remoto). `dump_textures=1` grava as texturas carregadas em `texdump.bin`, com a assinatura usada pela lista HD; uma lista extra pode ir em `bin\bblit2fix_hd.txt` (uma assinatura hexadecimal por linha).
 
 ## Limitações conhecidas
 
 - Com `fps` acima de 30, a imagem fica 1 tick (~33 ms) atrás do jogo. A lógica continua a 30 Hz: animações que o próprio jogo só avança a cada 2 ticks continuam no mesmo ritmo. Os 60 fps só foram testados num PC com monitor de 144 Hz: se em outra máquina algo travar ou tremer, `fps=30` no ini volta ao comportamento original.
 - Ao girar a câmera rápido, um objeto que entra pela borda da tela pode dar um pulinho de 1 tick: o teste de tela dos objetos também comanda o comportamento deles, e por isso não foi alargado (o do cenário foi).
 - Na tela dividida (2 jogadores), os quadros intermediários não são interpolados.
-- No rosto da Vovó e do Piu-Piu, a peça dos olhos sai mais clara que o resto da cabeça (bug conhecido). Vem do desenho do próprio jogo: a peça dos olhos traz a cor da pele na textura e a cabeça recebe a cor por vértice. Já acontecia antes dos 60 fps.
+- O ajuste de cor do menu Vídeo do jogo (matiz, saturação e brilho) vale para a cena 3D (`[video] color_adjust_scene=1`): o HUD e os menus ficam com as cores originais. Com `color_adjust_scene=0` ele volta para as paletas das texturas, como no original (e, com o Brilho alto, a peça dos olhos da Vovó e do Piu-Piu volta a sair mais clara que a cabeça).
 - DLSS e ray tracing não se aplicam: o jogo usa OpenGL 1.x e projeta a geometria na CPU, como o PlayStation; a placa só recebe triângulos 2D, sem vetores de movimento nem profundidade.
 - Objetos muito distantes ainda obedecem ao limite de ativação do motor (`object_distance`, até 4× o original).
 - Possivelmente o Piu-Piu ainda pode desaparecer e reaparecer com `object_distance` alto (bug conhecido). Ele fica em um ponto de ajuda de cada vez e voa para o ponto onde o Pernalonga está; a 0.12.2 reduziu bastante o problema. Com `debug=1`, o F9 compara com as distâncias originais.
 - Só a versão brasileira do `bblit2.exe` foi mapeada.
 - O "Brilho" do menu Vídeo do jogo realça só as cores das texturas. Acima do meio da barra, o jogo deixava cores claras "darem a volta" e virarem manchas escuras; desde a 0.14 o mod segura essas cores no máximo. Para cores mais vivas, `saturation`/`contrast` em `[postfx]` valem para a imagem inteira.
+
+### Fase sem som, com texturas brancas ou que trava
+
+Se uma fase entra sem nenhum som (música, efeitos e vozes somem até fechar o jogo), com manchas brancas no chão, nas sombras e no HUD, ou trava num diálogo, mesmo sem o mod, o problema costuma ser a cópia do disco: uma imagem feita de um CD riscado traz os setores ilegíveis preenchidos com zeros, e o jogo não confere os dados. Ao encontrar um efeito sonoro estragado, o jogo desliga todo o áudio.
+
+- `python tools/disco/verificar_disco.py H:\` (a letra do disco, ou a pasta do jogo; precisa do Python 3.6 ou mais novo) lista os arquivos danificados, e também os que nem podem ser lidos, como acontece no próprio CD riscado. No cmd, não termine um caminho entre aspas com barra (`"C:\Jogos\"` vira outro caminho).
+- O jogo procura cada fase em `BZE` ao lado da pasta `bin` (por exemplo `C:\BBLIT2\BZE\AZQ02.bze`) antes do disco: copie para lá a fase de uma cópia íntegra. As músicas ficam na pasta `track` do jogo; para uma fala danificada (pasta `SPEECH`), use outra cópia do disco.
+- Uma fase da edição europeia (novembro de 2000) funciona na brasileira; ela só não tem três texturas pequenas e pequenas revisões de texto que a brasileira ganhou depois.
+- Com `debug=1`, o log mostra as mensagens do próprio jogo, como `L'entete du son n'est pas de type AIFF` e `Sound will be disable`.
 
 ## Como funciona (resumo técnico)
 
