@@ -3,15 +3,21 @@
 #include <stddef.h>
 #include "glyph_adv.h"
 
-static const unsigned char I_CHARS[4] = { 'I', 'i', 0xCD, 0xED };   // I, i, Í, í (Latin-1)
-static const unsigned char I_ORIG[4] = { 4, 4, 6, 6 };
+// I, i, Í, í, ì, î, ï (Latin-1); Ì, Î e Ï maiúsculos têm avanço 0 no jogo (sem desenho) e ficam como estão
+#define I_N 7
+static const unsigned char I_CHARS[I_N] = { 'I', 'i', 0xCD, 0xED, 0xEC, 0xEE, 0xEF };
+static const unsigned char I_ORIG[I_N] = { 4, 4, 6, 6, 6, 6, 6 };
 
 int glyph_widen_i(unsigned char adv[256], int extra) {
     if (extra < 1 || extra > 4) return -1;
-    for (int k = 0; k < 4; k++)
+    for (int k = 0; k < I_N; k++)
         if (adv[I_CHARS[k]] != I_ORIG[k]) return -2;
-    for (int k = 0; k < 4; k++) adv[I_CHARS[k]] = (unsigned char)(I_ORIG[k] + extra);
-    return 4;
+    for (int k = 0; k < I_N; k++) adv[I_CHARS[k]] = (unsigned char)(I_ORIG[k] + extra);
+    return I_N;
+}
+
+int glyph_wide_i_ready(int hd_tex, int hud_hd, int hud_dir, int has_i_small, int has_i_big) {
+    return hd_tex && hud_hd && hud_dir && has_i_small && has_i_big;
 }
 
 int glyph_i_extra(const char *texto) {

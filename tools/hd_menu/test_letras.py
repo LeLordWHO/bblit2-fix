@@ -391,7 +391,37 @@ def test_i_acentuado_largo_como_o_i():
 def test_pacote_avisa_o_mod_do_i_largo():
     with tempfile.TemporaryDirectory() as d:
         fl = os.path.join(d, 'hd', 'letras', 'fonte'); os.makedirs(fl)
-        h_i = next(h for h, c in letras.CHARS.items() if c == 'I')
-        hud.write_bmp32(os.path.join(fl, h_i + '.bmp'), _src(box=(0, 7, 3, 14)))
+        for h, c in letras.CHARS.items():                                 # os dois I (conjunto pequeno e grande)
+            if c == 'I':
+                hud.write_bmp32(os.path.join(fl, h + '.bmp'), _src(box=(0, 7, 3, 14)))
         letras.build_letras_pack(d, FONT, log=lambda *a: None)
         assert open(os.path.join(d, 'hd', 'letras', 'i_largo.txt')).read().strip() == '2'   # avanço a mais
+
+
+def test_pacote_sem_os_dois_i_nao_avisa_e_limpa_o_aviso_velho(monkeypatch):
+    with tempfile.TemporaryDirectory() as d:
+        fl = os.path.join(d, 'hd', 'letras', 'fonte'); os.makedirs(fl)
+        h_ii = next(h for h, c in letras.CHARS.items() if c == 'Í')
+        hud.write_bmp32(os.path.join(fl, h_ii + '.bmp'), _src(box=(0, 2, 4, 14)))
+        marca = os.path.join(d, 'hd', 'letras', 'i_largo.txt')
+        open(marca, 'w').write('2\n')                                      # de um pacote anterior
+        letras.build_letras_pack(d, FONT, log=lambda *a: None)
+        assert not os.path.exists(marca)                                     # sem os dois I, o mod não alarga nada
+        for h, c in letras.CHARS.items():
+            if c == 'I':
+                hud.write_bmp32(os.path.join(fl, h + '.bmp'), _src(box=(0, 7, 3, 14)))
+        monkeypatch.setattr(letras, 'I_EXTRA', 0)
+        open(marca, 'w').write('2\n')
+        letras.build_letras_pack(d, FONT, log=lambda *a: None)
+        assert not os.path.exists(marca)                                     # I estreito: avanço original
+
+
+def test_codigos_do_mod_cobrem_a_familia_do_i():                          # o mod alarga o avanço destes caracteres (Latin-1);
+    c = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'glyph_adv.c')).read()   # cada letra
+    linha = next(l for l in c.splitlines() if 'I_CHARS[' in l and '=' in l)                                         # alargada
+    cods = set()                                                                                                     # aqui
+    for t in linha.split('{')[1].split('}')[0].split(','):                                                           # precisa
+        t = t.strip()
+        cods.add(ord(t[1]) if t.startswith("'") else int(t, 16))
+    assert {ord('I'), ord('i'), ord('Í'), ord('í'), ord('ì'), ord('î'), ord('ï')} <= cods, sorted(cods)   # ì î ï: as
+                                                                       # texturas de Ì Î Ï do pacote são desenhadas por eles

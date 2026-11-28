@@ -7073,8 +7073,13 @@ static void install_pad_prompts(void) {
 
 // I largo (menus da Opção 1): com as letras novas, o pacote pode trazer o I 1 texel mais largo (hd\letras\i_largo.txt
 // diz quanto o avanço sobe); a tabela da fonte do jogo (um byte por caractere) ganha isso no I, i, Í e í
+static int wide_i_has(unsigned long long h) {          // o I está na lista HD e o .bmp dele está no pacote
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\%016llx.bmp", g_dir, h);
+    return hd_has(h) && GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
+}
 static void install_wide_i(void) {
-    if (!cfg.hud_hd || !g_hud_dir) return;
+    if (!glyph_wide_i_ready(cfg.hd_tex, cfg.hud_hd, g_hud_dir, wide_i_has(0xc5363aa3dd02343aULL), wide_i_has(0xf7eeee695f2cadd8ULL)))
+        return;
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\hd\\letras\\i_largo.txt", g_dir);
     FILE *f = fopen(p, "rb");
     if (!f) return;
@@ -7083,10 +7088,11 @@ static void install_wide_i(void) {
     int extra = glyph_i_extra(b);
     if (!extra) { logf_("I largo: i_largo.txt com valor inesperado, avanco do I mantido"); return; }
     unsigned char *adv = (unsigned char *)0x4cf370;
-    DWORD old; VirtualProtect(adv, 256, PAGE_READWRITE, &old);
+    DWORD old;
+    if (!VirtualProtect(adv, 256, PAGE_READWRITE, &old)) { logf_("I largo: tabela de avanco sem acesso, mantida"); return; }
     int r = glyph_widen_i(adv, extra);
     VirtualProtect(adv, 256, old, &old);
-    if (r > 0) logf_("I largo: avanco do I, i, I e i acentuados +%d (letras novas)", extra);
+    if (r > 0) logf_("I largo: avanco do I, do i e dos acentuados +%d (letras novas)", extra);
     else logf_("I largo: tabela de avanco inesperada, mantida");
 }
 

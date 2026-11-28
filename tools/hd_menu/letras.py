@@ -308,6 +308,7 @@ def build_letras_pack(bin_dir, font, log=print):
     n = 0
     src_dir, out_dir = os.path.join(bin_dir, 'hd', 'letras', 'fonte'), os.path.join(bin_dir, 'hd', 'letras')
     if os.path.isdir(src_dir):
+        i_feitos = set()
         metrics = {}                                       # altura das maiúsculas e linha de base de cada conjunto (do H)
         for hh in (BIG, set(CHARS) - BIG):
             ref = None
@@ -331,9 +332,14 @@ def build_letras_pack(bin_dir, font, log=print):
                 out = render_glyph(CHARS[h], src, font, metrics.get(h) if src.shape[0] == 16 else None)
             if out is not None:
                 write_bmp32(os.path.join(out_dir, h + '.bmp'), out); n += 1
-                if CHARS[h] in I_FAMILY and I_EXTRA:       # o mod só alarga o avanço do I com o I largo no pacote
-                    with open(os.path.join(out_dir, 'i_largo.txt'), 'w') as f:
-                        f.write('%d\n' % I_AVANCO)
+                if CHARS[h] == 'I':
+                    i_feitos.add(h)
+        marca = os.path.join(out_dir, 'i_largo.txt')   # o mod só alarga o avanço com os dois I (pequeno e grande) largos
+        if I_EXTRA and i_feitos == {k for k, c in CHARS.items() if c == 'I'}:
+            with open(marca, 'w') as f:
+                f.write('%d\n' % I_AVANCO)
+        elif os.path.exists(marca):                        # aviso de um pacote anterior: o I deste é o estreito
+            os.remove(marca)
     hsrc, hout = os.path.join(bin_dir, 'hd', 'hud', 'fonte'), os.path.join(bin_dir, 'hd', 'hud', 'medalhao')
     for ch, h in list(zip('0123456789', DIGITS)) + [('%', PERCENT)]:
         p = os.path.join(hsrc, h + '.bmp')
