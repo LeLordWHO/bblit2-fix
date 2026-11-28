@@ -550,6 +550,7 @@ static int pr_proj;                                  // diagnóstico do HUD: úl
 static float g_ortho_h = 1440, g_ortho_cx; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
 static void sh_reset(void);
 static void medal_reset(void);
+static void power_reset(void);
 static void hud_mark_tex(GLuint name, int kind);
 static void sh_tick(void);
 static int g_scissor_on;
@@ -1514,7 +1515,7 @@ typedef BOOL (WINAPI *PFN_wglDel)(HGLRC);
 static PFN_wglDel r_wglDeleteContext;
 static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     rec_invalidate();
-    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); power_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
     if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
     if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
     if (rc && rc == g_va_prog_rc) g_va_prog_rc = NULL;
@@ -2171,6 +2172,58 @@ static int medal_load(unsigned long long hs, GLuint sil) {
     static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f, silhueta alargada %.2fx", hs, W, H, m[0], m[1], m[2], m[3]);
     return 1;
 }
+// barra do poder (0.15.1): moldura hd\hud\medalhao\p_<silhueta>.bmp (do tamanho da moldura nova, desenhada no mesmo
+// quad alargado da silhueta, antes do medalhão) + p_<silhueta>.txt (linha do poder abaixo da vida) e preenchimento azul
+// q_<preenchimento>.bmp. A moldura aparece enquanto a largura mostrada do poder no jogo for > 0 (word +2 dos registros
+// 0x4cf1d8 / 0x4cf1e8); o preenchimento do poder (a mesma textura da vida) é reconhecido pela linha em relação à
+// silhueta do mesmo quadro. Sem as peças, a barra do poder fica como antes.
+typedef struct { int ok, fill_ok, nr, logged; GLuint fill_game; float dy, y0[4], ay[4]; long frame; } POWER;
+static POWER g_power[2];
+static void power_reset(void) { memset(g_power, 0, sizeof g_power); }   // contexto apagado
+static void power_forget(GLuint name) { for (int i = 0; i < 2; i++) if (g_power[i].fill_ok && g_power[i].fill_game == name) g_power[i].fill_ok = 0; }
+static uint32_t *power_read_bmp(const char *path, int *W, int *H) {
+    size_t n = 0; unsigned char *b = file_read(path, &n); uint32_t *px = NULL;
+    if (b && bmp32_parse(b, n, W, H, NULL) && *W >= 16 && *H >= 4 && !(*W & (*W - 1)) && !(*H & (*H - 1)) && (px = malloc((size_t)*W * *H * 4)))
+        bmp32_parse(b, n, W, H, px);
+    free(b);
+    return px;
+}
+static int power_load(unsigned long long hs) {
+    int slot = medal_slot(hs);
+    if (slot < 0) return 0;
+    static unsigned char bad[2];
+    POWER *p = &g_power[slot]; p->ok = 0;
+    char path[MAX_PATH], txt[64] = ""; size_t n = 0; int W = 0, H = 0;
+    snprintf(path, sizeof path, "%s\\hd\\hud\\medalhao\\p_%016llx.txt", g_dir, hs);
+    unsigned char *b = file_read(path, &n);
+    if (b) { memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1); free(b); }
+    float dy;
+    if (!hud_power_parse(txt, &dy)) { if (!bad[slot]++) logf_("HUD novo: %s faltando (sem moldura do poder; a barra do poder fica como antes)", path); return 0; }
+    snprintf(path, sizeof path, "%s\\hd\\hud\\medalhao\\p_%016llx.bmp", g_dir, hs);
+    uint32_t *px = power_read_bmp(path, &W, &H);
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando (sem moldura do poder; a barra do poder fica como antes)", path); return 0; }
+    GLuint tex = GLN_POWER_BASE + (GLuint)slot;
+    tex_upload_mip(tex, px, W, H);
+    sh_store(tex, (const DWORD *)px, W, H);         // sombra da moldura pelo mesmo caminho das silhuetas
+    free(px);
+    p->dy = dy; p->ok = 1; p->nr = 0; p->logged = 0;
+    static int nl; if (nl++ < 4) logf_("HUD novo: moldura do poder %016llx (%dx%d), linha %.4f abaixo da vida", hs, W, H, dy);
+    return 1;
+}
+static int power_fill_slot(unsigned long long hs) { return hs == 0x16463c6abc682e5cULL ? 0 : hs == 0x6da516a4789678d7ULL ? 1 : -1; }
+static void power_fill_seen(unsigned long long hs, GLuint name) {
+    int slot = power_fill_slot(hs);
+    if (slot < 0) return;
+    static unsigned char bad[2];
+    POWER *p = &g_power[slot]; p->fill_ok = 0;
+    char path[MAX_PATH]; int W = 0, H = 0;
+    snprintf(path, sizeof path, "%s\\hd\\hud\\medalhao\\q_%016llx.bmp", g_dir, hs);
+    uint32_t *px = power_read_bmp(path, &W, &H);
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando (sem moldura do poder; a barra do poder fica como antes)", path); return; }
+    tex_upload_mip(GLN_POWER_BASE + 2 + (GLuint)slot, px, W, H);
+    free(px);
+    p->fill_game = name; p->fill_ok = 1;
+}
 // pacote HD do HUD (tools\hd_menu\make_pack.py): o mod exporta as texturas do HUD para bin\hd\hud\fonte e
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
 static int g_hud_dir;                           // bin\hd existe (visto ao ligar)
@@ -2350,7 +2403,8 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
         int sil = hud_kind(hs) == HUD_SPRITE && medal_slot(hs) >= 0;
         if (hd && g_hudp_med && sil && !hud_frame_from_medal(1, 1, medal_load(hs, name))) {
             free(hd); hd = hud_pack_load(hs, w, h, fl, 0);   // moldura alargada sem medalhão ficaria torta: a de antes
-        }
+        } else if (hd && g_hudp_med && sil) power_load(hs);
+        if (hd && g_hudp_med && hud_kind(hs) == HUD_BAR_FILL) power_fill_seen(hs, name);
         if (hd) {                                   // mesmo caminho do xBR: borda espalhada, envio 4x, marca HD
             tex_dilate(hd, W, H);
             upload_rgba(t, ifmt, W, H, hd);
@@ -2424,7 +2478,7 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
     if (g_hd_names_n || g_swap_n || g_cena_tab.n || tex_hooks_on()) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
         g_dbg_name = name;
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name); power_forget((GLuint)name);
     }
     if (!px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
     if (!tex_hooks_on()) return 0;
@@ -2491,7 +2545,7 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
             if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, 0, rgba);
             GLint ifmt = 0; glGetTexLevelParameteriv(t, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
             if (ifmt < 5) ifmt = GL_RGBA;           // 1-4 = componentes; usa o formato genérico
-            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name);
+            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name); power_forget((GLuint)name);
             ok = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
             if (!ok && is_hd) {                     // conteúdo comum numa textura que estava em HD: volta ao 1x
                 r_TexImage2D(t, 0, ifmt, w, h, 0, f, ty, px);
@@ -2514,7 +2568,7 @@ static void APIENTRY h_DeleteTextures(GLsizei n, const GLuint *t) {
     rec_invalidate();
     if (t && (g_hd_names_n || g_swap_n || g_sh_n || g_cena_tab.n)) {
         int was = 0;
-        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); cena_tab_drop(&g_cena_tab, t[i]); sh_forget(t[i]); medal_forget(t[i]); }
+        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); cena_tab_drop(&g_cena_tab, t[i]); sh_forget(t[i]); medal_forget(t[i]); power_forget(t[i]); }
         static int nl; if (cfg.debug && was && nl++ < 20) logf_("glDeleteTextures: %d texturas (%d estavam em HD)", (int)n, was);
     }
     r_DeleteTextures(n, t);
@@ -2791,6 +2845,62 @@ static void medal_draw(void) {
             e->tex, (qx[0] + qx[1]) / 2, (qy[0] + qy[1]) / 2, fabsf(qx[1] - qx[0]), r.x0, r.ax, r.y0, r.ay, r.c[0], r.c[1], r.c[2], r.c[3]); }
     }
 }
+// barra do poder: no fim da silhueta, antes do medalhão. Guarda a silhueta do quadro (para reconhecer o preenchimento
+// do poder) e desenha a moldura p_ com os mesmos vértices e texcoords da silhueta (a imagem tem o tamanho dela)
+static void power_draw(void) {
+    MEDAL *e = medal_find(sh_tex);
+    if (!e) return;
+    int slot = (int)(e - g_medal); POWER *p = &g_power[slot];
+    if (p->frame != g_frames) { p->frame = g_frames; p->nr = 0; }
+    int k = sh_mode == GL_QUADS ? 4 : 6;
+    for (int g = 0; g + k <= sh_n; g += k) {
+        SH_RECT r;
+        if (p->nr < 4 && sh_rect(g, k, &r)) { p->y0[p->nr] = r.y0; p->ay[p->nr] = r.ay; p->nr++; }
+    }
+    short w = *(volatile short *)(slot ? 0x4cf1ea : 0x4cf1da);
+    if (!p->ok || !p->fill_ok || !hud_power_visible(w)) return;   // pacote pela metade: fica como antes
+    GLuint tex = GLN_POWER_BASE + (GLuint)slot;
+    for (int g = 0; g + k <= sh_n; g += k) {
+        SH_RECT r;
+        if (cfg.hud_shadow && sh_rect(g, k, &r)) {
+            hud_vert v[4] = { { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t0, r.s0, r.t0 }, { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t0, r.s1, r.t0 },
+                              { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t1, r.s1, r.t1 }, { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t1, r.s0, r.t1 } };
+            hud_on_quad(tex, v, r.z, r.a);
+        }
+    }
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+    glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+    glDepthMask(GL_FALSE);
+    if (toon_pre_on()) {   // como o medalhão: grava profundidade onde aparece, e o contorno não passa por cima
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+    }
+    glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBindTexture(GL_TEXTURE_2D, tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glBegin(sh_mode);
+    for (int i = 0; i < sh_n; i++) { glColor4fv(sh_v[i].c); glTexCoord4fv(sh_v[i].tc); glVertex3f(sh_v[i].x, sh_v[i].y, sh_v[i].z); }
+    glEnd();
+    glPopAttrib();
+    if (cfg.debug && p->logged < 2) { p->logged++; logf_("barra do poder: moldura do personagem %d desenhada (largura %d, %d silhuetas no quadro)", slot, w, p->nr); }
+}
+// preenchimento do poder: a textura do jogo é a da vida; é poder se o centro fica na linha do poder da silhueta mais
+// próxima deste quadro. Devolve a textura azul, ou 0 (fica a do jogo)
+static GLuint power_fill_tex(void) {
+    for (int slot = 0; slot < 2; slot++) {
+        POWER *p = &g_power[slot];
+        if (!p->fill_ok || p->fill_game != sh_tex || !p->ok || p->frame != g_frames || !p->nr || !g_medal[slot].sil) continue;
+        float yc = 0; for (int i = 0; i < sh_n; i++) yc += sh_v[i].y;
+        yc /= sh_n > 0 ? sh_n : 1;
+        float cy = g_medal[slot].m[1]; int best = 0;
+        for (int j = 1; j < p->nr; j++)
+            if (fabsf(yc - (p->y0[j] + p->ay[j] * (1 - cy))) < fabsf(yc - (p->y0[best] + p->ay[best] * (1 - cy)))) best = j;
+        if (!hud_power_is(yc, p->y0[best], p->ay[best], cy, p->dy)) return 0;
+        static int nl; if (cfg.debug && nl < 4) { nl++; logf_("barra do poder: preenchimento do personagem %d em y %.0f (%d vertices no desenho)", slot, yc, sh_n); }
+        return GLN_POWER_BASE + 2 + (GLuint)slot;
+    }
+    return 0;
+}
 // ---- menus da Opção 1 (M2): fita atrás do título e cenoura no item escolhido. As letras de cada quadro são juntadas
 // em linhas no fim dele (menu_find); no quadro seguinte a fita entra antes da primeira letra (fica atrás de todas) e a
 // cenoura logo depois dela. Os quadros extras (144 Hz) repetem o desenho pelos mesmos ganchos: não juntam letras.
@@ -2915,8 +3025,11 @@ static void APIENTRY h_End(void) {
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
         if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(); glyph_recolor(); }
+        GLuint pw = (sh_do & SH_DO_FILL) ? power_fill_tex() : 0;   // barra do poder: preenchimento azul
+        if (pw) r_BindTexture(GL_TEXTURE_2D, pw);
         sh_replay(&cur); glEnd();
-        if (sh_do & SH_DO_MEDAL) medal_draw();
+        if (pw) r_BindTexture(GL_TEXTURE_2D, sh_tex);
+        if (sh_do & SH_DO_MEDAL) { power_draw(); medal_draw(); }
         return;
     }
     r_End();
