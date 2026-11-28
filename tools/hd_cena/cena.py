@@ -187,7 +187,10 @@ def aplicar(trab, rec, ger, bin_dir, log=lambda *a: None):
 
 def pasta_ampliadores():
     """onde fica o anime6b.onnx: na pasta das IAs locais (C:\\IA, pelo caminhos.bat) ou, sem ela, ao lado da ferramenta"""
-    return os.environ.get('IA_AMPLIADORES') or os.path.join(AQUI, 'modelos')
+    ia = os.environ.get('IA_AMPLIADORES')
+    if ia and os.path.exists(os.path.join(ia, 'anime6b.onnx')):
+        return ia
+    return os.path.join(AQUI, 'modelos')
 
 
 def main(argv=None, ger=None):

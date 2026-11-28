@@ -16,6 +16,9 @@ O QUE TEM AQUI
   logs\                  registros da montagem da pasta
   requisitos.txt         lista exata das bibliotecas instaladas (para refazer o Python igual)
 
+  O Python desta pasta usa o Python 3.12 instalado no Windows. Se esse Python for desinstalado ou a pasta mudar de
+  lugar, rode de novo o montar_ia.bat (na pasta remaster\ia do BBLIT2): ele refaz o Python com a mesma lista.
+
 
 TESTAR SE ESTÁ TUDO CERTO
 -------------------------

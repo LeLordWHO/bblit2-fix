@@ -234,8 +234,14 @@ def test_pastas_de_trabalho_fora_do_git():
         assert subprocess.run(['git', '-C', raiz, 'check-ignore', '-q', p]).returncode == 0, p
 
 
-def test_ampliador_vem_da_pasta_das_ias(monkeypatch):
-    monkeypatch.setenv('IA_AMPLIADORES', r'C:\IA\modelos\ampliadores')
-    assert cena.pasta_ampliadores() == r'C:\IA\modelos\ampliadores'
+def test_ampliador_vem_da_pasta_das_ias(monkeypatch, tmp_path):
+    ia = tmp_path / 'ampliadores'; ia.mkdir(); (ia / 'anime6b.onnx').write_bytes(b'x')
+    monkeypatch.setenv('IA_AMPLIADORES', str(ia))
+    assert cena.pasta_ampliadores() == str(ia)
     monkeypatch.delenv('IA_AMPLIADORES')
+    assert cena.pasta_ampliadores() == os.path.join(cena.AQUI, 'modelos')
+
+
+def test_sem_o_modelo_na_pasta_das_ias_usa_o_local(monkeypatch, tmp_path):   # a pasta das IAs pela metade não faz a
+    monkeypatch.setenv('IA_AMPLIADORES', str(tmp_path))                       # Fiel baixar e converter o modelo de novo
     assert cena.pasta_ampliadores() == os.path.join(cena.AQUI, 'modelos')

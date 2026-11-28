@@ -24,24 +24,34 @@ rem 2. uv e o cache de pacotes
 copy /y "%ANTIGO%\uv\*.exe" "%DESTINO%\uv\" >> "%LOG%" 2>&1
 if not exist "%DESTINO%\uv\cache" if exist "%ANTIGO%\uvcache" move "%ANTIGO%\uvcache" "%DESTINO%\uv\cache" >> "%LOG%" 2>&1
 rem 3. ampliador
-copy /y "C:\BBLIT2\remaster\hd_cena\modelos\anime6b.onnx" "%DESTINO%\modelos\ampliadores\" >> "%LOG%" 2>&1
+copy /y "%ORIGEM%..\hd_cena\modelos\anime6b.onnx" "%DESTINO%\modelos\ampliadores\" >> "%LOG%" 2>&1
 rem 4. caminhos, LEIA-ME e ferramentas
 copy /y "%ORIGEM%caminhos.bat" "%DESTINO%\" >> "%LOG%" 2>&1
 copy /y "%ORIGEM%LEIA-ME.txt" "%DESTINO%\" >> "%LOG%" 2>&1
 copy /y "%ORIGEM%ferramentas\*.*" "%DESTINO%\ferramentas\" >> "%LOG%" 2>&1
 call "%DESTINO%\caminhos.bat"
-rem 5. Python novo com as mesmas bibliotecas do antigo (o PyTorch vem do indice da NVIDIA CUDA 12.8)
+rem 5. Python novo com as mesmas bibliotecas do antigo: o que tem "+cu" (PyTorch para CUDA 12.8) vem do indice da
+rem NVIDIA, o resto do PyPI. O B4 so passa a usar C:\IA depois do python\instalado.txt (comum.bat)
 if exist "%DESTINO%\python\instalado.txt" goto conferir
-"%UV%" pip freeze --python "%ANTIGO%\venv\Scripts\python.exe" > "%DESTINO%\requisitos.txt" 2>> "%LOG%"
-findstr /i /b "torch==" "%DESTINO%\requisitos.txt" > "%DESTINO%\logs\req_torch.txt"
-findstr /i /v /b "torch==" "%DESTINO%\requisitos.txt" > "%DESTINO%\logs\req_resto.txt"
+if not exist "%DESTINO%\requisitos.txt" "%UV%" pip freeze --python "%ANTIGO%\venv\Scripts\python.exe" > "%DESTINO%\logs\requisitos_novo.txt" 2>> "%LOG%"
+if not exist "%DESTINO%\requisitos.txt" findstr /c:"torch==" "%DESTINO%\logs\requisitos_novo.txt" >nul && copy /y "%DESTINO%\logs\requisitos_novo.txt" "%DESTINO%\requisitos.txt" >nul
+if not exist "%DESTINO%\requisitos.txt" (
+  echo FALHOU: nao consegui listar as bibliotecas do Python antigo ^(b2b\venv^) >> "%LOG%"
+  goto conferir
+)
+findstr /i /c:"+cu" "%DESTINO%\requisitos.txt" > "%DESTINO%\logs\req_cuda.txt"
+findstr /i /v /c:"+cu" "%DESTINO%\requisitos.txt" > "%DESTINO%\logs\req_resto.txt"
 "%UV%" venv --python 3.12 "%DESTINO%\python" >> "%LOG%" 2>&1
-"%UV%" pip install --python "%PY%" -r "%DESTINO%\logs\req_torch.txt" --index-url https://download.pytorch.org/whl/cu128 >> "%LOG%" 2>&1
+"%UV%" pip install --python "%PY%" -r "%DESTINO%\logs\req_cuda.txt" --index-url https://download.pytorch.org/whl/cu128 >> "%LOG%" 2>&1
 "%UV%" pip install --python "%PY%" -r "%DESTINO%\logs\req_resto.txt" >> "%LOG%" 2>&1
 "%PY%" -c "import torch, diffusers, onnxruntime; assert torch.cuda.is_available()" >> "%LOG%" 2>&1 && echo ok > "%DESTINO%\python\instalado.txt"
 :conferir
-rem 6. conferencia
-"%PY%" "%DESTINO%\ferramentas\testar.py" >> "%LOG%" 2>&1
-echo ==== fim %date% %time% >> "%LOG%"
+rem 6. conferencia: o resultado vai para o log, para a tela e para montar_ia_pronto.txt (pronto ou FALHOU)
+set "RESULTADO=FALHOU"
+if exist "%PY%" "%PY%" "%DESTINO%\ferramentas\testar.py" >> "%LOG%" 2>&1 && set "RESULTADO=pronto"
+echo ==== fim (%RESULTADO%) %date% %time% >> "%LOG%"
 copy /y "%LOG%" "%DESTINO%\logs\montar_ia.txt" >nul
-echo pronto > "%ORIGEM%montar_ia_pronto.txt"
+echo %RESULTADO% > "%ORIGEM%montar_ia_pronto.txt"
+echo.
+if "%RESULTADO%"=="pronto" (echo C:\IA montada e conferida: TUDO CERTO.) else (echo ALGO DEU ERRADO: veja %LOG%)
+pause
