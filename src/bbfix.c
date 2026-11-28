@@ -3564,9 +3564,9 @@ static void toon_frame_run(int interp) {
             glMatrixMode(GL_PROJECTION); glLoadIdentity();
             if (t->ortho >= 0) replay_cmd(&g_show.cmd[t->ortho], NULL);
             glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-            {   // profundidade do pré-passe: D/(longe - perto) do glOrtho, como as sombras de contato a leem
+            {   // profundidade do pré-passe: a certa só com as sombras de contato ligadas (toon_pre_zfar)
                 const GR_CMD *oc = t->ortho >= 0 ? &g_show.cmd[t->ortho] : NULL;
-                y_Uniform1f(u_zf, oc && oc->d[5] > oc->d[4] ? (GLfloat)(oc->d[5] - oc->d[4]) : 0.f);
+                y_Uniform1f(u_zf, toon_pre_zfar(cfg.toon_contact > 0, oc != NULL, oc ? oc->d[4] : 0, oc ? oc->d[5] : 0));
             }
             vp = t->vp; orr = t->ortho;
         }

@@ -114,6 +114,10 @@ float toon_pre_dist(float z);
 // distâncias D[3] nos cantos: 1/D em linha reta na tela (o certo na perspectiva), D = 1/(w0/D0 + w1/D1 + w2/D2);
 // resultado D/zfar, cortado em 0 a 1. O vertex shader do pré-passe passa 1/D e o fragment shader inverte.
 float toon_pre_depth01(const float D[3], const float w[3], float zfar);
+// zfar que o pré-passe usa: (longe - perto) do glOrtho quando as sombras de contato estão ligadas (ao_on) e há
+// glOrtho com profundidade; 0 nos outros casos = a profundidade do próprio GL (em linha reta, como o jogo), que o
+// traço do contorno usa como antes (com a certa, o chão atrás dos pés chegava perto e o traço sumia ali).
+float toon_pre_zfar(int ao_on, int has_ortho, double znear, double zfar);
 
 // ---------------------------------------------------------------- luz da cena (0.15, etapa 2)
 // referência dos shaders da luz rebatida (passe das sombras de contato + composição 2×)

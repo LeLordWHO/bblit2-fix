@@ -580,6 +580,13 @@ static void test_ao_far(void) {
     float mid = ao_at(13000), ref = ao_at(9000);
     CHECK(ref > 0.3f && mid > 0.4f * ref && mid < 0.6f * ref);   // 13000, no meio do caminho: metade (o canto é o mesmo, maior)
 }
+static void test_pre_zfar(void) {   // revisão de 28/11: a profundidade certa só com as sombras de contato ligadas
+    CHECK(toon_pre_zfar(1, 1, 0, 65536) == 65536);           // ligadas: D/(longe - perto)
+    CHECK(toon_pre_zfar(1, 1, 100, 65536) == 65436);
+    CHECK(toon_pre_zfar(0, 1, 0, 65536) == 0);               // desligadas: a profundidade do GL, o traço como antes
+    CHECK(toon_pre_zfar(1, 0, 0, 65536) == 0);               // sem glOrtho
+    CHECK(toon_pre_zfar(1, 1, 500, 500) == 0);               // glOrtho sem profundidade
+}
 int main(void) {
     test_collect_classes(); test_collect_blend(); test_collect_state(); test_collect_viewports(); test_collect_cap(); test_collect_lists(); test_collect_translucent();
     test_edge(); test_radius(); test_gl_names();
@@ -589,7 +596,7 @@ int main(void) {
     test_normals_bowl(); test_normals_tube(); test_normals_missing(); test_normals_load();
     test_cam_view(); test_ao_radius(); test_ao_flat(); test_ao_corner(); test_ao_halo(); test_ao_sky(); test_ao_viewport();
     test_cam_view_y(); test_ao_radius_scale(); test_ao_sky_samples(); test_ao_rot(); test_ao_noisy_plane(); test_ao_flipped(); test_ao_golden();
-    test_ao_shallow_crease(); test_pre_depth(); test_pre_depth_granwich(); test_ao_far();
+    test_ao_shallow_crease(); test_pre_depth(); test_pre_depth_granwich(); test_ao_far(); test_pre_zfar();
     test_bounce_chroma(); test_bounce_same_color(); test_light_factor();
     toon_nwork_free(&NW);
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);

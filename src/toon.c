@@ -339,6 +339,9 @@ float toon_ao_ref(const float *depth01, int w, int h, int x, int y, const TOON_C
 }
 
 float toon_pre_dist(float z) { return z >= 0 ? z + 1 : -z; }
+float toon_pre_zfar(int ao_on, int has_ortho, double znear, double zfar) {
+    return ao_on && has_ortho && zfar > znear ? (float)(zfar - znear) : 0;
+}
 float toon_pre_depth01(const float D[3], const float w[3], float zfar) {
     float iD = w[0] / D[0] + w[1] / D[1] + w[2] / D[2];
     if (!(iD > 0)) return 1;
