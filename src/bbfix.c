@@ -3109,7 +3109,9 @@ static void pair_prepare(void) {
     double K = *(volatile float *)0x639eb4;
     if (!(K > 0)) K = 1;
     float sent = -*(volatile float *)0x639ebc;           // z que o cenário grava para ponto atrás da câmera
+    GLuint dtex = 0;                                     // debug: textura em uso no ponto de B (pares do HUD)
     for (int i = 0; i < nb; i++) {
+        if (B[i].op == GR_BIND && B[i].u[0] == GL_TEXTURE_2D) dtex = B[i].u[1];
         g_ip_a[i] = g_ip_tc[i] = g_ip_col[i] = -1; g_ip_why[i] = IP_W_OK;
         if (B[i].op == GR_VERTEX) g_ip_st.vtx++;
         if (B[i].op != GR_VERTEX || !B[i].u[2]) continue;
@@ -3123,6 +3125,13 @@ static void pair_prepare(void) {
         const float *a = A[j].p; float b[3] = { (float)B[i].d[0], (float)B[i].d[1], (float)B[i].d[2] };
         int spr = (B[i].u[1] & IP_K0_SPRITE) != 0;        // sprite: z de tela (0), interpola reto, sem "atrás da câmera"
         if (!spr && (ip_behind(a[2], sent) || ip_behind(b[2], sent))) { g_ip_st.behind++; g_ip_why[i] = IP_W_BEHIND; continue; }   // atrás da câmera: sai como em B
+        if (cfg.debug && spr && hud_tex_kind(dtex) != HUD_NONE) {   // diagnóstico do piscar: par de HUD que anda
+            static int nl; float dx = b[0] - a[0], dy = b[1] - a[1];
+            if (nl < 120 && dx * dx + dy * dy > 20 * 20) { nl++;
+                logf_("hud par: tex %u tipo %d local %06x oc %u n %u i %u | A %.0f,%.0f B %.0f,%.0f | salto %d",
+                      dtex, hud_tex_kind(dtex), B[i].u[1] & 0x7FFFFF, ((B[i].u[2] - 1) >> 28) & 15, ((B[i].u[2] - 1) >> 14) & 0x3FFF, (B[i].u[2] - 1) & 0x3FFF,
+                      a[0], a[1], b[0], b[1], ip_jump(a, b, K, cfg.fps_jump, spr)); }
+        }
         if (ip_jump(a, b, K, cfg.fps_jump, spr)) { g_ip_st.jump++; g_ip_why[i] = IP_W_JUMP; ip_map_put(&g_map_bad, bg0, bg1, 1); continue; }
         g_ip_a[i] = j;
     }
