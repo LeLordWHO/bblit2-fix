@@ -35,6 +35,7 @@
 #include "fx.h"
 #include "glnames.h"
 #include "cena.h"
+#include "diag.h"
 
 #define FIX_VERSION "0.15"
 
@@ -6596,6 +6597,31 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 static DWORD g_main_tid;
+// diagnóstico de travamento: endereço de código (de um módulo carregado), "modulo+deslocamento" e a memória
+static int diag_is_code(uint32_t v, void *ctx) {
+    (void)ctx; HMODULE m = NULL;
+    return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)v, &m) && m;
+}
+static void diag_modoff(DWORD a, char *buf, size_t n) {
+    HMODULE m = NULL; char p[MAX_PATH] = "?";
+    if (a && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)a, &m) && m)
+        GetModuleFileNameA(m, p, sizeof p);
+    const char *b = strrchr(p, '\\');
+    if (m) snprintf(buf, n, "%s+%lx", b ? b + 1 : p, (unsigned long)(a - (DWORD)(uintptr_t)m));
+    else snprintf(buf, n, "%08lx", (unsigned long)a);
+}
+static void diag_mem(char *buf, size_t n) {
+    MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms);
+    SIZE_T big = 0; MEMORY_BASIC_INFORMATION mi; BYTE *p = (BYTE *)0x10000;
+    while (VirtualQuery(p, &mi, sizeof mi) == sizeof mi) {
+        if (mi.State == MEM_FREE && mi.RegionSize > big) big = mi.RegionSize;
+        BYTE *q = (BYTE *)mi.BaseAddress + mi.RegionSize;
+        if (q <= p) break;
+        p = q;
+    }
+    snprintf(buf, n, "enderecos usados %lu MB de %lu, maior bloco livre %lu MB",
+             (unsigned long)((ms.ullTotalVirtual - ms.ullAvailVirtual) >> 20), (unsigned long)(ms.ullTotalVirtual >> 20), (unsigned long)(big >> 20));
+}
 static DWORD WINAPI heartbeat(LPVOID p) {
     (void)p;
     HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, g_main_tid);
@@ -6608,6 +6634,42 @@ static DWORD WINAPI heartbeat(LPVOID p) {
             ResumeThread(th);
         }
         logf_("vivo: quadros %ld, janela %p, eip da thread principal %08lx", g_frames, (void *)g_hwnd, eip);
+    }
+    // depois da abertura, vigia a sessão toda: jogo parado (nenhum quadro novo) anota onde a thread principal está,
+    // e a cada 2 minutos anota a memória (o jogo é de 32 bits, sem LAA: 2 GB de endereços)
+    long last = g_frames; int stalled = 0, reports = 0;
+    for (unsigned tick = 1; th; tick++) {
+        Sleep(1000);
+        long f = g_frames;
+        if (f > 0 && f == last) stalled++; else { stalled = 0; last = f; }
+        if (!stalled && tick % 120 == 0) { char m[160]; diag_mem(m, sizeof m); logf_("memoria: %s", m); }
+        if (!stalled || !diag_stall_report(stalled) || reports >= 20) continue;
+        reports++;
+        CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_FULL;
+        uint32_t stk[512]; int ns = 0, got = 0;
+        if (SuspendThread(th) != (DWORD)-1) {             // só copia com a thread parada: nada de log nem malloc aqui
+            if (GetThreadContext(th, &c)) {
+                got = 1;
+                MEMORY_BASIC_INFORMATION mi;
+                if (VirtualQuery((LPCVOID)(uintptr_t)c.Esp, &mi, sizeof mi) && mi.State == MEM_COMMIT) {
+                    size_t room = ((BYTE *)mi.BaseAddress + mi.RegionSize - (BYTE *)(uintptr_t)c.Esp) / 4;
+                    ns = room < 512 ? (int)room : 512;
+                    memcpy(stk, (const void *)(uintptr_t)c.Esp, (size_t)ns * 4);
+                }
+            }
+            ResumeThread(th);
+        }
+        char m[160], where[MAX_PATH + 16]; diag_mem(m, sizeof m);
+        diag_modoff(got ? c.Eip : 0, where, sizeof where);
+        logf_("parado ha %d s (quadros %ld): eip %s | eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx | %s",
+              stalled, f, where, c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.Ebp, c.Esp, m);
+        uint32_t ra[14]; int nr = diag_ret_addrs(stk, ns, diag_is_code, NULL, ra, 14);
+        char line[1400]; size_t at = 0; line[0] = 0;
+        for (int i = 0; i < nr && at < sizeof line - 80; i++) {
+            char one[MAX_PATH + 16]; diag_modoff(ra[i], one, sizeof one);
+            at += (size_t)snprintf(line + at, sizeof line - at, "%s%s", i ? ", " : "", one);
+        }
+        logf_("  pilha: %s", nr ? line : "(nada)");
     }
     if (th) CloseHandle(th);
     return 0;
