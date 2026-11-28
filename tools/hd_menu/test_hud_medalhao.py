@@ -305,3 +305,17 @@ def test_power_frame_texture():                 # moldura do poder: fina, sem di
         assert stub[3] > 200 and stub[2] > stub[0] + 100                       # ponta azul
         opq = row[row[:, 3] > 200]                                              # borda cortada sob o medalhão é semitransparente
         assert not any(np.abs(opq[:, :3].astype(int) - _hex(hm.COL['groove'])).max(1) <= 12)   # sem divisórias
+
+
+def test_power_frame_full_reaches_end():         # poder cheio: o preenchimento do jogo chega ao fim do vazio, como na vida
+    for h, info in hm.SIL.items():
+        right = info['side'] == 'right'
+        fr, pf = hm.frame_texture(info, mirror=right), hm.power_frame_texture(info, mirror=right)
+        y_life = int(round((info['fill'][2] + info['fill'][3]) / 2 * 4))
+        y_pow = y_life + int(round(hm.power_place(info) * info['h'] * 4))
+        def empty(row):
+            m = (np.abs(row[:, :3].astype(int) - _hex(hm.COL['empty'])).max(1) <= 12) & (row[:, 3] > 200)
+            return np.nonzero(m)[0]
+        le, pe = empty(fr[y_life]), empty(pf[y_pow])
+        end_l, end_p = (le[0], pe[0]) if right else (le[-1], pe[-1])           # ponta de fora do vazio
+        assert abs(int(end_p) - int(end_l)) <= 1

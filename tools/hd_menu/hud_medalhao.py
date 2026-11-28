@@ -214,7 +214,8 @@ def power_place(info):
 
 def power_frame_texture(info, mirror=False):
     """moldura da barra do poder (mesmo tamanho e mesmo quad alargado da moldura nova da silhueta): cápsula fina com
-    a borda da vida, POWER_DY_PX abaixo dela, sem divisórias; a ponta de fora termina onde a da vida termina. O
+    a borda da vida, POWER_DY_PX abaixo dela, sem divisórias; o vazio termina onde o da vida termina (a ponta redonda,
+    mais fina, acaba uns 4 px antes da da vida: esticar o vazio deixava o poder cheio com um resto escuro). O
     interior, de baixo do medalhão até o começo da faixa do jogo, já vem azul (a ponta azul): a faixa do jogo começa
     no mesmo x da vida, e ali o medalhão já recuou. mirror não muda nada (sem divisórias); fica pela simetria."""
     g = _frame_axes(info)
@@ -222,7 +223,7 @@ def power_frame_texture(info, mirror=False):
     ymid = g['ymid'] + POWER_DY_PX
     bh = POWER_H * BAR_H
     hh = bh / 2 + 1
-    f1 = g['f1'] + (g['hh'] - hh)                            # ponta de fora redonda acaba onde a da vida acaba
+    f1 = g['f1']                                             # vazio acaba onde o da vida acaba: poder cheio o enche todo
     rgb = np.zeros((h, w, 3)); a = np.zeros((h, w))
     _layer(rgb, a, _capsule(g, ymid, hh, f1, BW + BW_OUT), _rgb('outline'), w, h)
     t = (Y - (ymid - hh - BW)) / (2 * (hh + BW))
