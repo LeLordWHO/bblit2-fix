@@ -3994,20 +3994,30 @@ static const struct { DWORD slot, fn; } g_prims[] = {
     { 0x4d0738, 0x41d2f0 }, { 0x4d073c, 0x41d540 }, { 0x4d0740, 0x41d720 }, { 0x4d0780, 0x41d920 },
     { 0x63c098, 0x420450 }, { 0, 0x427be0 } };   // o último é a chamada direta de 0x4281a3
 #define PRIM_N ((int)(sizeof g_prims / sizeof *g_prims))
-static void tag_sprite(DWORD site, DWORD before, DWORD after) {
+// 0x464bb4 (0x464ab0, sprites de objetos, o HUD todo): o 2º argumento da primitiva é o nó do objeto, estável entre
+// ticks. A chave usa o nó em vez da ocorrência: quando uma peça do HUD pisca (some num tick), as outras não trocam de
+// par (antes o preenchimento casava com a silhueta e os quadros extras o esticavam até o tamanho dela)
+#define TAG_SITE_NODE 0x464bb4u
+static void tag_sprite(DWORD site, DWORD before, DWORD after, DWORD node) {
     if (!g_tag_on || after <= before || after - before > 0x3FFF) return;
     DWORD n = after - before, oc = tag_occ(site);
+    int by_node = site == TAG_SITE_NODE && node >= 0x10000;
     g_tag_cur_cls = TOON_CLS_SPRITE;
-    for (DWORD i = 0; i < n; i++) { unsigned k0, k1; ip_sprite_key(site, oc, n, i, &k0, &k1); tag_slot(before + i, k0, k1); }
+    for (DWORD i = 0; i < n; i++) {
+        unsigned k0, k1;
+        if (by_node) ip_sprite_key_id(site, node, n, i, &k0, &k1); else ip_sprite_key(site, oc, n, i, &k0, &k1);
+        tag_slot(before + i, k0, k1);
+    }
 }
-void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before) { tag_sprite(site, before, G_POOL_USED); }
+void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before, DWORD arg1) { tag_sprite(site, before, G_POOL_USED, arg1); }
 // Invólucro em assembly: guarda o contador, copia os 4 argumentos para a própria pilha (só lê os do jogo: em C o
 // compilador pode reescrever as posições dos argumentos, que para quem passa 2 ou 3 são variáveis do jogo), chama a
-// primitiva, marca as posições novas com o endereço de retorno como local da chamada e devolve eax da primitiva.
+// primitiva, marca as posições novas com o endereço de retorno como local da chamada (e o 2º argumento do jogo, o nó
+// do objeto em 0x464bb4) e devolve eax da primitiva.
 #define PRIM_STUB(k, fn) ".globl _bbfix_prim_" #k "\n_bbfix_prim_" #k ":\n" \
     "\tpushl 0x4d084c\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n" \
     "\tmovl $" #fn ", %eax\n\tcall *%eax\n\taddl $16, %esp\n" \
-    "\tpushl %eax\n\tpushl 4(%esp)\n\tpushl 12(%esp)\n\tcall _bbfix_tag_sprite_now\n\taddl $8, %esp\n" \
+    "\tpushl %eax\n\tpushl 16(%esp)\n\tpushl 8(%esp)\n\tpushl 16(%esp)\n\tcall _bbfix_tag_sprite_now\n\taddl $12, %esp\n" \
     "\tpopl %eax\n\taddl $4, %esp\n\tret\n"
 __asm__(".text\n" PRIM_STUB(0, 0x41c5b0) PRIM_STUB(1, 0x41ca80) PRIM_STUB(2, 0x41c820) PRIM_STUB(3, 0x41cf40)
         PRIM_STUB(4, 0x41d2f0) PRIM_STUB(5, 0x41d540) PRIM_STUB(6, 0x41d720) PRIM_STUB(7, 0x41d920)
