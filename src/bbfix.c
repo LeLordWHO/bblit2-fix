@@ -36,6 +36,7 @@
 #include "glnames.h"
 #include "cena.h"
 #include "diag.h"
+#include "nodepool.h"
 
 #define FIX_VERSION "0.15"
 
@@ -7246,6 +7247,40 @@ static void mc_frame_end(void) {
 static void __cdecl txt_hook(const DWORD *sp) {
     if (cfg.center_menus && sp[2]) mc_text((BYTE *)sp[2]);
 }
+// ---------------------------------------------------------------- pool de nós do jogo (travamento em VICA01)
+// Cada fase dimensiona o pool de nós de 0x78 bytes (cabeçalho + 5; VICA01 = 605) para o alcance original dos
+// objetos. Com object_distance acima de 100%, mais objetos ficam ativos ao mesmo tempo e o pool enche; aí o pedido
+// de nó (0x460970) devolve 0 e o interpretador do jogo trava num "jmp $" (0x469142..0x469158). Logo depois que o
+// carregador da fase prepara o pool (0x4365e4: call 0x460880), o mod entrega um pool maior. Só o carregador e o
+// alocador leem a base e a quantidade (0x4d28c4/0x4d28c8); os nós são liberados pelo próprio ponteiro. Com nós
+// sobrando, nada muda no jogo: a diferença só existe quando o original travaria.
+static BYTE *g_node_pool;
+static void __cdecl node_pool_swap(void) {
+    short cnt = *(volatile short *)0x4d28c8;
+    int want = nodepool_target(cnt);
+    if (want <= cnt) return;
+    if (!g_node_pool) {
+        g_node_pool = VirtualAlloc(NULL, (SIZE_T)NODEPOOL_MAX * NODEPOOL_STRIDE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_node_pool) { logf_("nos do jogo: sem memoria para o pool maior, fica o da fase (%d)", cnt); return; }
+    }
+    nodepool_init(g_node_pool, want, NODEPOOL_STRIDE);
+    *(volatile DWORD *)0x4d28c4 = (DWORD)(ULONG_PTR)g_node_pool;
+    *(volatile short *)0x4d28c8 = (short)want;
+    logf_("nos do jogo: a fase pediu %d, o mod deu %d", cnt, want);
+}
+static void install_node_pool(void) {
+    static const BYTE e0[] = { 0xe8, 0x97, 0xa2, 0x02, 0x00,                 // 0x4365e4: call 0x460880 (prepara o pool)
+                               0x0f, 0xbf, 0x05, 0x70, 0x54, 0x4d, 0x00 };    // 0x4365e9: movsx eax, word [0x4d5470]
+    if (memcmp((void *)0x4365e4, e0, sizeof e0)) { logf_("nos do jogo: bytes inesperados em 0x4365e4, pool da fase sem mudar"); return; }
+    BYTE *s0 = stub_mem(64), *q = s0;
+    if (!s0) { logf_("nos do jogo: sem memoria para o gancho, pool da fase sem mudar"); return; }
+    *q++ = 0x60;                                                              // pushad
+    *q++ = 0xe8; *(DWORD *)q = (DWORD)node_pool_swap - (DWORD)(q + 4); q += 4;   // call node_pool_swap
+    *q++ = 0x61;                                                              // popad
+    memcpy(q, e0 + 5, 7); q += 7;                                             // movsx eax, word [0x4d5470]
+    put_jmp(q, (void *)0x4365f0);
+    write_site(0x4365e9, e0 + 5, 7, s0, "nos do jogo (pool maior)");
+}
 static void install_text_hook(void) {
     if (!cfg.center_menus) return;
     static const BYTE e0[] = { 0x81, 0xec, 0xcc, 0x00, 0x00, 0x00 };   // 0x466ce0: sub esp, 0xcc (função de texto)
@@ -7515,6 +7550,7 @@ static void init(HMODULE self) {
     install_widescreen();
     install_draw_distance();
     install_object_hooks();
+    install_node_pool();
     hd_load_list();
     cena_load_index();
     {   char d[MAX_PATH]; snprintf(d, sizeof d, "%s\\hd", g_dir); DWORD at = GetFileAttributesA(d);
