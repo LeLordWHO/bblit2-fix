@@ -103,10 +103,11 @@ static void test_widen(void) {   // limites de tela do jogo { x mín, x máx, y 
     CHECK(o[0] == b[0] && o[1] == b[1] && o[2] == b[2] && o[3] == b[3]);
 }
 
-// HUD (0.15.1): todas as peças do HUD saem do mesmo local (0x464bb4) e a ocorrência muda quando uma pisca. Com o
-// nó do jogo (2º argumento da primitiva) na chave, a peça que some não empurra as outras.
+// HUD (0.15.1): todas as peças do HUD saem do mesmo local (0x464bb4) e a ocorrência muda quando uma pisca. Com a
+// peça do jogo (1º argumento da primitiva: nó de 0x78 bytes + 8) na chave, a peça que some não empurra as outras.
 static void test_sprite_key_id(void) {
-    const unsigned site = 0x464bb4, FILL = 0x0e93a57c, SIL = 0x0e93a5f4, WATCH = 0x0e93a66c;   // nós de 0x78 bytes
+    const unsigned site = 0x464bb4, NODE = 0x0e93a578;                       // nós vizinhos do pool: 0x78 bytes
+    const unsigned FILL = NODE + 8, SIL = NODE + 0x78 + 8, WATCH = NODE + 2 * 0x78 + 8;
     unsigned a0, a1, b0, b1;
     // tick A: preenchimento (oc 0), silhueta (oc 1), relógio (oc 2); tick B: preenchimento piscando (não desenhado)
     ip_sprite_key(site, 0, 4, 1, &a0, &a1);                 // A: preenchimento pela ocorrência
