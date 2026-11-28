@@ -1,6 +1,7 @@
 """ferramentas da pasta C:\\IA: o ampliador e o redesenho, com modelos falsos (os reais só existem no PC do Night)"""
 import os, sys
 import numpy as np
+import pytest
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ferramentas'))
@@ -63,6 +64,72 @@ def test_um_arquivo_ruim_nao_para_os_outros(tmp_path, capsys):
 def test_sem_arquivos_mostra_o_uso(capsys):
     assert ampliar.main([], sessao=SessaoFalsa()) == 2
     assert 'Uso' in capsys.readouterr().out
+
+
+def test_acha_o_ampliador_da_placa():
+    """na pasta C:\\IA o esrgan_torch.py fica ao lado; no repositório, em tools/hd_menu"""
+    m = ampliar._modulo_gpu()
+    assert m is not None and callable(m.sessao_gpu)
+
+
+def test_abrir_sessao_prefere_a_placa(tmp_path, monkeypatch, capsys):
+    class Placa:
+        nome = 'placa de vídeo (teste)'
+
+    pedidos = []
+    monkeypatch.setenv('IA_AMPLIADORES', str(tmp_path))
+    monkeypatch.setattr(ampliar, '_sessao_gpu', lambda pasta: pedidos.append(pasta) or Placa())
+    assert isinstance(ampliar.abrir_sessao(), Placa)
+    assert pedidos == [str(tmp_path)]
+    assert 'placa de vídeo (teste)' in capsys.readouterr().out
+
+
+def test_abrir_sessao_sem_placa_usa_o_processador(tmp_path, monkeypatch, capsys):
+    onnx = pytest.importorskip('onnx')
+    pytest.importorskip('onnxruntime')
+    from onnx import helper, TensorProto
+    g = helper.make_graph([helper.make_node('Identity', ['input'], ['output'])], 'id',
+                          [helper.make_tensor_value_info('input', TensorProto.FLOAT, [1, 3, None, None])],
+                          [helper.make_tensor_value_info('output', TensorProto.FLOAT, [1, 3, None, None])])
+    m = helper.make_model(g, opset_imports=[helper.make_opsetid('', 13)])
+    m.ir_version = 8
+    onnx.save(m, str(tmp_path / 'anime6b.onnx'))
+    monkeypatch.setenv('IA_AMPLIADORES', str(tmp_path))
+    monkeypatch.setattr(ampliar, '_sessao_gpu', lambda pasta: None)
+    s = ampliar.abrir_sessao()
+    assert s.get_providers() == ['CPUExecutionProvider']
+    assert 'processador' in capsys.readouterr().out
+
+
+class _Placa:
+    nome = 'placa de vídeo (teste)'
+
+    def __init__(self, saida=None, erro=None):
+        self.saida, self.erro = saida, erro
+
+    def run(self, _, entrada):
+        if self.erro:
+            raise self.erro
+        x = entrada['input']
+        return [self.saida if self.saida is not None else np.repeat(np.repeat(x, 4, axis=2), 4, axis=3)]
+
+
+def test_testar_ampliador_na_placa_ok():
+    import testar
+    ok, txt = testar.ampliador_na_placa('pasta', abrir=lambda p: _Placa())
+    assert ok and 'placa de vídeo (teste)' in txt
+
+
+def test_testar_ampliador_sem_placa_explica():
+    import testar
+    ok, txt = testar.ampliador_na_placa('C:\\IA\\modelos\\ampliadores', abrir=lambda p: None)
+    assert not ok and 'montar_ia.bat' in txt
+
+
+def test_testar_ampliador_que_falha_ou_erra_o_tamanho():
+    import testar
+    assert not testar.ampliador_na_placa('p', abrir=lambda p: _Placa(erro=RuntimeError('sem memória')))[0]
+    assert not testar.ampliador_na_placa('p', abrir=lambda p: _Placa(saida=np.zeros((1, 3, 8, 8), np.float32)))[0]
 
 
 class PipeFalso:

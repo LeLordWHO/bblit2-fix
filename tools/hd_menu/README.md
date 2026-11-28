@@ -18,6 +18,8 @@ python make_pack.py "C:\Jogos\BBLIT2\data" "C:\Jogos\BBLIT2\bin"
 
 Na primeira vez o script baixa o modelo (18 MB) do GitHub do Real-ESRGAN e converte para ONNX na pasta `cache`. Leva uns 5 minutos na CPU e ocupa cerca de 100 MB.
 
+Se o Python tiver o PyTorch com CUDA (placa NVIDIA), a ampliação roda na placa de vídeo (`esrgan_torch.py`, o mesmo modelo, com o mesmo resultado) e fica bem mais rápida; sem ele, roda no processador pelo onnxruntime, como sempre. O script diz qual dos dois está usando.
+
 Arquivos gerados:
 
 | Arquivo | O que é |

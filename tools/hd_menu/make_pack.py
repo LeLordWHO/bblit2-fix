@@ -16,13 +16,19 @@ from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from recolor import make_recolor, ring_model, radius, fill_profile, BIN
 
-MODEL_URL = 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth'
+import esrgan_torch
+from esrgan_torch import MODEL_URL
 
 def get_session(cache):
+    """Real-ESRGAN na placa de vídeo (PyTorch com CUDA, se houver) ou no processador (onnxruntime), mesma interface"""
+    s = esrgan_torch.sessao_gpu(cache, baixar=True)
+    if s is not None:
+        print('Real-ESRGAN na %s' % s.nome, flush=True)
+        return s
     import onnxruntime as ort
     onnx_path = os.path.join(cache, 'anime6b.onnx')
     if not os.path.exists(onnx_path):
-        pth = os.path.join(cache, 'RealESRGAN_x4plus_anime_6B.pth')
+        pth = os.path.join(cache, esrgan_torch.PTH)
         if not os.path.exists(pth):
             print('baixando o modelo do Real-ESRGAN...'); urllib.request.urlretrieve(MODEL_URL, pth)
         import subprocess
