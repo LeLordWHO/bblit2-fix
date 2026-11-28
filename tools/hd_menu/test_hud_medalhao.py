@@ -253,3 +253,22 @@ def test_fill_edge_keeps_colour():             # o preenchimento já guarda a co
     full = row[(row[:, 3] == 255)]
     if part.any():
         assert row[part][:, :3].astype(int).max() <= full[:, :3].astype(int).max() + 2
+
+
+def test_power_fill_texture():                  # barra do poder (0.15.1): azul, sem divisórias, faixa de 3/4 no meio
+    for mir in (False, True):
+        im = hm.power_fill_texture(mir)
+        assert im.shape == (32, 512, 4)
+        a = im[..., 3]
+        rows = np.nonzero(a[:, 256] > 128)[0]                     # faixa opaca no meio da barra
+        vis = hm.BAR_H / hm.FILL_QH * 32                           # linhas visíveis do quad (3/4 de cima)
+        assert abs(len(rows) - hm.POWER_H * vis) <= 2             # 3/4 da altura visível
+        assert abs((rows[0] + rows[-1]) / 2 - vis / 2) <= 1.5     # centrada na parte visível
+        assert a[0, 256] == 0 and a[31, 256] == 0                  # transparente em cima e embaixo
+        mid = int((rows[0] + rows[-1]) / 2) + 2                    # abaixo do brilho
+        x0, x1 = int(hm.U0 * 512) + 4, int(hm.U1 * 512) - 4
+        near, far = (x1, x0) if mir else (x0, x1)                  # ponta do medalhão
+        assert im[mid, near, 2] > im[mid, near, 0] + 100           # azul
+        assert im[mid, far, 1] > im[mid, near, 1] + 60             # clareia para ciano na ponta de fora
+        g = im[mid, x0:x1, :3].astype(int).sum(1)
+        assert np.all(np.abs(np.diff(g)) < 12)                     # sem divisórias: degradê contínuo

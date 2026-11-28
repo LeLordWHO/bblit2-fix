@@ -47,6 +47,11 @@ MEDAL_IN = -0.02        # borda do medalhão em relação à ponta do preenchime
 DIV_SLANT = 0.20        # inclinação das divisórias ("/": topo para a direita)
 BW, BW_OUT = 6.0, 3.0   # borda dourada e contorno escuro da barra (px da tela)
 SS = 4                  # amostras por eixo em cada texel
+# barra do poder (0.15.1): azul A1 da ponta do medalhão à de fora, faixa de 3/4 da altura visível da vida, 54 px (1440)
+# abaixo da linha da vida (9 unidades da base x 6 px)
+POWER_L, POWER_R = np.array([20.0, 70, 200]), np.array([110.0, 215, 255])
+POWER_H = 0.75
+POWER_DY_PX = 54.0
 
 
 def _rgb(name):
@@ -177,6 +182,29 @@ def fill_texture(mirror=False):
     col = np.where(div[..., None], _rgb('fill_div'), col)
     rgb = _down(col, w, h)
     return _to_rgba(rgb, _down(Y < BAR_H, w, h), premul=False)
+
+
+
+def power_fill_texture(mirror=False):
+    """preenchimento da barra do poder (512x32 = 4x 128x8, mesma faixa U0..U1 do da vida): degradê azul (POWER_L na
+    ponta do medalhão -> POWER_R), brilho em cima e sem divisórias. Só uma faixa de POWER_H da altura visível, no meio
+    dela, é opaca: a barra fica mais fina sem o mod mexer na geometria. mirror: azul escuro à direita (Taz)."""
+    w, h = 512, 32
+    X, Y = _grid(w, h, 1.0, 1.0)
+    X = (X / w - U0) / (U1 - U0) * BAR_W
+    Y = Y / h * FILL_QH
+    s = X / BAR_W
+    if mirror:
+        s = 1 - s
+    t = np.clip(s, 0, 1)[..., None]
+    col = POWER_L * (1 - t) + POWER_R * t
+    bh = POWER_H * BAR_H
+    tb = (Y - (BAR_H - bh) / 2) / bh                      # 0 em cima da faixa, 1 embaixo
+    sh = np.clip(1 - np.abs(tb - 0.22) / 0.12, 0, 1) * 0.45
+    col = col * (1 - sh[..., None]) + _rgb('shine') * sh[..., None]
+    col = col * (1 - 0.18 * np.clip((tb - 0.75) / 0.25, 0, 1))[..., None]
+    rgb = _down(col, w, h)
+    return _to_rgba(rgb, _down((tb >= 0) & (tb < 1), w, h), premul=False)
 
 
 # ---------------------------------------------------------------- medalhão
