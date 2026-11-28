@@ -1,0 +1,10231 @@
+{
+ "modelo": {
+  "fiel": "RealESRGAN_x4plus_anime_6B",
+  "klein": "black-forest-labs/FLUX.2-klein-4B"
+ },
+ "pedido": "Redraw this low-resolution game texture at high resolution as a crisp hand-painted cartoon texture. This is a texture map: every element must stay exactly where it is in the input, with the same size and shape. Do not add frames, borders, objects, branches, trunks, sky or anything that is not in the input, and do not remove anything. Keep the same colors and brightness as the input{pal}. Only add fine surface detail and clean sharp edges. The texture shows {what}.",
+ "texturas": {
+  "00194670deb140a4": {
+   "cores": false,
+   "descricao": "a round spider web drawn in dark brown on a light brown wooden surface, seamless",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 1588674724,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "0046662713ca5455": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 332026965,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "00b17b9f9fa5a6db": {
+   "cores": false,
+   "descricao": "a glowing white starburst with spiky rays fading to grey, on a solid black background",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 530949852,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "02024eb99bac8a75": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs with pale blue-grey shading",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 464292469,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "021219ac762ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1982783085,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "repete"
+   ]
+  },
+  "0259a2a92e8419b3": {
+   "cores": false,
+   "descricao": "dark grey and black jagged volcanic rocks with deep red glowing cracks between them",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 780409267,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "027fc7943257bd34": {
+   "cores": false,
+   "descricao": "an oval light blue glass pane in an ornate golden frame with orange decorations and two round knobs on top",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 844610868,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "028992adc78ec90f": {
+   "cores": false,
+   "descricao": "a cartoon eye on flat peach skin: a white eyeball with a black pupil looking down to the left and a dark curved eyebrow above it",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1200539919,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "02ef04917b6eba32": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with horizontal bands of geometric ornaments, seamless",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 2070854194,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "0359eaceaac802a3": {
+   "cores": false,
+   "descricao": "a square grey metal plate with a darker recessed square in the middle and round rivets along all four edges",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 717750947,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "0444c633aacbdca6": {
+   "cores": false,
+   "descricao": "a pile of glowing orange and yellow embers at the bottom of a dark grey stone wall, with small yellow sparks rising",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "brasas_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 718003366,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "animada"
+   ]
+  },
+  "04a2b0672a30059a": {
+   "cores": false,
+   "descricao": "clusters of round dark blue-violet pebbles on grey stone ground, seamless",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 707790234,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "04e4b4492afc1e9e": {
+   "cores": false,
+   "descricao": "rows of dark grey slate tiles stacked in horizontal courses, like a roof, seamless",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 721165982,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "05a22aade3470c96": {
+   "cores": false,
+   "descricao": "a grey wisp of smoke curling upwards, on a solid black background",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1665600663,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "064cad00192500f2": {
+   "cores": false,
+   "descricao": "a cartoon animal ear with a pink inside and brown fur on the left, next to dark brown spiky fur on the right",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 421855474,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "065598b12e6d1ea1": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 778903201,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "07898d04e716c047": {
+   "cores": false,
+   "descricao": "dark brown wood with a few darker grain lines",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1729544263,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "07d6af6aa771d8ed": {
+   "cores": false,
+   "descricao": "a grey stone wall with darker cracks and a strip of green grass along the bottom edge",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 661772525,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "0834812f0872e70b": {
+   "cores": false,
+   "descricao": "large grey stone blocks in a wall with rounded edges and dark joints",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 141747979,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "083b83e14b553515": {
+   "cores": false,
+   "descricao": "horizontal grey ridged bands with light and dark stripes, like corrugated metal",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 1263875349,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "08547787f4d8daa3": {
+   "cores": false,
+   "descricao": "a dark grey and black lumpy rock surface",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 1960368803,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "085d3be2ddd30bfc": {
+   "cores": false,
+   "descricao": "an oval mantel clock with a white dial, roman numerals and a dark red-brown rim, standing on a red-brown wooden shelf at the bottom, on a pale grey wall, with a red-brown strip along the top edge",
+   "escolha": "klein_cor",
+   "grupo": null,
+   "nota": "",
+   "semente": 1004,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "08918bf756ee3d05": {
+   "cores": false,
+   "descricao": "",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1458453765,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "08adefdee55fdcef": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1700781295,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "08afd85f9307e2fc": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 319283964,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "08e14f3c8f7d9c69": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 259890281,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "08ebdcdd3a8a805a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 982155354,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "09195b2f13a74519": {
+   "cores": false,
+   "descricao": "a cartoon eye on dark brown fur: a white eyeball with a large black pupil and a thick black outline",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 329729305,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "093ddec3cde4fe7a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1306852986,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "0942064d5a895527": {
+   "cores": false,
+   "descricao": "a shiny golden-brown ball in the middle of a red disc",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1518949671,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "09b3d2b75d230273": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1562575475,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "0a02e4fcab0a19f2": {
+   "cores": false,
+   "descricao": "a dark blue wrought-iron ornament of curling spirals inside a quarter circle, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 722082291,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "0ad0f1d12737d4cd": {
+   "cores": false,
+   "descricao": "dark grey wooden planks with vertical grain and a darker horizontal shadow across the middle",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 657970381,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "0b7bd1f41a91ab92": {
+   "cores": false,
+   "descricao": "a beige carved stone surface with a curved groove and a small dark spiral hole",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 445754258,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "0b955c5d13f723e6": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 334963686,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "0c7829bbb09bdeee": {
+   "cores": false,
+   "descricao": "a soft white puff of smoke, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 815521519,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "0ca1bafe269645f0": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 647382512,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "0d9c7ae234f8dde0": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 888724960,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "0dabf96cbd76b1ec": {
+   "cores": false,
+   "descricao": "the face of an olive-yellow wooden crate: a flat frame with mitered corners around three vertical planks with dark wood grain lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1003,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "0dbac0acf2b79801": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1924634625,
+   "tam": [
+    32,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "0dd440e8f0784c48": {
+   "cores": false,
+   "descricao": "a black spiky splat, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1886932041,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "0de2390ee1360020": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1630928928,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "0ea598d90f0c6a3a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 252471866,
+   "tam": [
+    4,
+    64
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "alfa"
+   ]
+  },
+  "0f25b55d0d6fe114": {
+   "cores": false,
+   "descricao": "a grey stone wall of irregular rounded stones with dark cracks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 225435924,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "0f3845a5a1e6fdd5": {
+   "cores": false,
+   "descricao": "a pile of glowing orange and yellow embers at the bottom of a dark grey stone wall, with small yellow sparks rising",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "brasas_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 568786389,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "animada"
+   ]
+  },
+  "0f6691cd293f3ae7": {
+   "cores": false,
+   "descricao": "grey wooden planks running horizontally with dark grain lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 692009703,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "0f6bc74aae9e55c7": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 782128583,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "0fca7676dd672d03": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs with pale blue-grey shading",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1567042819,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "10d38aa5f2482122": {
+   "cores": false,
+   "descricao": "light grey rounded stone slabs, a seamless ground texture",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1001,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "10fccdddbe58f6cd": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1046017741,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "112886af61925447": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with a row of greek-key spirals",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1636979783,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "1235bdc0a11f4249": {
+   "cores": false,
+   "descricao": "a carved grey triangle pointing down on grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 555696713,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "149112ce0c678593": {
+   "cores": false,
+   "descricao": "grey rounded stones in a wall with a thin strip of dark green grass along the bottom edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 208110995,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "15871e5f2b8b399e": {
+   "cores": false,
+   "descricao": "grey rock with dark green leaves hanging over the top left corner",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 730544542,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "1595ebe7866a33c5": {
+   "cores": false,
+   "descricao": "a dark navy wrought-iron fence of vertical bars with round knobs, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 107623366,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "15a82a5a80d2c34c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 13812556,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "15b747563cc4b642": {
+   "cores": false,
+   "descricao": "a window with four white glass panes in a dark trapezoid frame, on black",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1019524674,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "15e914eb6c61d505": {
+   "cores": false,
+   "descricao": "a grey stone surface with faint carved leaf shapes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1818350853,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "161414778ac18e35": {
+   "cores": false,
+   "descricao": "a flat light grey-beige plaster surface with subtle speckles",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 180457013,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "167b02700f4c8157": {
+   "cores": false,
+   "descricao": "grey rounded cobblestones with a carved vertical stone column along the right edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 256672087,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "16ab2808f76d486d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2003650669,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "172aa051bc8e23d0": {
+   "cores": false,
+   "descricao": "groups of pale grey-green round shapes on dark teal-green water, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1015948240,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "17412e6f4fe9073d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1340671805,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "18738f6f926d486d": {
+   "cores": false,
+   "descricao": "a black spiky splash with a small glowing white center, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 309151854,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "188f3fba63ce4ff4": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 5 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1674465269,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "1902f2bafdc539c4": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2110077380,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1a4c5afcbce75124": {
+   "cores": false,
+   "descricao": "a dark grey curled shape like a snail shell, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1021792549,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1a79bcd01047c2c4": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with a row of greek-key spirals",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 273138372,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "1a856df49434f025": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 339013669,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "1b0851cb5b30b3d1": {
+   "cores": false,
+   "descricao": "a single red and orange cartoon flame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1529918417,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1c32771154e8e5c9": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1424549321,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1c575704c9e86c12": {
+   "cores": false,
+   "descricao": "three tall green pointed bushes side by side, with a small yellow-brown shape at the bottom right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1239968786,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1ca58d5952887e11": {
+   "cores": false,
+   "descricao": "a light grey tile with thin yellow lines on two edges, a small blue-violet postage stamp and wavy postmark lines, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1384676881,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "1d71940a1718f10e": {
+   "cores": false,
+   "descricao": "a grey wooden crate face: a flat frame around vertical planks with dark grain lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 387510542,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "1d76ef9c7ca4d3c8": {
+   "cores": false,
+   "descricao": "a cartoon eye on black: a white eyeball, a curved black eyebrow above and a small orange spot at the bottom right",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 2091176904,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "1d8e9ed0f739f165": {
+   "cores": false,
+   "descricao": "a flat medium grey stone surface with faint darker streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2000286053,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "1d9585d99853461c": {
+   "cores": false,
+   "descricao": "a dark grey spiky splash with a pale center, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 408110621,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1db3077ceeee521c": {
+   "cores": false,
+   "descricao": "a grey stone panel with four square blue-violet tiles separated by a grey cross",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1861112348,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "1dbc6dbfca77683d": {
+   "cores": false,
+   "descricao": "dark grey rocks with a round boulder in the middle",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1249339453,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "1dc0d130aa11e3c3": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 705815491,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "1dced7852458a8d1": {
+   "cores": false,
+   "descricao": "thin horizontal grey and white stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 609790161,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1de609ff7b1a37e1": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2065315809,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "1e14b09b0b15e9b8": {
+   "cores": false,
+   "descricao": "a flat grey stone strip with fine speckles",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 185985464,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "1e1680828e44fffe": {
+   "cores": false,
+   "descricao": "a light cyan puddle with a ragged red-pink border, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 239403007,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1e27dcced86a9eac": {
+   "cores": false,
+   "descricao": "dark green vines hanging over brown-grey rock",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1483382444,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1e80583ed8425e5e": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1480744542,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "1e84bc7b95e42cca": {
+   "cores": false,
+   "descricao": "a spray of dark blue and black specks, dense at the bottom and fading out towards the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 367275210,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "1f6a65dc4e64b6fd": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1315223293,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "2037e1b125b33e6c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 632503916,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "2070e66c63efff78": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1676672888,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "2133c9adf1bc98ac": {
+   "cores": false,
+   "descricao": "a grey stone panel with a raised frame around a darker recessed square",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1908185260,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "2170e15a1e2fadbd": {
+   "cores": false,
+   "descricao": "a spray of dark blue and black specks, dense at the bottom and fading out towards the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 506441149,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "21cff96dee85c7f4": {
+   "cores": false,
+   "descricao": "a black curved claw-like shape, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1854261237,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "21f8b4368300d312": {
+   "cores": false,
+   "descricao": "grey vertical streaks fading upwards, like falling rain, with small white dots along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 50385682,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "2295178344941f44": {
+   "cores": false,
+   "descricao": "grey stone with carved spiral swirls, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1150558020,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "239cb3c7e80d8edd": {
+   "cores": false,
+   "descricao": "clusters of round dark blue-violet pebbles on grey stone ground, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1745719005,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "2404b6cacdaae465": {
+   "cores": false,
+   "descricao": "a grey carved chain-link border",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1303045221,
+   "tam": [
+    128,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "2409c88f947e30b4": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 343814324,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "24bd899d9832c08c": {
+   "cores": false,
+   "descricao": "a pink oval surrounded by brown fur, the inside of a cartoon animal ear",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 405979276,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "253c9f521da76e49": {
+   "cores": false,
+   "descricao": "grey stone with carved spiral swirls, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 497512009,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "256c784eb0ea9144": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 820678980,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "266130f4ab2f0334": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 724501300,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "26871255f969a0d9": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2036965593,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "272a8f6ddfc4eb36": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs with pale blue-grey shading",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1606740790,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "27568e858bad5c29": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 195910697,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "2769177030b5a2f5": {
+   "cores": false,
+   "descricao": "a dark green leafy bush",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 817210101,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "276b4f13901f9e9c": {
+   "cores": false,
+   "descricao": "a grey stone tile with carved diagonal star lines and thin yellow lines along the edges, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 270507676,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "27e037973326cd09": {
+   "cores": false,
+   "descricao": "a cartoon eye on bright red skin: a white eyeball with a black pupil looking right and a dark red eyebrow",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 858180873,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "27e145dc70d96811": {
+   "cores": false,
+   "descricao": "grey rock with pale lilac-white icicles hanging from the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1893296145,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "284e7b7798fe2254": {
+   "cores": false,
+   "descricao": "grey stone with carved leaf shapes, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 419308116,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "293712235cb85f7c": {
+   "cores": false,
+   "descricao": "a horizontal band of dry yellow grass over grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1555586940,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "29afd519113cd558": {
+   "cores": false,
+   "descricao": "a brown tree trunk with green moss and vines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 289199448,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "2a15d0490341e371": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 54649713,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "2b1b7e749999d295": {
+   "cores": false,
+   "descricao": "grey horizontal slats stacked like steps",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 429511317,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "2b3a5fb11e2ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 506388077,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "2b72614c1a5ed9f8": {
+   "cores": false,
+   "descricao": "the inside of a cartoon mouth: a red-brown tongue in the middle and a ring of small white teeth around it",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 442423800,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "2bbd3739878768bf": {
+   "cores": false,
+   "descricao": "small yellow zigzag sparks inside a soft orange glow, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 126314688,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "2cae503d3bb124ee": {
+   "cores": false,
+   "descricao": "dark grey stones with dark green moss between them, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1001465070,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "2d622bc5f9dcde3c": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2044517948,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "2d98a1c63fd83b6e": {
+   "cores": false,
+   "descricao": "a pale white wisp of steam rising, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1071135599,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "2e68135f8f945286": {
+   "cores": false,
+   "descricao": "a white egg shape with a small black spot at the bottom right, on a light grey background with white ground at the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 261378694,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "2f005ff949054bdd": {
+   "cores": false,
+   "descricao": "a grey stone wall with a large carved round ornament with curved spokes at the bottom right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1225083869,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "2fee1a3013fac3f2": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 335201266,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "2ffbd28ef29e3a81": {
+   "cores": false,
+   "descricao": "a carved grey stone plaque with the face of an old woman with glasses and a hair bun, in a square stone frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1922972289,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "302beb0b7e270c35": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2116488245,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "30b876d3922ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 305061485,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "alfa"
+   ]
+  },
+  "30d662b2748a35c3": {
+   "cores": false,
+   "descricao": "tall grey grass blades, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1955214788,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "30e41462fbe84e4f": {
+   "cores": false,
+   "descricao": "a shiny white-grey sphere at the top left, a black oval and a black curved shape on the right, and brown at the bottom",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 2078821967,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "3170f41bad72c5b6": {
+   "cores": false,
+   "descricao": "thin horizontal grey and black stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 762496438,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "324ae5e0bf460dd1": {
+   "cores": false,
+   "descricao": "two green cone-shaped pine trees",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1061555665,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "32c16be9de764830": {
+   "cores": false,
+   "descricao": "a dark grey pentagon carved into grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1584810032,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "32c87a227aefff78": {
+   "cores": false,
+   "descricao": "a spray of dark blue and black specks, dense at the bottom and fading out towards the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2062548856,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "32f601f538914398": {
+   "cores": false,
+   "descricao": "a grey stone wall of large rounded stones with smaller pebbles along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 949044120,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "331206014a770630": {
+   "cores": false,
+   "descricao": "a carved grey stone plaque with two small round cartoon figures, in a square stone frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1249314352,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "33167bea1f4c0c6a": {
+   "cores": false,
+   "descricao": "a black circle with a glowing white center",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 525077610,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "334994984e9a5617": {
+   "cores": false,
+   "descricao": "a black circle with a glowing white center inside a thick blue ring",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1318737431,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "337debcfb5a72b1a": {
+   "cores": false,
+   "descricao": "a soft grey stone surface with blurry round spots",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 900147994,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "3384bab33bc0e52d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1002497325,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "33a08882884d6b72": {
+   "cores": false,
+   "descricao": "grey cobblestones with a carved half circle at the top center",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 139291506,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "34341dcc9ffdcfe9": {
+   "cores": false,
+   "descricao": "a dark green leafy bush",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 536727529,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "348c25d73959aa0d": {
+   "cores": false,
+   "descricao": "grey rock with a strip of green bushes along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 962177549,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "34ae7de01eb31878": {
+   "cores": false,
+   "descricao": "a pale swirling vortex of white and beige streaks, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 515053689,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "34c2d34ecd98e601": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1301865985,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "34cda073e8738387": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1752400775,
+   "tam": [
+    4,
+    32
+   ],
+   "tipo": [
+    "pular",
+    "pequena"
+   ]
+  },
+  "35204159cd3048c3": {
+   "cores": false,
+   "descricao": "a carved grey stone plaque with a round ring ornament with three bumps on top, in a square stone frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1295009987,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "35bb19b439ed64f3": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 971859187,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "360dc27610a6c414": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 279364628,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "36251a81c9a5ac84": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 1 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1235594373,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "367ea6fd57627df5": {
+   "cores": false,
+   "descricao": "dark green leaves hanging over grey rock",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1466072565,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "37804e053f768917": {
+   "cores": false,
+   "descricao": "a curling flame in dark violet and orange, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1064732952,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "3780a2afe79fedad": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1738534317,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "37fb67ffb2407a4b": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs with pale blue-grey shading",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 843086411,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "381a7007a3fa14d1": {
+   "cores": false,
+   "descricao": "thin horizontal grey and white stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 603591889,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "38c3414350e0a193": {
+   "cores": false,
+   "descricao": "a narrow grey vertical panel with fine horizontal ribs",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1356898707,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "398b117ad4a4928f": {
+   "cores": false,
+   "descricao": "grey rounded cobblestones",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1420071567,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "399e05d147694460": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1198081120,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "3a688da38ca9782d": {
+   "cores": false,
+   "descricao": "part of a cartoon character: a peach-colored face edge against dark grey fur",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 212432941,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "3ba2f4c8ae2da3f4": {
+   "cores": false,
+   "descricao": "a grey wisp of smoke curling upwards, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 774743029,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "3ba303acff197531": {
+   "cores": false,
+   "descricao": "a flat dark grey stone surface with faint streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2132374833,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "3bc00a99650fdfcb": {
+   "cores": false,
+   "descricao": "grey vertical wooden posts side by side with green grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1695539147,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": []
+  },
+  "3bc3c8b8c47c7cd5": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1149009109,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "3d36415983550aa6": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 55904934,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "3d44e1941979e76e": {
+   "cores": false,
+   "descricao": "a dark brown surface with a black jagged shadow across the bottom right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 427419502,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "3d5d6aa82892da9e": {
+   "cores": false,
+   "descricao": "two grey carved stone panels side by side with a cobblestone pattern and carved key borders",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 680712862,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "3d924bb5c1fb5020": {
+   "cores": false,
+   "descricao": "a dark green and gold greek-key border on grey stone",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1106989088,
+   "tam": [
+    128,
+    32
+   ],
+   "tipo": []
+  },
+  "3daef341c3795090": {
+   "cores": false,
+   "descricao": "a grey wooden sign with a carved arrow pointing left, in a stone frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1132023952,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "3de7b6919739f165": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 389673317,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "3de8dcfb1ed18a7e": {
+   "cores": false,
+   "descricao": "a yellow feather, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 517048959,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "3edd4b332a3aaf78": {
+   "cores": false,
+   "descricao": "pale grey foam patches on dark teal water with thin brown twigs",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 708489080,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "3f5ae1bfbe99289d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1050224797,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "3fc300f6cd4c5a1f": {
+   "cores": false,
+   "descricao": "tangled dark green vines with leaves, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1296849440,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "402d2685ec9446f6": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1821656822,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "40fa5e745be6f19f": {
+   "cores": false,
+   "descricao": "an olive-yellow wooden crate face with the word ACME painted in white letters; the letters stay exactly as they are, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1541861791,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "texto"
+   ]
+  },
+  "4157c54eec6f547b": {
+   "cores": false,
+   "descricao": "rows of dark grey slate tiles stacked in horizontal courses, like a roof, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1819235451,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "41d137b3aa50bb34": {
+   "cores": false,
+   "descricao": "a white egg shape with a small black spot at the bottom right, on a light grey background with white ground at the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 709933876,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "42058291fa7141c5": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2054242757,
+   "tam": [
+    16,
+    32
+   ],
+   "tipo": [
+    "pequena",
+    "cinza"
+   ]
+  },
+  "4279322a2338e90a": {
+   "cores": false,
+   "descricao": "a vertical blue-grey metal strip between dark brown wooden planks, with a black jagged edge on the left",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 590932234,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "42bb2c8e2d3057df": {
+   "cores": false,
+   "descricao": "grey rounded stones in a wall with green grass along the top edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 758142943,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "42bcfa4199b288a7": {
+   "cores": false,
+   "descricao": "dense green leaves over grey rock on the left",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 431130791,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "431167655ec90266": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1590231654,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "4346b00aa173db7c": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 561240956,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "438de5d7c74f4eeb": {
+   "cores": false,
+   "descricao": "a flat grey surface with fine grain",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1196379883,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "442a3ca9f7d59d1b": {
+   "cores": false,
+   "descricao": "a soft white puff of mist, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2010488092,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "442b53cce075e087": {
+   "cores": false,
+   "descricao": "part of a round target: a dark red center inside a white ring on dark blue, cut off by the right edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1618337927,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": []
+  },
+  "454f6ff9c060a1d5": {
+   "cores": false,
+   "descricao": "a grey stone wall with a round stone ring at the right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1080074709,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "45a18a7dacf179f9": {
+   "cores": false,
+   "descricao": "a big gold coin with embossed curly letters; the letters stay exactly as they are",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 754022905,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "texto"
+   ]
+  },
+  "4650bc281bc79613": {
+   "cores": false,
+   "descricao": "part of a round red emblem with a gold rim on dark blue, cut off by the right edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 466064915,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "466f1de596fff43c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 385872956,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "47d2f0dbbf371532": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1060574514,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "4832e4c5b7a40ccc": {
+   "cores": false,
+   "descricao": "grey stone blocks in a wall",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 933498060,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "495a0ad17535c941": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1966459201,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "495d826f26f5f3ab": {
+   "cores": false,
+   "descricao": "a grey stone block wall with dark green grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 653652907,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "495e232a345b6b9c": {
+   "cores": false,
+   "descricao": "a single red and orange cartoon flame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 878406556,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "497356da7a8bd959": {
+   "cores": false,
+   "descricao": "a speckled grey square tile with a black hole in the center and pale blue edges, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2055985497,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "497de18aa56592d4": {
+   "cores": false,
+   "descricao": "two small orange cartoon flames, one above the other, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 627413717,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "49970a60a141e4f8": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 557966584,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "4a858cac58aa0ead": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1487539885,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "4ae48e41dd5bc315": {
+   "cores": false,
+   "descricao": "a carved grey stone ornament with a lilac border and spiral scrolls on both sides of a central pillar",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1566294805,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "4b1b60df7f65083d": {
+   "cores": false,
+   "descricao": "brown tree bark with wavy vertical grooves",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2137327677,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "4b29fecef6c519be": {
+   "cores": false,
+   "descricao": "grey stone blocks in a wall with a small carved grille at the top left",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1992628670,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "4ca75b521cd59696": {
+   "cores": false,
+   "descricao": "a grey stone panel with a carved crescent-shaped ring in the middle",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 483759766,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "4e03d485e68fa678": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1720690296,
+   "tam": [
+    32,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "4e27ebcc27c539c4": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 667236804,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "4e6b5cff11286a26": {
+   "cores": false,
+   "descricao": "a black blobby shadow shape with soft grey highlights, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 287861287,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "4eb29c62c2ea8c12": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1122667538,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "4ec1bff696f208d0": {
+   "cores": false,
+   "descricao": "dark navy concentric curved stripes, part of a ring, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 384960721,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "4ed7665b9a574674": {
+   "cores": false,
+   "descricao": "a red cartoon tongue hanging down on green skin",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 441927284,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "4ee3085e3a80c0fa": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 25 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 981516539,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "4f039c8deab1c044": {
+   "cores": false,
+   "descricao": "a large green tropical leaf with a lighter central vein, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1790033989,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "4f1db301f868193a": {
+   "cores": false,
+   "descricao": "a carved grey stone totem pole with a stylized face",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2020088122,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "4fa3b63ad895f7f2": {
+   "cores": false,
+   "descricao": "a grey stone surface with horizontal wavy layers",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1486223346,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "505add8b062df889": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 103676041,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "5076384bfc645f37": {
+   "cores": false,
+   "descricao": "grey stone with carved round knot ornaments",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2086952759,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "507adf07286caa64": {
+   "cores": false,
+   "descricao": "a white curved horn shape, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 678210149,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "508226c0fd16f623": {
+   "cores": false,
+   "descricao": "dark grey spiky plants, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2098656804,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "50c844e8a140cf95": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 557895573,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "5122302827b6558d": {
+   "cores": false,
+   "descricao": "a cartoon eye on green skin: a white eyeball with a black pupil looking left",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 666260877,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "51c19ddaa38cd83b": {
+   "cores": false,
+   "descricao": "a grey cobblestone tile with a darker round flower-shaped stone in the middle, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 596432955,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "51d5de90f3b1fb5d": {
+   "cores": false,
+   "descricao": "a grey splat of dust with soft edges, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1941044062,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "5206ea41b8ea662f": {
+   "cores": false,
+   "descricao": "a closed cartoon eye drawn as two curved grey lines on white",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 954885679,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete",
+    "personagem"
+   ]
+  },
+  "527ccc765657b214": {
+   "cores": false,
+   "descricao": "a green pointed leaf shape with dark edges on light green",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1448587796,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "528f39f03284792b": {
+   "cores": false,
+   "descricao": "a round brown-pink patch with a dark curved mark",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 847542571,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "52abbe5063599d6b": {
+   "cores": false,
+   "descricao": "a vertical column of stacked grey stone rings",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1666817387,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "530849c39540cf95": {
+   "cores": false,
+   "descricao": "thin horizontal grey and black stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 356568981,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "5329e962b8c7e7ef": {
+   "cores": false,
+   "descricao": "a dense green bush in front of grey rock, with grass along the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 952625135,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "535c6759893ca7cf": {
+   "cores": false,
+   "descricao": "a dark green curved horn shape on light green",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 154970063,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "537fb206d73cd7c3": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1463605187,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "5385239308ca5f8d": {
+   "cores": false,
+   "descricao": "a soft yellow-orange glow, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 147480462,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "53d5667e3b362bed": {
+   "cores": false,
+   "descricao": "two yellow stars, a big one and a small one, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 993405934,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "54165716fa4df893": {
+   "cores": false,
+   "descricao": "a peach-colored round cartoon shape like a knuckle",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 2051930259,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "54173ded360b2d0d": {
+   "cores": false,
+   "descricao": "a round blue shield with a grey rim and a grey diamond boss, with crossed spears behind it, on a dark olive wooden plank wall",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 906702093,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "545791b6eb32821b": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1798472219,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "54d95a47d5a36adb": {
+   "cores": false,
+   "descricao": "thin horizontal grey and black stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1436773083,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "54e4cf3e0d1a530d": {
+   "cores": false,
+   "descricao": "a pale grey-lilac speckled surface like granite",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 219829005,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "550c545f163e4a8e": {
+   "cores": false,
+   "descricao": "a grey wooden fence of vertical planks with two horizontal rails",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 373181070,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5570946b64a8a3e8": {
+   "cores": false,
+   "descricao": "a vertical blue-grey metal strip between brown wooden planks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1688773608,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "55934fa810286a26": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 271084070,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "55aa42718cfacd26": {
+   "cores": false,
+   "descricao": "a round cartoon eye on tan skin with dark rings and a white highlight, with a dark ragged edge at the bottom",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 217763110,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "564e4f9c6821e0d5": {
+   "cores": false,
+   "descricao": "a black ink splat with small drops, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1747050710,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "5748101bdffa14d1": {
+   "cores": false,
+   "descricao": "thin horizontal grey lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1610224849,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "577f27edae2a8f7a": {
+   "cores": false,
+   "descricao": "a peach-colored cartoon ear with a darker inner curve",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 774541178,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "57ca725cfdb122e2": {
+   "cores": false,
+   "descricao": "a yellow feather, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2108760803,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5871f9ba4ba9ca5e": {
+   "cores": false,
+   "descricao": "a grey stone wall with a round carved medallion at the right edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1269418590,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "58eea113dbff5a54": {
+   "cores": false,
+   "descricao": "a vertical white jet of steam with dark outlines, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1543461461,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "59f9aed6fde1e5c6": {
+   "cores": false,
+   "descricao": "a carved grey stone relief of a stylized totem face, with a zigzag band at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1007,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "5a80f8a46a732007": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1785929735,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5abae6f4ba9a70ef": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 983199983,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "5ac974ed2a0c4c87": {
+   "cores": false,
+   "descricao": "a grey stone surface with a round hole with dark burnt edges in the middle",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 705449095,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5af67aa7bfbf2c61": {
+   "cores": false,
+   "descricao": "two small orange cartoon flames, one above the other, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1069493346,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5be3794c8867b17b": {
+   "cores": false,
+   "descricao": "dark green foliage on the left over dark rock",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 141013371,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5c31e94c7e542d5f": {
+   "cores": false,
+   "descricao": "a cartoon reptile eye: orange-yellow scaly skin around a pale yellow-green eye",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 2119445855,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "5c7a56264fd92c3b": {
+   "cores": false,
+   "descricao": "grey storm clouds",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1339632699,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "5cb052beaeb00761": {
+   "cores": false,
+   "descricao": "a grey ring with a dark inner edge around a round hole",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 783288161,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5d55121f51694460": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1365853280,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "5d78b70f5ada32c1": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1524249281,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5d89f6c2a062b9d3": {
+   "cores": false,
+   "descricao": "grey rounded overlapping stones like scales",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 543341011,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "5dc2f81eaa63bb26": {
+   "cores": false,
+   "descricao": "a carved triangle with a small dark triangle inside, on grey cracked stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 711179046,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "5e6a17047e42fcca": {
+   "cores": false,
+   "descricao": "a grey stone border around a recessed panel of small square bricks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2118319306,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "5eef2fca8ce3757d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 216233341,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "5f20b72be593ed74": {
+   "cores": false,
+   "descricao": "a tall grey-brown stone spike, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1704193397,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "5f910c47b6c042be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 918569662,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "602974870ef31d2c": {
+   "cores": false,
+   "descricao": "a smooth grey metal surface with a diagonal highlight",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 250813740,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "613766a873ddf704": {
+   "cores": false,
+   "descricao": "small pale blue sparkles scattered, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1943926533,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "61ee7145c3a53f59": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1134903129,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "62076451ea28c213": {
+   "cores": false,
+   "descricao": "a grey ring with a dark inner edge around a round hole",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1781056019,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6277010d88396fea": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 137981930,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "627ff6b105ee1448": {
+   "cores": false,
+   "descricao": "horizontal grey braided bands",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 99488840,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "62827f4de2daaac3": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1658497731,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "62b9f01aee580b0b": {
+   "cores": false,
+   "descricao": "a small white cloud, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1851263756,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6344c9241828e895": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 405334165,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "6360cfdda86fc9ea": {
+   "cores": false,
+   "descricao": "a speckled grey-green square tile with pale blue edges, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 678414826,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "636c4d4800a38b4c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 10718028,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "64cc07e9a5f6ec11": {
+   "cores": false,
+   "descricao": "a round grey stone ring carved into dark grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 636939281,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "654e02a992f904d6": {
+   "cores": false,
+   "descricao": "a pale grey stone surface with faint streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 318309590,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "65c7fd5e9ac042be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 448807614,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "65ec57ab5bf61341": {
+   "cores": false,
+   "descricao": "small yellow zigzag sparks inside a soft orange glow, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1542853442,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6621716b81defa15": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 31390229,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "66e318fb4a319bde": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1244765150,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "6710c2dbdae5244f": {
+   "cores": false,
+   "descricao": "a green bush with clusters of small white flowers",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1524966479,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "67218571694cbcc7": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1766636743,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "67bbd477816d7bf9": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 23952377,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "67fde7303cc0db33": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1019271987,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "688509c0620b7065": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1644916837,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "689308a8e0c4dd9f": {
+   "cores": false,
+   "descricao": "a grey stone frame with two rounded holes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1623514527,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "68a7aa8d5db4759c": {
+   "cores": false,
+   "descricao": "a soft white vertical jet of steam fading upwards, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1572107677,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6949f32b58e91498": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1491670168,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "6a55851260396fea": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1614376938,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "6af4a1f5dd1baa8f": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with stylized tribal masks between vertical bars, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1562094223,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "6b7a676f9c9fe3d2": {
+   "cores": false,
+   "descricao": "a white cloud puff with pale blue shading, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 480240595,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6bfb10bb3e2ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1043258989,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "6c055102c01e5b1a": {
+   "cores": false,
+   "descricao": "dark grey stone blocks with green leafy vines running horizontally, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1075731226,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "6c07ac129dbdf20c": {
+   "cores": false,
+   "descricao": "a pale grey stone surface with two horizontal rows of small carved diamonds",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 498987532,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "6c55575ae6c042be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1723876030,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "6c662fd36512f43b": {
+   "cores": false,
+   "descricao": "scattered pale blue-white flakes, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1695740988,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6c79174b14426e9f": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 339898015,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6c82dcfbeae75124": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1793544484,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6ce5cae2b27f961c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 847222300,
+   "tam": [
+    4,
+    64
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "repete"
+   ]
+  },
+  "6d60be9496263795": {
+   "cores": false,
+   "descricao": "a grey metal panel between two peach-colored posts, above a dark brown strip",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 371603349,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "6d7d4555bcf4ad11": {
+   "cores": false,
+   "descricao": "grey rounded stones in a wall with green grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1022668049,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "6d9175e4ba729999": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with stylized geometric faces, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 980588953,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "6e4ceb3666b4018b": {
+   "cores": false,
+   "descricao": "a pale grey tree trunk with small dark marks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1723072907,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6e7eb89c8b898453": {
+   "cores": false,
+   "descricao": "dark green leaves hanging over dark grey rock",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 193561683,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6f70a02baa080305": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 705168133,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "6f7ff72be90c6a3a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1762421306,
+   "tam": [
+    4,
+    64
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "alfa"
+   ]
+  },
+  "6f83ce469dd94ba5": {
+   "cores": false,
+   "descricao": "a pale grey stone wall with long horizontal stone slabs",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 500779941,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "6f90d121c1dd8697": {
+   "cores": false,
+   "descricao": "a pale grey stone block wall with thin brown vines and teal-green moss",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1105036951,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "6fa69a3d33a7a19b": {
+   "cores": false,
+   "descricao": "grey carved leaves densely packed, like a stone relief of foliage",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 866623899,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "6ffe37cc18a0ee81": {
+   "cores": false,
+   "descricao": "a flat dark orange cartoon shape with two rounded lobes at the bottom and a small brown notch in the middle",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 413200001,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "70349ceb9f5c14de": {
+   "cores": false,
+   "descricao": "grey rounded cobblestones with two horizontal strips of green grass, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 526128350,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "7050f91cfc29b2c6": {
+   "cores": false,
+   "descricao": "a grey stone ledge with a lighter top edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2083107526,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "70cbe9c84105b9e4": {
+   "cores": false,
+   "descricao": "a flat orange surface with a jagged diagonal edge at the bottom right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1090894308,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "70dcaa95a55abd62": {
+   "cores": false,
+   "descricao": "a pale grey stone wall with horizontal streaks of darker grey",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 626703714,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "711381978f82867d": {
+   "cores": false,
+   "descricao": "a cartoon eye on flat peach skin: a white eyeball, a blue-violet iris at the bottom and a thin dark outline",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1008,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "7117f7b18881a741": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 142714689,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "716cf3d05a4b9b87": {
+   "cores": false,
+   "descricao": "a carved grey stone plaque with rounded chain-link ornaments",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1514904455,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "718a1f71e70b824f": {
+   "cores": false,
+   "descricao": "pale grey horizontal wooden planks inside a red-brown wooden frame: thin posts at the left and right edges and red-brown strips along the top and bottom edges",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1002,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "72505a5f1c246800": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 472147968,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "7310ac0f7d104c62": {
+   "cores": false,
+   "descricao": "a small white cloud, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2098220131,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "731fd18d492fadbd": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1227861437,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "7396ad56d2e821c6": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1390944710,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "7408605a3cc4b4c3": {
+   "cores": false,
+   "descricao": "two curved dark lines like closed cartoon eyes on mauve-brown skin, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1019524291,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "741ac1ac8a750db8": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 175443384,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "743b96f1af1c29ee": {
+   "cores": false,
+   "descricao": "a peach-colored cartoon face area framed by dark brown spiky hair",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 790374894,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "745f221e1aa7b8e9": {
+   "cores": false,
+   "descricao": "pale grey stone with two horizontal bands of gold wave scrolls on blue, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 447199465,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "74c2cb0ccaa6c414": {
+   "cores": false,
+   "descricao": "a black spiky splash with a small glowing white center, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1252443157,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "75ea81636b453b98": {
+   "cores": false,
+   "descricao": "a black round eye with a white highlight on tan skin",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1799699352,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "7602c7e97e764aba": {
+   "cores": false,
+   "descricao": "a white surface with a thin vertical grey line and a soft grey shadow at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2121681594,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "76a89a3bfdf0693c": {
+   "cores": false,
+   "descricao": "a dark brown wooden chest front with a gold frame and a gold keyhole plate at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2112907580,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "773c7e965a145599": {
+   "cores": false,
+   "descricao": "a spray of dark blue and black specks, dense at the bottom and fading out towards the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1511282073,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "778854f6278a961a": {
+   "cores": false,
+   "descricao": "a spray of dark blue and black specks, dense at the bottom and fading out towards the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 663393818,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "77c4249cea75d39e": {
+   "cores": false,
+   "descricao": "a medium grey stone surface with faint rounded bumps",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1786106782,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "77eee4468f4ac77d": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 25 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 256558974,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "78698bd3ec5739b9": {
+   "cores": false,
+   "descricao": "grey horizontal metal slats like a vent",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1817655737,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "798bde9c23067495": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 587625621,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "79d39210e0281451": {
+   "cores": false,
+   "descricao": "dark grey and black jagged volcanic rocks with glowing red lava along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1613239377,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "79dec9338a866bee": {
+   "cores": false,
+   "descricao": "a dark green cloth with a small orange square at the top, between black edges",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 176581614,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": []
+  },
+  "7a60b12919a3d2fe": {
+   "cores": false,
+   "descricao": "small dark curved marks on mauve-brown skin, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 430166782,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "7a96f4f8e7ac8c63": {
+   "cores": false,
+   "descricao": "a narrow grey stone panel covered in tiny carved patterns",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1739361379,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "7abe32e37ae66a20": {
+   "cores": false,
+   "descricao": "a grey carved stone wall with interlocking geometric blocks, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2061920800,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "7b07e1b2986a2597": {
+   "cores": false,
+   "descricao": "a dark grey stone corner with a round bolt, against a bright orange and red gradient in the bottom left",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 409609623,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "7b65fd9223d28bc8": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 601000904,
+   "tam": [
+    16,
+    32
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "7da2b62b9da38b4c": {
+   "cores": false,
+   "descricao": "a black smoky cloud with soft grey highlights, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 497257293,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "7db2c75376a5a6db": {
+   "cores": false,
+   "descricao": "a soft white sparkle, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1990567644,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "7e6db6eeeeea102f": {
+   "cores": false,
+   "descricao": "a soft pale violet glow, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1860833328,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "7ec0555968d74732": {
+   "cores": false,
+   "descricao": "horizontal grey bamboo poles tied with pale yellow rope at both ends",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1758938930,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "7ed7d823fc784c48": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2088258632,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "7fbd0f164272bec4": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1114816196,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "7fc6e0c5d44d80a1": {
+   "cores": false,
+   "descricao": "dark grey vertical ridges like a ribbed metal column",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1414365345,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "80464107ca543f3a": {
+   "cores": false,
+   "descricao": "small white sparkles scattered, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1247035195,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8109d19a0a0aa3e8": {
+   "cores": false,
+   "descricao": "a grey stone brick wall",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 168469480,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "811738b78f15c468": {
+   "cores": false,
+   "descricao": "a grey dusty cloud with soft edges, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 253084777,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "815f6a9da28f6723": {
+   "cores": false,
+   "descricao": "a grey surface covered in small round overlapping scales, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 579823395,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "8165981c7b596a4b": {
+   "cores": false,
+   "descricao": "a pale grey carved stone swirl like a stylized cloud with a violet curl, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2069457483,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "81b317dcf82b006d": {
+   "cores": false,
+   "descricao": "dark grey stone blocks with green leafy vines running horizontally, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2016084077,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "81ee18e83b3aaa53": {
+   "cores": false,
+   "descricao": "grey wooden planks running horizontally with dark grain lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 993700435,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "835491435fc3dccd": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1606671565,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "83780f778f8726db": {
+   "cores": false,
+   "descricao": "a dense mass of dark green leaves seen up close, with small pale blue-grey gaps between them and a ragged top edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1005,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "837fab750ee42cca": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 249834698,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "83917cf05cce1a0f": {
+   "cores": false,
+   "descricao": "a grey stone block wall with a violet carved border at the top and dark green grass at the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1557010959,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "840f2771b336b3cc": {
+   "cores": false,
+   "descricao": "a square grey metal plate with a darker recessed square in the middle and round rivets along all four edges",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 859222988,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "846e8969f0db6a83": {
+   "cores": false,
+   "descricao": "dark teal-green foliage over pale grey rock with thin brown twigs",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1893427843,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "849fdffa699bdeee": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud with pale blue-grey shading, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1771822831,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "85dd00d351a36adb": {
+   "cores": false,
+   "descricao": "two faint horizontal light grey lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1369664219,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "865130e0584e3efa": {
+   "cores": false,
+   "descricao": "a violet greek-key spiral panel in a grey stone frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1481522938,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": []
+  },
+  "8668f6da6b7d9e03": {
+   "cores": false,
+   "descricao": "a mass of green leaves over grey rock at the bottom left",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1803394563,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "8694b0e5455d05b5": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1163724213,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "pular",
+    "alfa"
+   ]
+  },
+  "86e14aeea8f5bf75": {
+   "cores": false,
+   "descricao": "light green overlapping scales like a reptile skin",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 687193973,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "8730e68f6582cc70": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1703070832,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "875208974e41e371": {
+   "cores": false,
+   "descricao": "a black rubber tire ring around a round hole",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1312940913,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "877f90db44fcfcc6": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1157430470,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "8785d6abddd1fae0": {
+   "cores": false,
+   "descricao": "a medium grey stone wall of irregular flat stones",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1574042336,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "883fe78dcf265bbd": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1327913917,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "88eeca9cd691ad6d": {
+   "cores": false,
+   "descricao": "dark green leaves hanging over dark grey rock",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1452387693,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "890acf243c9446f6": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1016350454,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "891d3a141c0465b0": {
+   "cores": false,
+   "descricao": "a very dark brown-grey lumpy rock surface",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 470050224,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "89716b4ebd26dd2f": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1025957167,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8976617b9e732007": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 510861319,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "89a2b28979e87acf": {
+   "cores": false,
+   "descricao": "a dark blue carved emblem with a curly white-outlined ornament on black",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2045278927,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "8a51ebaf0a5aa1da": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 173711834,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "8b7c4d436b12f43b": {
+   "cores": false,
+   "descricao": "scattered pale blue-white flakes, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1796404284,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8bca635a962ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 372170349,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "8d173fad8f419089": {
+   "cores": false,
+   "descricao": "grey stone with carved curved fan-shaped lines, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 255955081,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "8d234b99b13cd7c3": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 826070979,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "8deb3c128c508f53": {
+   "cores": false,
+   "descricao": "two wavy dark grey tentacle-like ribbons going up, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 206606164,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "8e439fe2aff071c4": {
+   "cores": false,
+   "descricao": "a grey stone ledge with two rows of small carved notches",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 804286916,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "8e7cbf705572c5b6": {
+   "cores": false,
+   "descricao": "two faint horizontal light grey lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1433585078,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8eb490526708dcc2": {
+   "cores": false,
+   "descricao": "a grey stone floor with a diagonal edge and a dark metal grid at the top right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1728634050,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8ec8a684329fa32e": {
+   "cores": false,
+   "descricao": "a plain off-white surface with very faint speckles",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 849322798,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "8ed912883f149664": {
+   "cores": false,
+   "descricao": "a dark green leafy branch, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1058313829,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8ee7279b298882d1": {
+   "cores": false,
+   "descricao": "a soft orange flame shape, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 696812242,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "8ef676f5c9132e71": {
+   "cores": false,
+   "descricao": "a grey stone block wall with a carved border at the top and dark green grass at the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1225993841,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "8f3876bc69a94c5a": {
+   "cores": false,
+   "descricao": "a tan cartoon face edge against dark brown spiky fur on the left",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1772702810,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "8f65732956062a6e": {
+   "cores": false,
+   "descricao": "a grey carved stone wall with a stepped pyramid relief",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1443244654,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "8fa2affc02ce4922": {
+   "cores": false,
+   "descricao": "a dark blue tile with a white curly ornament in a light grey frame, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 47073570,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "905ac4f843b33e6c": {
+   "cores": false,
+   "descricao": "dark navy concentric curved stripes, part of a ring, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1135820397,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "90811718919b0cee": {
+   "cores": false,
+   "descricao": "grey stone blocks with a carved stepped pattern",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 295374062,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "911cfb391884390a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 411318538,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "91a491fd3e710ea8": {
+   "cores": false,
+   "descricao": "a pale grey stone ledge on top of grey stone blocks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1047596712,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "91bdbc7fc1dab4a6": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1104852134,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "925492da3186985a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 830904410,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "92964f44ea9fc6ac": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1788855980,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "92a24e5fa235c941": {
+   "cores": false,
+   "descricao": "a black curved claw-like shape, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 573950274,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "935c10fb1c17adab": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 471313835,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "946b6a318ef4fc1e": {
+   "cores": false,
+   "descricao": "a white star-shaped sparkle, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 250936351,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9477a00f0fdd3b06": {
+   "cores": false,
+   "descricao": "a pile of glowing orange and yellow embers at the bottom of a dark grey stone wall, with small yellow sparks rising",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "brasas_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 266156806,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "animada"
+   ]
+  },
+  "94a5b1680b7c7cd5": {
+   "cores": false,
+   "descricao": "a pale grey stone ring around a round hole",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 192707797,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "94f854347261349b": {
+   "cores": false,
+   "descricao": "a flat grey stone surface with faint darker streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1918973083,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "95b53d12832c8e85": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 53251717,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "965d8dc5278096ee": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with stylized tribal figures, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 662738670,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "96a13802bced405f": {
+   "cores": false,
+   "descricao": "the face of an olive-yellow wooden crate: a flat frame with mitered corners around three vertical planks with dark wood grain lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1022181471,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "96ee47cde3330d8b": {
+   "cores": false,
+   "descricao": "a grey crescent shape, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1664290188,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9782d4639cbcc0f7": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 482132215,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "97c3daa18e145599": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 236213657,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "981a07cc9f8c86ac": {
+   "cores": false,
+   "descricao": "a carved grey stone ornament with spiral scrolls on both sides of a central pillar",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 529303212,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "987e94b7629fedad": {
+   "cores": false,
+   "descricao": "a spray of dark blue and black specks, dense at the bottom and fading out towards the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1654648237,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "98b364f9005c7a94": {
+   "cores": false,
+   "descricao": "brown wooden planks with a jagged top edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 6060692,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "99614562142424ee": {
+   "cores": false,
+   "descricao": "a vertical column of stacked grey stone rings",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 337913070,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "9982b5c21773db7c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 393468796,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "9a08559fbe2ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1043258989,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9a5384f7d0281d1b": {
+   "cores": false,
+   "descricao": "dark grey wooden planks running horizontally",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1344806171,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "9b7d530370cac501": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1892336897,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9ba2bd1ec9316d75": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1227976053,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "9c054fdac586385c": {
+   "cores": false,
+   "descricao": "grey rock with dry yellow grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1166424156,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "9c43c37d5d3e3085": {
+   "cores": false,
+   "descricao": "tan cartoon skin with dark brown spiky fur strands at the top left",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1564356741,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "9c8272c318b2ea89": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 414378633,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9cbdfc86e54e33b9": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1699623865,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9d4466706250b29d": {
+   "cores": false,
+   "descricao": "the inside of a cartoon mouth: a red-brown tongue in the middle and a ring of small white teeth around it",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1649455773,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "9d8ce05ee78a59f7": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1737120247,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "9ed18acbe30eab46": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1661905734,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "9eda29b853c0f035": {
+   "cores": false,
+   "descricao": "a single red and orange cartoon flame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1405153333,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "9f1147af6d18a031": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 5 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1830330418,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "a037376a69b1d228": {
+   "cores": false,
+   "descricao": "a grey stone wall with a carved tribal figure in the middle",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1773261352,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "a0782b4f0e59acb0": {
+   "cores": false,
+   "descricao": "dark brown spiky fur with a pointed ear",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 240757936,
+   "tam": [
+    128,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "a0b2c9a82380b57e": {
+   "cores": false,
+   "descricao": "a grey stone frame around a violet panel with a notch at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 595637630,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "a141e4d465a88744": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1705543492,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "a152b3c538de34fd": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 954086653,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "a196498d497765fb": {
+   "cores": false,
+   "descricao": "a grey stone surface with faint wavy lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1232561659,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "a1af6b86fe2ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2117000813,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "a1c2bc7337a1b6a8": {
+   "cores": false,
+   "descricao": "thin horizontal grey and white stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 933344936,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a29bad3acd441375": {
+   "cores": false,
+   "descricao": "grey stone with a row of carved symbols at the top and dark scorch marks below; the symbols stay exactly as they are",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1296307061,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "texto"
+   ]
+  },
+  "a2ddfd5d3ab7f07f": {
+   "cores": false,
+   "descricao": "a brown carved wooden frieze with vertical bars above rows of small bricks, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 985133183,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "a303a937ff44ce67": {
+   "cores": false,
+   "descricao": "dark grey and black jagged volcanic rocks with deep red glowing cracks between them",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2135215719,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "a337f003d60db135": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1443737909,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "a354a2fcdadfe4a8": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1524622504,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "a38d519ff9ad2a13": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2041391635,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "a4127757c16bb818": {
+   "cores": false,
+   "descricao": "two small orange cartoon flames, one above the other, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1097578521,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a51f031a40f41743": {
+   "cores": false,
+   "descricao": "an angry cartoon face: two white eyes with grey pupils under dark brown frowning brows",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1089738563,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "a55dc759a12aef4b": {
+   "cores": false,
+   "descricao": "a violet and tan feathery plume, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 556461900,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a596be94de0b7065": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1577807973,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a666ce46aef8dde0": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 788061664,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "a67b4057d0147d95": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1343520149,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "a6e853d6446161cd": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1147232717,
+   "tam": [
+    8,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "a6f3f6a844e5e8d4": {
+   "cores": false,
+   "descricao": "a black rubber tire ring around a round hole",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1155918036,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "a73632107d22df4a": {
+   "cores": false,
+   "descricao": "a row of sharp white cartoon teeth along dark red gums, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 2099437386,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "a7404e33d52d1d1a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1429019930,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a7ef12631b4e9da5": {
+   "cores": false,
+   "descricao": "a grey stone brick wall",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 458136997,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "a8012bde93002032": {
+   "cores": false,
+   "descricao": "a single red and orange cartoon flame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 318775346,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a8a37772f8f366f3": {
+   "cores": false,
+   "descricao": "a dark brown carved wooden panel with small orange flame shapes, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2029217523,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "a8a94e0c2785c7f4": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 663078900,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "a95852bd205b5f54": {
+   "cores": false,
+   "descricao": "pale grey rounded stones with two horizontal strips of green grass",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 542859092,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "a986f9122ed71502": {
+   "cores": false,
+   "descricao": "a gold arch shape on a purple top and dark green below",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 785847554,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "a9f8ab93d80a925b": {
+   "cores": false,
+   "descricao": "a pale grey stone brick wall with carved scroll capitals at the top corners",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1477087835,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "aa26c60756e0039f": {
+   "cores": false,
+   "descricao": "a dark brown surface with a pointed diagonal edge and a black outline",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1457521567,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "ab259f51912069e5": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 287336933,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "ab2d64f80352b837": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 55752759,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "ac0571cfd4d5e497": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1423303831,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "repete"
+   ]
+  },
+  "ac5b0334290180a0": {
+   "cores": false,
+   "descricao": "two blue-grey water drops flying to the left, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 687964321,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "aca9a2fdc62bb4d1": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1177269457,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "acf8a6bdbcb8b04e": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1018736718,
+   "tam": [
+    8,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza"
+   ]
+  },
+  "ae069643b05971da": {
+   "cores": false,
+   "descricao": "a dense green bush in front of grey rock",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 811168218,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "afbf3c0943f4e8e5": {
+   "cores": false,
+   "descricao": "a pale grey wooden door with two round knobs and metal hinges, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1140123877,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "afd66f13b0550aa6": {
+   "cores": false,
+   "descricao": "black concentric curved stripes, part of a ring, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 810879655,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b00476e1f35265ff": {
+   "cores": false,
+   "descricao": "a carved grey stone tribal face with round eyes and a wide mouth",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1934779903,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "b00fcc628dc4eb36": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs with pale blue-grey shading",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 231009078,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b0406394b4371532": {
+   "cores": false,
+   "descricao": "a dark grey curled shape like a snail shell, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 876025139,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b075731f2f931513": {
+   "cores": false,
+   "descricao": "a yellow zigzag shape on dark green above a dark brown strip",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 798168339,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "b1add02de6c042be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1723876030,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "b214914ed5864059": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1434861657,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "b28146c14db1efb4": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1303506868,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "b29cce3340f04cce": {
+   "cores": false,
+   "descricao": "a small carved drop shape on flat grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1089490126,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "b2a88e363a09c0a7": {
+   "cores": false,
+   "descricao": "a flat grey-beige stone surface with tiny yellow specks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 973717671,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "b2f60603d07e30b4": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1350447284,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "b37c5c63f83daff6": {
+   "cores": false,
+   "descricao": "a grey stone block wall with green ivy at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2017308662,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "b3ab7ea78741e4f8": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 121758968,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b3c11bbf4657ff1b": {
+   "cores": false,
+   "descricao": "a row of tan wooden barrels above a dark brown strip",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1180172059,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "b491dcc959b874f9": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1505260793,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "b5384a5ff4029fda": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1946329050,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "b55796b859defa15": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1507785237,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "pular",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "b58f6066c996743a": {
+   "cores": false,
+   "descricao": "a single red and orange cartoon flame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1234596922,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b5dee38375535461": {
+   "cores": false,
+   "descricao": "grey rock with dense green grass strips, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1968395361,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "b6372decb6cf0dee": {
+   "cores": false,
+   "descricao": "black blotchy splats of different sizes, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 919539183,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b656be4a96ad4ea2": {
+   "cores": false,
+   "descricao": "a pale yellow treble clef and musical staff with two numbers 4, on a solid black background; the clef and numbers stay exactly as they are",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 380456611,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "texto"
+   ]
+  },
+  "b6c955b28010dc72": {
+   "cores": false,
+   "descricao": "a medium grey stone surface with faint rounded bumps",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1105010,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "b734684574bcc0f7": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1958527223,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "b74eeb6645d5b587": {
+   "cores": false,
+   "descricao": "a flat grey-beige stone surface with faint grain",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1171633543,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "b7a694571f6b6452": {
+   "cores": false,
+   "descricao": "a square amber-orange glass tile with a dark rim on grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 527131730,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "b800281e2dcaf4f8": {
+   "cores": false,
+   "descricao": "a soft white puff of smoke, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 768275705,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "b84b1feb08fc638d": {
+   "cores": false,
+   "descricao": "two carved square spirals on grey stone, one above the other",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 150758285,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "b90825e5b1ab827d": {
+   "cores": false,
+   "descricao": "a round grey stone medallion with a carved tribal face, on grey stone, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 833323645,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "b986081d5fb0797d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1605400957,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "bbc4a83c71020759": {
+   "cores": false,
+   "descricao": "grey bamboo poles standing vertically side by side",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1895958361,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "bc067c5ecabcf604": {
+   "cores": false,
+   "descricao": "dark grey rock with green leaves along the top edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1253897732,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "bc079716ad6bc23d": {
+   "cores": false,
+   "descricao": "grey stone with a large carved arch line along the top right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 762036797,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "bc6833a02fd0ee6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 802221677,
+   "tam": [
+    8,
+    8
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "bc93cf68334070d5": {
+   "cores": false,
+   "descricao": "white snowy peaks over grey hills and dark grass at the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 859861205,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "bce7286bdbd83b6e": {
+   "cores": false,
+   "descricao": "a vertical white jet of steam with dark outlines, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1540897647,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "bd3a00d7a74aaf38": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 659205944,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "bd90c13667bcdcec": {
+   "cores": false,
+   "descricao": "thin horizontal grey stripes like stacked planks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1740430572,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "bdfd0c5fd55e0d8c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1432227212,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "be142d027ab77eea": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud with pale blue-grey shading, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2058845931,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "be592198178010ad": {
+   "cores": false,
+   "descricao": "a faint grey swirl like a ripple, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 394268846,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "bef1570de0770e6e": {
+   "cores": false,
+   "descricao": "a flat dark grey stone strip with fine speckles",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1618415214,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "beff15792a78f6a2": {
+   "cores": false,
+   "descricao": "dark grey rock with green leaves along the top edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 712570530,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "c053cc48a01aeb3f": {
+   "cores": false,
+   "descricao": "a bright orange-yellow surface with small brown dots and a curved striped mark, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 538635071,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "c11207fdbb53461c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 995313180,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c1b35e508d82451a": {
+   "cores": false,
+   "descricao": "a glossy orange-red shield shape with a notch at the top, in a dark brown frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 226641178,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "c1ee879ef0bda9e5": {
+   "cores": false,
+   "descricao": "a carved grey stone plaque with a looping knot ornament",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1891477989,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "c20069c3ddee1448": {
+   "cores": false,
+   "descricao": "horizontal grey stripes, faint",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1575883848,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c203965d40388181": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1077444993,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "c253bfb2f1586167": {
+   "cores": false,
+   "descricao": "a thin dark curved eyebrow on flat peach skin, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1901617511,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "c291e9a9f4a2bf86": {
+   "cores": false,
+   "descricao": "a grey stone block wall with a carved greek-key border at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1956822918,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "c3ce70d9e5b00761": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1706035041,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c46858f000dfe4a8": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 14673064,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c48ba92efccdc34b": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2093859659,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "c56d96ef635a750e": {
+   "cores": false,
+   "descricao": "a grey stone block wall with a carved border at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1666872590,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "c58f19a2924c626d": {
+   "cores": false,
+   "descricao": "a flat grey stone slab with faint darker streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 306995821,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "c597f5c9570e7cdf": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1460567263,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c633ea5d58cc6faa": {
+   "cores": false,
+   "descricao": "a grey stone block wall with green ivy at the top and patches of moss",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1489792938,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "c6f6d016c2daaac3": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1121626819,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c73555e9afd7fc90": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 802684048,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "c7c95c6632c163d4": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 10 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 851534805,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "c7e229ade5a9e986": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1705634182,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "c81eab7f9bdf2f07": {
+   "cores": false,
+   "descricao": "grey wooden planks with white chalk scribbles; the scribbles stay exactly as they are",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 467611399,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "c8210f2b956fee05": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 359656965,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "c845636cd4b59aea": {
+   "cores": false,
+   "descricao": "rows of dark grey slate tiles stacked in horizontal courses, like a roof, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1421187818,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "c883f9f1ab106d35": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 722496821,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "c8b1e62ffe0623cb": {
+   "cores": false,
+   "descricao": "a yellow cartoon shape with a jagged left edge and small dark marks at the bottom",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 2114331595,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "c8e8f43f3c1ebced": {
+   "cores": false,
+   "descricao": "a narrow grey stone column with two carved greek-key spirals",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1008647405,
+   "tam": [
+    32,
+    128
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "c93c9ba15f4278be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1598191806,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "c9696be8f449fe8b": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1951006347,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "ca41140a1928e115": {
+   "cores": false,
+   "descricao": "an olive-gold pointed leaf with a red edge on the right, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 422109462,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "cb3d3578a775a1db": {
+   "cores": false,
+   "descricao": "grey rock with a dense green bush at the bottom right and grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 662020571,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "cb8fa39f7353e829": {
+   "cores": false,
+   "descricao": "a grey stone grille of small square openings in rows",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1934878761,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "cb9c6865115a2226": {
+   "cores": false,
+   "descricao": "a dark grey surface with a brown rounded shape in the bottom left corner",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 291119654,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "cc102228e31aaaab": {
+   "cores": false,
+   "descricao": "grey stone with a carved zigzag band of darker triangles",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1662692011,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "cc6f07794966cc5d": {
+   "cores": false,
+   "descricao": "two vertical bands of white rounded scales with grey outlines, separated by a dark groove",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1231473757,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete",
+    "personagem"
+   ]
+  },
+  "cd0453a6dc16880d": {
+   "cores": false,
+   "descricao": "thin horizontal grey and black stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1544980493,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "cdcbb148822ede6d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 36626029,
+   "tam": [
+    4,
+    4
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "alfa"
+   ]
+  },
+  "ce2b0a31fdf8d3a2": {
+   "cores": false,
+   "descricao": "a violet-grey carved stone frieze with two rows of greek-key spirals",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2113459106,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "ceab134fee4588d6": {
+   "cores": false,
+   "descricao": "a cartoon eye on flat peach skin: a white eyeball with a black pupil looking down to the right and a dark angry eyebrow, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1850050774,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "cf8ac12e651dd454": {
+   "cores": false,
+   "descricao": "an orange wooden drawer front with a round brass knob and pale edges",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1696453716,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "cfd952272dd9c800": {
+   "cores": false,
+   "descricao": "a pointed peach-colored cartoon tooth or beak on grey",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 769247232,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "d0971200f258a8d1": {
+   "cores": false,
+   "descricao": "two thin horizontal light grey lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1918413009,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "d0a544c83ffbc6ed": {
+   "cores": false,
+   "descricao": "very dark grey rough stone",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1073465069,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "d1065df1cc527c8d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1280474253,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "d1236ccb87b10a75": {
+   "cores": false,
+   "descricao": "a blue panel with a vertical brighter blue stripe down the middle",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 129043061,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "d1356143f674777a": {
+   "cores": false,
+   "descricao": "grey overlapping round scales, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1987344250,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "d146fd1d12214419": {
+   "cores": false,
+   "descricao": "a sagging dark grey chain, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 304170010,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "d1f76011adeea46a": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 1 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 770614379,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "d281359c250183d6": {
+   "cores": false,
+   "descricao": "sleepy cartoon eyes on violet skin: white eyeballs with black pupils under heavy dark lids, seamless",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 620856278,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete",
+    "personagem"
+   ]
+  },
+  "d28e3ca5b7fd541f": {
+   "cores": false,
+   "descricao": "a glowing yellow light in a round grey stone socket at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 939349023,
+   "tam": [
+    64,
+    32
+   ],
+   "tipo": []
+  },
+  "d2a2c16f471073ed": {
+   "cores": false,
+   "descricao": "clusters of round pink-red spots on grey, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1192260589,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "d35cbc56135e38aa": {
+   "cores": false,
+   "descricao": "a cartoon eye: a white eyeball with an olive-green iris at the top, on a solid black background",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 324941995,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "d4763c78c9fbc865": {
+   "cores": false,
+   "descricao": "a grey window frame with four black square panes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1241237605,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "d4a6021d9c9fe3d2": {
+   "cores": false,
+   "descricao": "a small white cloud puff with pale blue shading, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 480240595,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "d507f17a06147d95": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 102006165,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "d6ae974f64d947bb": {
+   "cores": false,
+   "descricao": "a golden-orange surface with a decorated gold diagonal band at the top right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1691961275,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "d6b11538c7bdaa16": {
+   "cores": false,
+   "descricao": "two pale yellow pointed horns or spikes, on a solid black background",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1203612183,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "d77bdc25a6c042be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 650134206,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "d7c6730f1ec63940": {
+   "cores": false,
+   "descricao": "grey rounded cobblestones with a carved key border along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 516307264,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "d7d01f278652826e": {
+   "cores": false,
+   "descricao": "dark grey and black jagged volcanic rocks with glowing red lava along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 106070638,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": []
+  },
+  "d86e5671c50f6b2a": {
+   "cores": false,
+   "descricao": "a shiny blue-grey metal dome or ball, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1158638379,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "da0ca7c6ac5d600d": {
+   "cores": false,
+   "descricao": "a big white cartoon eyeball with a black pupil at the bottom right, on dark maroon",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 744316941,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "da2edc35b3aff0de": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 867168478,
+   "tam": [
+    64,
+    16
+   ],
+   "tipo": [
+    "pequena"
+   ]
+  },
+  "db1416ed49db74a4": {
+   "cores": false,
+   "descricao": "a grey stone plaque with a carved round cog-shaped ornament in a square frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1239119012,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "dbed308691e314ef": {
+   "cores": false,
+   "descricao": "a pale grey wooden plank wall with a small arched window with blue panes and a brown sill",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 300094703,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "dc7a5015e948ff29": {
+   "cores": false,
+   "descricao": "a dark navy wrought-iron fence of vertical bars with round knobs, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1766391594,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "dcb7ea7fa55049ac": {
+   "cores": false,
+   "descricao": "grey rock with green leaves at the top and along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 626018732,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "dccd284931057b72": {
+   "cores": false,
+   "descricao": "a violet panel with a pale swirl ornament, faded at the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 822442866,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "dedf69845a8a961a": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1519031834,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "df17c3934ea69c62": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1319541859,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "df42b51c480a1298": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1208619672,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "e005c2194b7e8d3d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1266584893,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "e00c458014972c73": {
+   "cores": false,
+   "descricao": "a carved grey stone circle with an upward arrow shape inside",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 345451635,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "e02560760ba1b6a8": {
+   "cores": false,
+   "descricao": "thin horizontal grey and black stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 195147432,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e04b6bdc1ca69c62": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 480681059,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e1e7a37dfdd518e0": {
+   "cores": false,
+   "descricao": "grey wooden roof shingles in overlapping rows",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2111117536,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "e20e76908aa0c805": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 178309125,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "e217bd1809a07f58": {
+   "cores": false,
+   "descricao": "dark grey rock with green grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 161513304,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "e21af6334ac172cf": {
+   "cores": false,
+   "descricao": "a dark grey stone panel with a raised frame and dark green grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1254191823,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "e243c0267bd8a67c": {
+   "cores": false,
+   "descricao": "a flat dark grey stone surface with faint streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2077795964,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "e34836df85543f3a": {
+   "cores": false,
+   "descricao": "small white sparkles scattered, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 89407291,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e36429b90b28c213": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 187220499,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e37762a82a9a18a7": {
+   "cores": false,
+   "descricao": "a light green shape with two rounded arches at the bottom",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 714741927,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "e3d58ea53a560162": {
+   "cores": false,
+   "descricao": "small orange cartoon flames rising, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 978714979,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e443a128e571bf15": {
+   "cores": false,
+   "descricao": "sandy brown ground with a strip of dark green grass along the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1701953301,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "e46217fc6d4e5328": {
+   "cores": false,
+   "descricao": "pale grey layered rock with horizontal streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1833849640,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "e463a36233907887": {
+   "cores": false,
+   "descricao": "pale grey cracked stone like dry mud, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 865106055,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "e49ed58a81ac8a75": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 28084854,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e4a4be8174bab343": {
+   "cores": false,
+   "descricao": "a grey surface with fine vertical streaks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1958392643,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "e4f7222a8865cc1d": {
+   "cores": false,
+   "descricao": "a green pine tree, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 140889118,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e51bac6d549fc6ac": {
+   "cores": false,
+   "descricao": "pale grey stone with fine dark vertical flecks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1419757228,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "e53b28a6349fa32e": {
+   "cores": false,
+   "descricao": "a plain off-white surface with very faint speckles",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 882877230,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e5698e9f44207d07": {
+   "cores": false,
+   "descricao": "a faint grey dusty cloud, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1142979848,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "e5886e724dacb060": {
+   "cores": false,
+   "descricao": "a grey stone brick wall with small bricks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1303162976,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "e5919fb9c90f3801": {
+   "cores": false,
+   "descricao": "grey stone with a carved chain link ornament",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1225734145,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "e5e93e209c59a747": {
+   "cores": false,
+   "descricao": "grey rock with dry yellow grass along the bottom",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 475637575,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": []
+  },
+  "e5f2f1f6c6791cb5": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1182342325,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pular",
+    "pequena",
+    "cinza",
+    "repete"
+   ]
+  },
+  "e6211fa72fc9b9e4": {
+   "cores": false,
+   "descricao": "a dark green fir tree, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 801749477,
+   "tam": [
+    64,
+    128
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e66e7428bc4e1804": {
+   "cores": false,
+   "descricao": "a dark doorway with a red roof edge at the top and a pale green wall on the right",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1011750916,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "e6c224b155614875": {
+   "cores": false,
+   "descricao": "a grey wooden sign with a black cartoon bomb with a lit fuse, in a stone frame",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1432438901,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "e6c8c3304306180d": {
+   "cores": false,
+   "descricao": "a rusty brown chain of oval links, horizontal",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1124472845,
+   "tam": [
+    128,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e6ef4a8bb7b50ffb": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 934612987,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "e7bd16a712b7c2ed": {
+   "cores": false,
+   "descricao": "a soft white starburst flash, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 314032878,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e7f234f1044d8882": {
+   "cores": false,
+   "descricao": "grey rock with dark green leaves hanging over the top",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 72190082,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "e806bb8037e8e5c9": {
+   "cores": false,
+   "descricao": "dark navy concentric curved stripes, part of a ring, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 938010058,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e831d220fb98e601": {
+   "cores": false,
+   "descricao": "a dark grey curled shape like a snail shell, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2073617922,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e854b5edc142f006": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1094905862,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "e88454becc16880d": {
+   "cores": false,
+   "descricao": "two faint horizontal light grey lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1276545037,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e9095510194f1980": {
+   "cores": false,
+   "descricao": "scattered pale blue-white flakes, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 424614273,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "e96e9794739dd645": {
+   "cores": false,
+   "descricao": "a pile of glowing orange and yellow embers at the bottom of a dark grey stone wall, with small yellow sparks rising",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "brasas_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1939723845,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "animada"
+   ]
+  },
+  "e9f04d604582eb28": {
+   "cores": false,
+   "descricao": "rows of interlocking red loops in dark red and bright red, like knitted fabric",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1166207784,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "eadf61cdaa69b838": {
+   "cores": false,
+   "descricao": "a big pale grey circle edge on a dark brown background, at the bottom left",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 711571512,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "ebc8cf6fda3469e5": {
+   "cores": false,
+   "descricao": "small orange cartoon flames rising, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1513384422,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "ec18b6684e9645f0": {
+   "cores": false,
+   "descricao": "vertical wavy bands of yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 1318471152,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "animada"
+   ]
+  },
+  "ec3e0cd21ca6ef6e": {
+   "cores": false,
+   "descricao": "a strip of dark green bushes along the bottom, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 480702319,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "ec705e571bae2c82": {
+   "cores": false,
+   "descricao": "a gold arch shape on a purple top and dark teal below",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 464399490,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "ecb1bae64a104c62": {
+   "cores": false,
+   "descricao": "a small white cloud, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1242582115,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "ecf3ff3fabe98927": {
+   "cores": false,
+   "descricao": "a glowing white light inside a round pale grey lamp ring, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 736725288,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "ed3c7f630991eb7f": {
+   "cores": false,
+   "descricao": "a grey stone medallion with a carved number 10 in the middle, on a solid black background; the number stays exactly as it is",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 160557952,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "texto"
+   ]
+  },
+  "eda11b810858f6cd": {
+   "cores": false,
+   "descricao": "vertical streams of bright yellow, orange and red flowing lava",
+   "escolha": "fiel",
+   "grupo": {
+    "id": "lava_a",
+    "tipo": "animada"
+   },
+   "nota": "",
+   "semente": 140048077,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "repete",
+    "animada"
+   ]
+  },
+  "f0062cc741f21856": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1106384982,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "f00eb7b39c70816b": {
+   "cores": false,
+   "descricao": "an olive-green panel between two peach-colored posts above a dark brown strip",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 477135211,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "f0253028757c985d": {
+   "cores": false,
+   "descricao": "tan cartoon skin with a dark brown edge at the top left",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1971099741,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "personagem"
+   ]
+  },
+  "f0ab364a53ca5455": {
+   "cores": false,
+   "descricao": "thin horizontal grey and black stripes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1405768789,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "f0fa2db9ae83f4e7": {
+   "cores": false,
+   "descricao": "tan cartoon skin with a small dark curved line and a grey spot at the top",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 780399847,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "f15b48db0094968e": {
+   "cores": false,
+   "descricao": "grey stone with diagonal wavy carved ridges",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 9737870,
+   "tam": [
+    128,
+    128
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "f1964e0a10b4759c": {
+   "cores": false,
+   "descricao": "a vertical white jet of steam with dark outlines, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 280262045,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "f1b8e8d432bbc353": {
+   "cores": false,
+   "descricao": "a white cloud puff with pale blue shading, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 851166036,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "f1f9e8e291f208d0": {
+   "cores": false,
+   "descricao": "faint pale violet curved ripple lines, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 301074641,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "f24db7fb48731bca": {
+   "cores": false,
+   "descricao": "a grey stone ledge with a dripping rounded bottom edge",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1215503306,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "f32e4f080cd6c17c": {
+   "cores": false,
+   "descricao": "dark grey stone with a large carved round ornament with curved spokes",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 215400828,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "f365825e4b557acb": {
+   "cores": false,
+   "descricao": "a black round hole with a ragged grey rim",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1263893195,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "f47ad7fcb89df708": {
+   "cores": false,
+   "descricao": "a grey stone tile with a carved spiky star shape, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 949876488,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "f490e0aa1f218128": {
+   "cores": false,
+   "descricao": "a grey stone wall with teal-green moss patches and thin brown vines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 522289448,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "f4d2de9346c042be": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1187005118,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "f4fca698ee19ab3d": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1847175997,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "f590a894f9e5e8d4": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2045110484,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "f6bc1698d3b81f7b": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1404575611,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "alfa"
+   ]
+  },
+  "f7382f80b08c31ec": {
+   "cores": false,
+   "descricao": "grey overlapping round scales, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 814494188,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "f88f994e26b61582": {
+   "cores": false,
+   "descricao": "a dark red carved wooden triangle ornament with curly decorations, on grey",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 649467266,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "f8f9c43f8e993888": {
+   "cores": false,
+   "descricao": "very dark grey rough stone",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 244922504,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "f9130362e5a2f266": {
+   "cores": false,
+   "descricao": "a cartoon eye on yellow skin: a white eyeball with a blue iris and brown eyelashes",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 1705177702,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "alfa",
+    "personagem"
+   ]
+  },
+  "f9276d1287cf0dee": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 131010030,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "f9850d6ebec4a776": {
+   "cores": false,
+   "descricao": "a fluffy white cartoon cloud made of round puffs, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1053075319,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "fa16fb4461ff5a54": {
+   "cores": false,
+   "descricao": "a soft white vertical jet of steam fading upwards, on a solid black background",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1644124757,
+   "tam": [
+    32,
+    64
+   ],
+   "tipo": [
+    "alfa"
+   ]
+  },
+  "fa5c92807321e0d5": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1931600085,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "alfa"
+   ]
+  },
+  "fa80116eec77e861": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1819797601,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "fb0246437bd22cd5": {
+   "cores": false,
+   "descricao": "a grey stone surface with faint horizontal dotted lines",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 2077371605,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "fb1b800d5de26cc6": {
+   "cores": false,
+   "descricao": "grey stone with faint carved swirls and a curly line",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1575120070,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": []
+  },
+  "fb34f46cda4c5333": {
+   "cores": false,
+   "descricao": "four round black holes in grey stone",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1514951475,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "fb3aaef973903afc": {
+   "cores": false,
+   "descricao": "grey cloth or rock with soft vertical folds and horizontal bands",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1938832124,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "fb68e0a496f8087b": {
+   "cores": false,
+   "descricao": "a dark grey stone block wall with a carved key border at the top and black scorch marks",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 385353851,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza"
+   ]
+  },
+  "fc5116e08178b9c5": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 24689093,
+   "tam": [
+    32,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "repete"
+   ]
+  },
+  "fc736fc790b91e7c": {
+   "cores": false,
+   "descricao": "a grey carved stone frieze with trapezoid tablets between bands, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 280567420,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "fc88cb59341c5eb8": {
+   "cores": false,
+   "descricao": "a flat medium grey stone surface with faint grain",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 874274488,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "cinza",
+    "repete"
+   ]
+  },
+  "fcba348883c0406c": {
+   "cores": false,
+   "descricao": "",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 62931052,
+   "tam": [
+    16,
+    16
+   ],
+   "tipo": [
+    "pequena",
+    "cinza",
+    "alfa"
+   ]
+  },
+  "fd34b4078b77aff9": {
+   "cores": false,
+   "descricao": "a brown carved wooden frieze with geometric patterns and a wavy band, seamless",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 192393209,
+   "tam": [
+    64,
+    64
+   ],
+   "tipo": [
+    "repete"
+   ]
+  },
+  "fd4ddf2e8c36a77d": {
+   "cores": false,
+   "descricao": "a big white cartoon eyeball with a small black pupil, on a solid black background",
+   "escolha": "fiel",
+   "grupo": null,
+   "nota": "",
+   "semente": 204908414,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": [
+    "cinza",
+    "alfa",
+    "personagem"
+   ]
+  },
+  "fd82c0c39f641e93": {
+   "cores": false,
+   "descricao": "a gold arch shape on a purple top and dark teal below",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 526655123,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  },
+  "fe3e9ebbd24b6ba4": {
+   "cores": false,
+   "descricao": "a dark grey carved stone greek-key border",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 1380674468,
+   "tam": [
+    128,
+    32
+   ],
+   "tipo": []
+  },
+  "ffeb6af91a8fe4c6": {
+   "cores": false,
+   "descricao": "a tan wall with wooden furniture shapes and small pale blue windows above a dark brown wooden floor",
+   "escolha": null,
+   "grupo": null,
+   "nota": "",
+   "semente": 445637830,
+   "tam": [
+    32,
+    32
+   ],
+   "tipo": []
+  }
+ },
+ "versao": 1
+}
