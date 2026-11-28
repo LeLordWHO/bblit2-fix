@@ -44,6 +44,15 @@ int main(void) {
     CHECK(first_free(orig, 605) == -1);                    // o original travaria aqui
     CHECK(first_free(big, 700) == 605);
 
+    // o alocador passa a ler a quantidade do mod: mesma instrução de 0x460970, só o endereço muda
+    uint8_t ins[7];
+    nodepool_movsx_edx(ins, 0x4d28c8);
+    static const uint8_t game[7] = { 0x0f, 0xbf, 0x15, 0xc8, 0x28, 0x4d, 0x00 };   // bytes do jogo em 0x460970
+    CHECK(!memcmp(ins, game, 7));
+    nodepool_movsx_edx(ins, 0x12345678);
+    static const uint8_t mod[7] = { 0x0f, 0xbf, 0x15, 0x78, 0x56, 0x34, 0x12 };
+    CHECK(!memcmp(ins, mod, 7));
+
     printf("%d/%d verificações ok\n", ok, ok + bad);
     return bad != 0;
 }

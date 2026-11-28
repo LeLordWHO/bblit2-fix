@@ -6627,9 +6627,11 @@ static void diag_mem(char *buf, size_t n) {
 }
 // pool de nós de 0x78 bytes do jogo (base em 0x4d28c4, quantidade em 0x4d28c8, vem da fase + 5): quando ele
 // enche, o pedido de nó (0x460970) devolve 0 e o jogo fica preso num "jmp $" (0x469142..0x469158)
+static volatile short g_node_count;     // quantidade que o alocador 0x460970 lê depois da 1ª fase (pool maior do mod)
+static volatile LONG g_alloc_patched;   // 1 = alocador lendo g_node_count; -1 = bytes inesperados, nada mudou
 static void diag_nodes(int *used, int *total, DWORD *base_out) {
     *used = -1; *total = 0; *base_out = 0;
-    short cnt = *(volatile short *)0x4d28c8; DWORD base = *(volatile DWORD *)0x4d28c4;
+    short cnt = g_alloc_patched > 0 ? g_node_count : *(volatile short *)0x4d28c8; DWORD base = *(volatile DWORD *)0x4d28c4;
     if (cnt <= 0 || !base) return;
     MEMORY_BASIC_INFORMATION mi;
     if (!VirtualQuery((LPCVOID)(uintptr_t)base, &mi, sizeof mi) || mi.State != MEM_COMMIT
@@ -7251,24 +7253,41 @@ static void __cdecl txt_hook(const DWORD *sp) {
 // Cada fase dimensiona o pool de nós de 0x78 bytes (cabeçalho + 5; VICA01 = 605) para o alcance original dos
 // objetos. Com object_distance acima de 100%, mais objetos ficam ativos ao mesmo tempo e o pool enche; aí o pedido
 // de nó (0x460970) devolve 0 e o interpretador do jogo trava num "jmp $" (0x469142..0x469158). Logo depois que o
-// carregador da fase prepara o pool (0x4365e4: call 0x460880), o mod entrega um pool maior. Só o carregador e o
-// alocador leem a base e a quantidade (0x4d28c4/0x4d28c8); os nós são liberados pelo próprio ponteiro. Com nós
-// sobrando, nada muda no jogo: a diferença só existe quando o original travaria.
+// carregador da fase prepara o pool (0x4365e4: call 0x460880), o mod troca a base por um pool próprio e o alocador
+// passa a ler a quantidade do mod (g_node_count) em vez da word do jogo (0x4d28c8). A word do jogo fica intocada:
+// o cabeçalho da fase a regrava depois da preparação (0x4356e4) e o recorte do bloco da fase (0x436441) continua
+// igual ao original. Só o carregador (0x436448) grava a base, sempre seguido deste gancho; os nós são liberados pelo
+// próprio ponteiro. Com nós sobrando, nada muda no jogo: a diferença só existe quando o original travaria.
 static BYTE *g_node_pool;
 static void __cdecl node_pool_swap(void) {
     short cnt = *(volatile short *)0x4d28c8;
     int want = nodepool_target(cnt);
-    if (cnt >= NODEPOOL_MAX) {              // o carregador recortou o bloco da fase com a quantidade do mod: inesperado
-        static int nl; if (nl++ < 5) logf_("nos do jogo: AVISO a fase chegou com %d nos (quantidade do mod reaproveitada)", cnt);
+    if (want <= cnt) {                      // sem pool maior: o alocador (se já aponta para cá) usa a quantidade da fase
+        if (g_alloc_patched > 0) g_node_count = cnt;
+        return;
     }
-    if (want <= cnt) return;
     if (!g_node_pool) {
         g_node_pool = VirtualAlloc(NULL, (SIZE_T)NODEPOOL_MAX * NODEPOOL_STRIDE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
         if (!g_node_pool) { logf_("nos do jogo: sem memoria para o pool maior, fica o da fase (%d)", cnt); return; }
     }
+    if (!g_alloc_patched) {                 // 1ª fase: o alocador passa a ler g_node_count (mesma instrução, outro endereço)
+        BYTE *a = (BYTE *)0x460970, ins[7];
+        nodepool_movsx_edx(ins, 0x4d28c8);
+        if (memcmp(a, ins, 7)) { logf_("nos do jogo: bytes inesperados em 0x460970, pool da fase sem mudar"); g_alloc_patched = -1; }
+        else g_alloc_patched = 1;
+        if (g_alloc_patched > 0) {
+            g_node_count = (short)want;     // antes de apontar o alocador para cá
+            nodepool_movsx_edx(ins, (uint32_t)(ULONG_PTR)&g_node_count);
+            DWORD old; VirtualProtect(a, 7, PAGE_EXECUTE_READWRITE, &old);
+            memcpy(a, ins, 7);
+            VirtualProtect(a, 7, old, &old);
+            FlushInstructionCache(GetCurrentProcess(), a, 7);
+        }
+    }
+    if (g_alloc_patched < 0) return;
     nodepool_init(g_node_pool, want, NODEPOOL_STRIDE);
+    g_node_count = (short)want;
     *(volatile DWORD *)0x4d28c4 = (DWORD)(ULONG_PTR)g_node_pool;
-    *(volatile short *)0x4d28c8 = (short)want;
     logf_("nos do jogo: a fase pediu %d, o mod deu %d", cnt, want);
 }
 static void install_node_pool(void) {

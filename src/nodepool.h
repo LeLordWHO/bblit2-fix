@@ -9,4 +9,6 @@
 int nodepool_target(int count);
 // prepara count entradas como o jogo faz em 0x460880: entrada zerada e dword +4 = 1 (livre)
 void nodepool_init(uint8_t *base, int count, int stride);
+// codifica "movsx edx, word ptr [addr]" (7 bytes), a 1ª instrução do alocador 0x460970
+void nodepool_movsx_edx(uint8_t out[7], uint32_t addr);
 #endif

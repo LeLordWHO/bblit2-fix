@@ -13,3 +13,8 @@ void nodepool_init(uint8_t *base, int count, int stride) {
         e[4] = 1;
     }
 }
+
+void nodepool_movsx_edx(uint8_t out[7], uint32_t addr) {
+    out[0] = 0x0f; out[1] = 0xbf; out[2] = 0x15;          // movsx edx, word ptr [disp32]
+    for (int i = 0; i < 4; i++) out[3 + i] = (uint8_t)(addr >> (8 * i));
+}
