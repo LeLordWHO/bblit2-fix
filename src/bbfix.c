@@ -2189,7 +2189,7 @@ static int medal_load(unsigned long long hs, GLuint sil) {
 // 0x4cf1d8 / 0x4cf1e8); o preenchimento do poder (a mesma textura da vida) é reconhecido pela peça do jogo (os nós
 // da tabela 0x4d6140, posições 4 e 5: g_vtx_pow, marcado com as chaves dos sprites; sem as chaves, com fps=30 e sem
 // contorno, fica como antes). Sem as peças do pacote, a barra do poder fica como antes.
-typedef struct { int ok, fill_ok, logged; GLuint fill_game; float dy; } POWER;
+typedef struct { int ok, fill_ok, logged; GLuint fill_game; float dy, r; double t_last; } POWER;   // r: largura desenhada
 static POWER g_power[2];
 static void power_reset(void) { memset(g_power, 0, sizeof g_power); }   // contexto apagado
 static void power_forget(GLuint name) { for (int i = 0; i < 2; i++) if (g_power[i].fill_ok && g_power[i].fill_game == name) g_power[i].fill_ok = 0; }
@@ -2891,6 +2891,27 @@ static void power_draw(void) {
     glPopAttrib();
     if (cfg.debug && p->logged < 2) { p->logged++; logf_("barra do poder: moldura do personagem %d desenhada (largura %d)", slot, w); }
 }
+// barra do poder contínua: o jogo mostra a largura em unidades inteiras (ao gastar o poder, um degrau de 3,75 px em 1440
+// a cada ~0,2 s); o mod desenha a largura do valor do poder (3 por unidade, hud_power_target) e a aproxima no tempo
+// (80 ms), mudando só a ponta de fora do preenchimento. O jogo não muda: é só o desenho
+static void power_smooth(int slot) {
+    POWER *p = &g_power[slot];
+    float sx = *(volatile float *)0x639ef0;
+    if (sh_n < 3 || !(sx > 0.1f && sx < 100)) return;
+    short w = *(volatile short *)(slot ? 0x4cf1ea : 0x4cf1da);
+    int value = *(volatile BYTE *)(slot ? 0x4d294e : 0x4d294d);
+    LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t);
+    double now = (double)t.QuadPart / (double)f.QuadPart, dt = now - p->t_last;
+    float target = hud_power_target(w, value);
+    p->r = p->t_last == 0 || dt > 0.5 ? target : hud_smooth(p->r, target, (float)dt, 0.08f);   // reapareceu: sem animar
+    p->t_last = now;
+    int right = slot == 1, a = 0, b = 0;                       // Pernalonga ancorado à esquerda, Taz à direita
+    for (int i = 1; i < sh_n; i++) { if (sh_v[i].x < sh_v[a].x) a = i; if (sh_v[i].x > sh_v[b].x) b = i; }
+    float anchor = right ? sh_v[b].x : sh_v[a].x, mid = (sh_v[a].x + sh_v[b].x) / 2;
+    if (sh_v[b].x - sh_v[a].x < 0.5f) return;                  // largura 0: nada para esticar
+    float ox = hud_power_outer_x(anchor, sx, p->r, right);
+    for (int i = 0; i < sh_n; i++) if (right ? sh_v[i].x < mid : sh_v[i].x > mid) sh_v[i].x = ox;
+}
 // preenchimento do poder: a textura do jogo é a da vida; é poder se os vértices vieram da peça da barra do poder
 // (g_vtx_pow guardado em cada vértice, também nos quadros extras). Devolve a textura azul, ou 0 (fica a do jogo)
 static GLuint power_fill_tex(void) {
@@ -3026,10 +3047,11 @@ static void APIENTRY h_End(void) {
         sh_cap = 0;
         SH_CUR cur; sh_cur_get(&cur);               // valor corrente que o jogo deixou no fim do desenho
         if (sh_do & SH_DO_MEDAL) medal_widen();
+        GLuint pw = (sh_do & SH_DO_FILL) ? power_fill_tex() : 0;   // barra do poder: preenchimento azul, largura contínua
+        if (pw) power_smooth((int)(pw - (GLN_POWER_BASE + 2)));
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
         if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(); glyph_recolor(); }
-        GLuint pw = (sh_do & SH_DO_FILL) ? power_fill_tex() : 0;   // barra do poder: preenchimento azul
         if (pw) r_BindTexture(GL_TEXTURE_2D, pw);
         sh_replay(&cur); glEnd();
         if (pw) r_BindTexture(GL_TEXTURE_2D, sh_tex);

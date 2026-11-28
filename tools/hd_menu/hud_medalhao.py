@@ -47,12 +47,12 @@ MEDAL_IN = -0.02        # borda do medalhão em relação à ponta do preenchime
 DIV_SLANT = 0.20        # inclinação das divisórias ("/": topo para a direita)
 BW, BW_OUT = 6.0, 3.0   # borda dourada e contorno escuro da barra (px da tela)
 SS = 4                  # amostras por eixo em cada texel
-# barra do poder (0.15.1): azul A1 da ponta do medalhão à de fora, faixa de 3/4 da altura visível da vida, 52,5 px (1440)
-# abaixo da linha da vida (registros do jogo: y 0x1f contra 0x16 = 9 unidades; a silhueta de 64 texels = 280 px = 48
-# unidades, 5,833 px cada; na captura de VICA01 os centros ficam em 257 e 309,5)
+# barra do poder (0.15.1): azul A1 da ponta do medalhão à de fora, faixa de 3/4 da altura visível da vida, 54 px (1440)
+# abaixo da linha da vida (registros do jogo: y 0x1f contra 0x16 = 9 unidades x 6 px; medido na captura de VICA01 com
+# o poder: a faixa do jogo fica centrada em 308,5 e a ponta azul desenhada a 52,5 ficava 1,5 px acima dela)
 POWER_L, POWER_R = np.array([20.0, 70, 200]), np.array([110.0, 215, 255])
 POWER_H = 0.75
-POWER_DY_PX = 52.5
+POWER_DY_PX = 54.0
 
 
 def _rgb(name):

@@ -43,6 +43,14 @@ int hud_power_parse(const char *txt, float *dy);
 // barra do poder de uma peça do jogo: piece = 1º argumento da primitiva de sprite (nó + 8); node_bugs/node_taz = nós
 // da barra do poder (tabela 0x4d6140, posições 4 e 5; 0 = ainda não criada). 1 = Pernalonga, 2 = Taz, 0 = outra peça
 int hud_power_slot_of(unsigned piece, unsigned node_bugs, unsigned node_taz);
+// largura da barra do poder para desenhar, em unidades da base (0..80), a partir da mostrada pelo jogo (w, inteira, anda
+// 1 por tick) e do valor do poder (0..240 = 3 por unidade): parada ou descendo junto, segue o valor com a fração (sem o
+// degrau de 3,75 px); enchendo ou esvaziando de uma vez (alvo a mais de 1 da mostrada), fica a do jogo
+float hud_power_target(int w, int value);
+// aproxima cur de target em dt segundos com constante de tempo tau (exponencial); tau <= 0: target
+float hud_smooth(float cur, float target, float dt, float tau);
+// x da ponta de fora do preenchimento com r unidades (o jogo desenha largura - 1), ancorado em anchor (right: Taz)
+float hud_power_outer_x(float anchor, float sx, float r, int right);
 // a moldura do poder aparece? w = largura mostrada da barra no jogo (-1 = não iniciada)
 int hud_power_visible(int w);
 // moldura nova (hd\hud\medalhao): usa o arquivo da pasta dos medalhões? Uma silhueta só com o medalhão carregado

@@ -47,7 +47,7 @@ No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada e
 
 **O que isso implica:**
 - A barra do poder **cheia tem a mesma largura da vida** (80 da base). O 240 é o valor, não o comprimento. A escolha do Night ("mesmo comprimento da vida, enchendo proporcionalmente") já é o que o jogo faz, então não é preciso esticar nada.
-- O poder de cada personagem usa **o mesmo sprite de preenchimento da vida dele**: no PC, `16463c6abc682e5c` (Pernalonga) e `6da516a4789678d7` (Taz). Ele fica **9 unidades da base abaixo** da vida: 52,5 px em 1440, porque a silhueta de 64 texels ocupa 280 px = 48 unidades.
+- O poder de cada personagem usa **o mesmo sprite de preenchimento da vida dele**: no PC, `16463c6abc682e5c` (Pernalonga) e `6da516a4789678d7` (Taz). Ele fica **9 unidades da base abaixo** da vida: 54 px em 1440 (medido na captura de VICA01 com o poder; uma conta de 52,5 px na revisão deixou a ponta azul 1,5 px acima da faixa do jogo).
 - Cada elemento do HUD tem um nó do jogo na tabela `0x4d6140`, indexada pelo byte +0 do registro: vida do Pernalonga 0, poder do Pernalonga 4, vida do Taz 2, poder do Taz 5. O nó é a "peça" que a primitiva de sprite recebe em 0x464bae (1º argumento = nó + 8). (Acréscimo da implementação.)
 - As silhuetas originais (`6153c0570df99ae9`, `3ff28889dc2f9625`) só têm a moldura da vida. No jogo original, o poder é só a faixa, sem moldura.
 
@@ -93,6 +93,8 @@ No HUD novo da 0.15 essa barra aparece "pelada": só a faixa colorida, cortada e
 - A arte da moldura `p_` traz uma **ponta azul fixa**: o interior da moldura, de baixo do medalhão até o começo da faixa do jogo, já vem pintado com a cor do começo do degradê (o azul escuro), com o mesmo brilho. Assim o azul sai de baixo do medalhão, como na montagem aprovada.
 - Custo aceito pelo Night: com o poder quase no fim, essa ponta continua lá, e a barra parece um pouco mais cheia do que está.
 - Com o poder em 0 o jogo esconde o preenchimento (`0x462c6c`) e a moldura some junto, então a ponta nunca aparece sozinha.
+
+**Descida contínua (pedido do Night no teste):** o jogo mostra a largura do poder em unidades inteiras (0..80) a partir do valor (0..240); ao gastar, a barra desce em degraus de 3,75 px a cada ~0,2 s. O mod desenha a largura pelo valor (com a fração) e a aproxima no tempo (80 ms), mudando só a ponta de fora do preenchimento; enchendo ou esvaziando de uma vez, segue a largura do jogo.
 
 **O que fica do jogo:** a posição, quanto enche e esvazia, o deslize do HUD, a pausa, o escurecimento e o piscar do preenchimento (se o jogo fizer o poder piscar, ele continua piscando dentro da moldura parada).
 

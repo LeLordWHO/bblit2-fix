@@ -160,6 +160,26 @@ int hud_power_slot_of(unsigned piece, unsigned node_bugs, unsigned node_taz) {
 
 int hud_power_visible(int w) { return w > 0; }
 
+float hud_power_target(int w, int value) {
+    if (w <= 0) return 0;
+    if (value < 0) value = 0;
+    if (value > 240) value = 240;
+    int t = value * 80 / 240;                         // alvo inteiro, como o jogo calcula (0x4627b0)
+    if (t - w > 1 || w - t > 1) return (float)w;      // o jogo ainda está andando até o alvo: fica a dele
+    return value / 3.0f;
+}
+
+float hud_smooth(float cur, float target, float dt, float tau) {
+    if (tau <= 0) return target;
+    if (!(dt > 0)) return cur;
+    return cur + (target - cur) * (1 - expf(-dt / tau));
+}
+
+float hud_power_outer_x(float anchor, float sx, float r, int right) {
+    float w = r > 1 ? (r - 1) * sx : 0;
+    return right ? anchor - w : anchor + w;
+}
+
 void hud_widen(float *x, int n, int k, float e) {
     if (k < 1) return;
     for (int g = 0; g + k <= n; g += k) {
