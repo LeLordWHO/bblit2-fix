@@ -81,7 +81,7 @@ static void load_config(void) {
     if (cfg.toon_volume < 0) cfg.toon_volume = 0; else if (cfg.toon_volume > 100) cfg.toon_volume = 100;
     cfg.toon_rim      = ini_int("toon", "rim", 30);
     if (cfg.toon_rim < 0) cfg.toon_rim = 0; else if (cfg.toon_rim > 100) cfg.toon_rim = 100;
-    cfg.toon_contact  = ini_int("toon", "contact_shadows", 60);
+    cfg.toon_contact  = ini_int("toon", "contact_shadows", 0);   // 28/11: desligadas por padrão, em teste
     if (cfg.toon_contact < 0) cfg.toon_contact = 0; else if (cfg.toon_contact > 100) cfg.toon_contact = 100;
     cfg.toon_contact_r = ini_int("toon", "contact_radius", 120);
     if (cfg.toon_contact_r < 10) cfg.toon_contact_r = 10; else if (cfg.toon_contact_r > 400) cfg.toon_contact_r = 400;
