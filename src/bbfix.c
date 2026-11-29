@@ -43,8 +43,8 @@
 
 // ---------------------------------------------------------------- config / log
 static struct {
-    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs, hd_scene;
-} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30, 1 };
+    int enabled, log_gl, aspect, msaa, vsync, xinput, unlock_joy, a_enter, deadzone, cam_stick, swap_ab, language, game_res, background, debug, inv_stick, inv_trig, draw_dist, ssaa, mipmaps, aniso, actor_dist, auto_quality, lod_dist, force_gl, dump_tex, hd_tex, pad_prompts, menu_fill, hires_menu, menu_pad, menu_hd, center_menus, hud_hd, hud_shadow, fps, fps_jump, toon_outline, toon_width, toon_strength, toon_volume, toon_rim, toon_contact, toon_contact_r, toon_bounce, video_scene, keep_logs, hd_scene, stable_brightness;
+} cfg = { 1, 1, 2, 4, 1, 1, 0, 1, 30, 1, 0, -1, 1, 1, 0, 1, 1, 400, 2, 1, 16, 200, 1, 400, 1, 0, 1, 2, 1, 1, 1, 1, 1, 1, 45, 0, 500, 1, 2, 85, 60, 30, 60, 120, 40, 1, 30, 1, 1 };
 // pós-processamento [postfx]: valores em %
 static struct { int on, bloom, threshold, sharpen, saturation, contrast, vignette, brightness; } fx = { 1, 25, 70, 40, 110, 105, 20, 100 };
 
@@ -124,6 +124,7 @@ static void load_config(void) {
     cfg.keep_logs = ini_int("fix", "keep_logs", 30);   // logs das sessões anteriores em bin\logs (0 = não guarda)
     cfg.hd_tex    = ini_int("video", "hd_textures", 1);
     cfg.hd_scene  = ini_int("video", "hd_scene", 1);   // B6: texturas do cenário de hd\cena
+    cfg.stable_brightness = ini_int("video", "stable_brightness", 1);   // Brilho não sobe sozinho ao abrir o Vídeo
     cfg.menu_fill = ini_int("video", "menu_fill", 3);
     cfg.menu_hd = ini_int("video", "menu_hd", 1);
     cfg.hud_hd = ini_int("video", "hud_hd", 1);
@@ -4195,6 +4196,21 @@ static void install_tags(void) {
     for (size_t i = 0; i < sizeof walks / sizeof *walks; i++) wk &= patch_call(walks[i], 0x4052b0, (void *)bbfix_walk);
     logf_("fps: corte do cenario alargado (x%.2f, y%.2f) %s", WALK_FX, WALK_FY, wk ? "ligado" : "com falha");
 }
+// Brilho do menu Vídeo: a barra volta para o valor como barra * 1.75 + 0.25 (0x41aed8, fim da rotina da barra
+// 0x41ac60, que antes limita a barra a 0..1), mas a ida (0x418cf9) é valor * 0.5, e a volta roda toda vez que a tela
+// de Vídeo abre: o Brilho anda 12,5% em direção a 2,0 a cada visita
+// (no PC do Night, de 1,49 a 1,94 em dez dias, sem mexer na barra). O "fmul 0.5" da ida vira uma chamada que faz a
+// inversa da volta, (valor - 0.25) / 1.75; a volta, a barra e a faixa do Brilho ficam como no jogo. A mesma conta em C
+// (v16_brilho_barra, vid16.h) é a que os testes conferem; mudou uma, mude a outra.
+void bbfix_brilho_ida(void);
+const double bbfix_brilho_base = V16_BRILHO_BASE, bbfix_brilho_passo = 1.0 / V16_BRILHO_ESCALA;
+__asm__(".text\n.globl _bbfix_brilho_ida\n_bbfix_brilho_ida:\n\tfsubl _bbfix_brilho_base\n\tfmull _bbfix_brilho_passo\n\tret\n");
+static void install_brilho(void) {
+    if (!cfg.stable_brightness) { logf_("brilho: ida original (stable_brightness=0)"); return; }
+    char r[6]; DWORD rel = (DWORD)(ULONG_PTR)bbfix_brilho_ida - (0x418cff + 5);
+    r[0] = (char)0xE8; memcpy(r + 1, &rel, 4); r[5] = (char)0x90;
+    if (patch_bytes(0x418cff, "\xDC\x0D\xA8\x13\x48\x00", 6, r)) logf_("brilho: a tela de Video nao muda mais o Brilho sozinha");
+}
 static void install_pacer(void) {
     if (!g_rec_on || !g_extra_on) return;
     char r[5]; DWORD rel = (DWORD)(ULONG_PTR)bbfix_pacer - (0x4013a1 + 5);
@@ -8019,6 +8035,7 @@ static void init(HMODULE self) {
     install_draw_distance();
     install_object_hooks();
     install_node_pool();
+    install_brilho();
     hd_load_list();
     cena_load_index();
     {   char d[MAX_PATH]; snprintf(d, sizeof d, "%s\\hd", g_dir); DWORD at = GetFileAttributesA(d);

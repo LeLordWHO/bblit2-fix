@@ -138,6 +138,18 @@ static void test_hit_and_bar(void) {
     CHECK(v16_knob_cx(&L, 0.5f) == 1344);
 }
 
+static void test_brightness(void) {
+    // a volta do jogo desfaz a ida corrigida: abrir a tela de Vídeo não muda mais o Brilho
+    double v = 1.905;
+    for (int i = 0; i < 20; i++) v = v16_brilho_valor(v16_brilho_barra(v));
+    CHECK(fabs(v - 1.905) < 1e-5);
+    double o = 1.905;                                             // a ida original (valor * 0.5) sobe a cada visita
+    for (int i = 0; i < 3; i++) o = v16_brilho_valor((float)(o * 0.5));
+    CHECK(o > 1.93);
+    CHECK(fabs(v16_brilho_barra(0.25)) < 1e-6 && fabs(v16_brilho_barra(2.0) - 1.0f) < 1e-6);   // a faixa inteira da barra
+    CHECK(fabs(v16_brilho_valor(0.5f) - 1.125) < 1e-9);
+}
+
 int main(void) {
     test_parse();
     test_match();
@@ -145,6 +157,7 @@ int main(void) {
     test_text();
     test_glyphs();
     test_hit_and_bar();
+    test_brightness();
     printf("vid16: %d verificacoes, %d falhas\n", g_run, g_fail);
     return g_fail != 0;
 }

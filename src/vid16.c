@@ -179,3 +179,6 @@ int v16_fill_px(const V16_LAYOUT *L, float v) {
 int v16_knob_cx(const V16_LAYOUT *L, float v) {
     return L->bar.x0 + (int)lround(clamp01(v) * (L->bar.x1 - L->bar.x0));
 }
+
+float v16_brilho_barra(double valor) { return (float)((valor - V16_BRILHO_BASE) / V16_BRILHO_ESCALA); }
+double v16_brilho_valor(float barra) { return barra * V16_BRILHO_ESCALA + V16_BRILHO_BASE; }

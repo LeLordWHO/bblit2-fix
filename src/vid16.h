@@ -62,4 +62,13 @@ int v16_hit(const V16_LAYOUT *L, M16_FIT f, int x, int y, int *k);
 // barra do Brilho (como no Som): largura visível da faixa cheia a partir de strip_x e centro do puxador, valor v em 0..1
 int v16_fill_px(const V16_LAYOUT *L, float v);
 int v16_knob_cx(const V16_LAYOUT *L, float v);
+
+// Brilho do jogo (double em 0x63a060): a barra (float em +0xF0 do item, 0..1) volta para o valor como
+// barra * 1.75 + 0.25 (0x41aed8, no fim da rotina da barra 0x41ac60, que antes limita a barra a 0..1). A ida original
+// (0x418cf9) é valor * 0.5, que não desfaz a volta: a cada vez que a tela de Vídeo abre, o valor anda 12,5% em direção
+// a 2,0. O mod troca a ida pela inversa da volta (stub _bbfix_brilho_ida em bbfix.c, com estas mesmas constantes).
+#define V16_BRILHO_BASE 0.25
+#define V16_BRILHO_ESCALA 1.75
+float v16_brilho_barra(double valor);                 // ida corrigida: (valor - 0.25) / 1.75
+double v16_brilho_valor(float barra);                 // a volta do jogo: barra * 1.75 + 0.25
 #endif

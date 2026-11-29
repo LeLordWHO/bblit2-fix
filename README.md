@@ -142,6 +142,7 @@ Para desinstalar, apague `dinput.dll` (e, se quiser, `bblit2fix.ini` e `bblit2fi
 | `fps_jump` | `[video]` | 500 | Distância, em unidades do mundo, a partir da qual um movimento entre dois ticks conta como corte e não é interpolado |
 | `hd_textures` | `[video]` | 1 | Fonte, HUD e desenhos da pausa em 4× (xBR) |
 | `hd_scene` | `[video]` | 1 | Texturas do cenário remasterizadas de `hd\cena`, se existirem (Ctrl+F12 alterna com as originais) |
+| `stable_brightness` | `[video]` | 1 | O Brilho do menu Vídeo fica onde você deixou (no original, ele sobe um pouco sozinho toda vez que a tela Vídeo abre; 0 = como o original) |
 | `color_adjust_scene` | `[video]` | 1 | Ajuste de cor do menu Vídeo na cena 3D, pixel a pixel; 0 = nas paletas das texturas, como no original |
 | `menu_fill` | `[video]` | 3 | Telas 2D: 3 = 16:9 com o fundo continuando até as bordas, 1 = laterais desfocadas, 2 = esticadas, 0 = barras pretas |
 | `menu_hd` | `[video]` | 1 | Usa o pacote HD dos menus (pasta `hd`), se existir |
