@@ -49,6 +49,8 @@ def _art(tmp_path):
     for col in (v.VID['res'], v.VID['opcoes']):
         for qx, qy in col['quadrado']:
             cv2.rectangle(img, (qx, qy), (qx + 24, qy + 24), (240, 150, 60), 3)
+    qx, qy = v.VID['res']['quadrado'][v.VID['caixa_marcada']]               # a marcada da arte: cheia de creme
+    img[qy + 3:qy + 22, qx + 3:qx + 22] = (250, 240, 200)
     B = v.VID['barra']
     _bar(img, B['barra'], 0.7)
     k = B['puxador']; img[k[1]:k[3], k[0]:k[2]] = (250, 210, 120)
@@ -138,6 +140,13 @@ def test_previa_follows_the_states(tmp_path):
     for r in (r4, r5):                                                      # marcada x desmarcada: a linha muda
         x0, y0, x1, y1 = _ints(r['area'])
         assert np.abs(base[y0:y1, x0:x1].astype(int) - other[y0:y1, x0:x1]).max() > 60
+    lit = v.previa(out, [0, 0, 1, 1, 1, 2], [1, 0, 0, 0, 1], hover=('bar',))   # ponteiro na barra: o puxador acende
+    Bb = read_layout(out)['barra']
+    x0, y0, x1, y1 = _ints(Bb['area'])
+    assert np.abs(lit[y0:y1, x0:x1].astype(int) - base[y0:y1, x0:x1]).max() > 40
+    hid = v.previa(out, [3, 0, 1, 1, 1, 1], [1, 0, 0, 0, 1])                 # escondida e marcada: a marca, apagada
+    x0, y0, x1, y1 = _ints(read_layout(out)['res0']['area'])
+    assert np.abs(hid[y0:y1, x0:x1].astype(int) - base[y0:y1, x0:x1]).max() > 30
     none = v.previa(out, [0, 0, 1, 1, 1, -1], [1, 0, 0, 0, 1])               # sem a linha do monitor
     x0, y0, x1, y1 = _ints(r5['area'])
     plate = np.asarray(Image.open(os.path.join(out, 'fundo.bmp')).convert('RGB'))

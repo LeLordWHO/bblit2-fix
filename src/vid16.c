@@ -122,12 +122,12 @@ static const int k_res[V16_GAME_RES][2] = { { 320, 240 }, { 512, 384 }, { 640, 4
 
 int v16_native_ok(int nat_w, int nat_h) {
     if (nat_w <= 0 || nat_h <= 0) return 0;
-    for (int i = 0; i < V16_GAME_RES; i++) if (k_res[i][0] == nat_w && k_res[i][1] == nat_h) return 0;
+    for (int i = 0; i < V16_GAME_RES; i++) if (k_res[i][0] == nat_w) return 0;   // o jogo marca pela largura (0x4190b0)
     return 1;
 }
 
 int v16_res_state(int k, int visible, int checked, int cur_w, int cur_h, int nat_w, int nat_h) {
-    if (k >= 0 && k < V16_GAME_RES) return !visible ? 0 : checked ? 2 : 1;
+    if (k >= 0 && k < V16_GAME_RES) return !visible ? (checked ? 3 : 0) : checked ? 2 : 1;
     if (k != V16_GAME_RES || !v16_native_ok(nat_w, nat_h)) return -1;
     return cur_w == nat_w && cur_h == nat_h && !checked ? 2 : 1;
 }

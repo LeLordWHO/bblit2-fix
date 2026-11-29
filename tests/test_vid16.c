@@ -83,7 +83,7 @@ static void test_match(void) {
 static void test_states(void) {
     // 0..4: pelo jogo
     CHECK(v16_res_state(0, 0, 0, 2560, 1440, 2560, 1440) == 0);   // escondida
-    CHECK(v16_res_state(0, 0, 1, 2560, 1440, 2560, 1440) == 0);   // escondida, mesmo marcada
+    CHECK(v16_res_state(0, 0, 1, 2560, 1440, 2560, 1440) == 3);   // escondida e marcada: apagada, com a marca
     CHECK(v16_res_state(2, 1, 0, 2560, 1440, 2560, 1440) == 1);
     CHECK(v16_res_state(4, 1, 1, 1024, 768, 2560, 1440) == 2);
     // 5: a do monitor
@@ -94,7 +94,7 @@ static void test_states(void) {
     CHECK(v16_res_state(5, 1, 0, 640, 480, 0, 0) == -1);          // native_res=0
     CHECK(v16_res_state(5, 1, 0, 1024, 768, 1024, 768) == -1);    // é uma das cinco
     CHECK(v16_native_ok(2560, 1440) == 1 && v16_native_ok(800, 600) == 0 && v16_native_ok(0, 1440) == 0);
-    CHECK(v16_native_ok(1024, 600) == 1);                         // só a largura igual não conta
+    CHECK(v16_native_ok(1024, 600) == 0);                         // o jogo marca pela largura (0x4190b0): a 1024 x 768
     CHECK(v16_res_state(6, 1, 1, 0, 0, 0, 0) == -1 && v16_res_state(-1, 1, 1, 0, 0, 0, 0) == -1);
 }
 

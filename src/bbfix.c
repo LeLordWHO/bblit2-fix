@@ -6349,7 +6349,7 @@ static void s16_fe_fix(FEITEM *v, int n) {
 enum { V16I_FUNDO, V16I_CAIXA, V16I_CAIXA_ON, V16I_FAIXA, V16I_GL, V16I_GL_COR, V16I_GLON, V16I_GLON_COR, V16I_GLOFF,
        V16I_GLOFF_COR, V16I_CHEIA, V16I_PUX, V16I_PUX_HL, V16I_MENOS_HL, V16I_MAIS_HL, V16I_ICONE, V16I_BRILHO,
        V16I_ROTULO, V16I_ROTULO_HL, V16I_OPT, V16I_N = V16I_OPT + 2 * V16_OPTS };   // opcao%d e opcao%d_on
-enum { V16X_CAIXA_HL, V16X_CAIXA_ON_HL, V16X_CAIXA_OFF, V16X_N };                   // caixinhas 6% maiores e apagada
+enum { V16X_CAIXA_HL, V16X_CAIXA_ON_HL, V16X_CAIXA_OFF, V16X_CAIXA_ON_OFF, V16X_N };   // 6% maiores e apagadas
 enum { V16G_BAR = V16_GAME_RES + V16_OPTS, V16G_MINUS, V16G_PLUS, V16G_BACK, V16G_N };  // peças do jogo (g_v16_it)
 enum { V16H_OPT = 10, V16H_MINUS = 20, V16H_PLUS, V16H_BAR, V16H_BACK };            // realce: 0..5 linhas da Resolução
 static V16_LAYOUT g_v16; static int g_v16_state;        // 0 = não lido, 1 = pronto, -1 = sem pacote
@@ -6383,8 +6383,10 @@ static int v16_load(void) {
     for (int i = 0; ok && i < V16I_N; i++) {
         char opt[24]; const char *f = nm[i < V16I_OPT ? i : 0];
         if (i >= V16I_OPT) { snprintf(opt, sizeof opt, "opcao%d%s.bmp", (i - V16I_OPT) / 2, (i - V16I_OPT) % 2 ? "_on" : ""); f = opt; }
-        ok = v16_read(f, &b, &n) && (i == V16I_FUNDO ? m16_bmp_any(b, n, &g_v16_src[i]) : m16_bmp32(b, n, &g_v16_src[i]));
-        if (ok) free(b); else logf_("video16x9: falta %s", f);
+        if (!v16_read(f, &b, &n)) { ok = 0; logf_("video16x9: falta %s", f); break; }
+        ok = i == V16I_FUNDO ? m16_bmp_any(b, n, &g_v16_src[i]) : m16_bmp32(b, n, &g_v16_src[i]);
+        free(b);
+        if (!ok) logf_("video16x9: %s invalido", f);
     }
     for (int i = V16I_GL; ok && i <= V16I_GLOFF_COR; i++)   // as faixas de glifos cobrem os glifos do layout
         for (int g = 0; g < V16_GLYPHS; g++)
@@ -6438,6 +6440,12 @@ static int v16_scan(void) {                           // a tela de Vídeo está 
         if (g < V16_GAME_RES + V16_OPTS) g_v16_chk[g] = gi[idx[g]].checked;
     }
     g_v16_val = *(float *)(its[S.bar] + 0xf0);
+    static DWORD last_ok; DWORD now = GetTickCount();
+    if (now - last_ok > 250) {                        // de volta à tela: o realce pelo ponteiro de agora, não o da saída
+        POINT c; g_v16_mouse = -1; last_ok = now;
+        if (GetCursorPos(&c) && ScreenToClient(g_hwnd, &c)) { int x = c.x, y = c.y; v16_map(&x, &y); }
+    }
+    last_ok = now;
     g_v16_hover = g_v16_mouse;                        // o realce vem do desenho sob o ponteiro (v16_map): o jogo guarda
                                                       // um realce por painel, e o de outro painel ficava velho
     return 1;
@@ -6463,9 +6471,12 @@ static int v16_cache(int W, int H) {                  // tudo já no tamanho da 
     }
     if (!m16_scaled(&g_v16_src[V16I_CAIXA], s * 1.06, &g_v16c.x[V16X_CAIXA_HL]) ||
         !m16_scaled(&g_v16_src[V16I_CAIXA_ON], s * 1.06, &g_v16c.x[V16X_CAIXA_ON_HL]) ||
-        !m16_scaled(&g_v16_src[V16I_CAIXA], s, &g_v16c.x[V16X_CAIXA_OFF])) { v16_uncache(); return 0; }
-    M16_IMG *off = &g_v16c.x[V16X_CAIXA_OFF];         // apagada: meio alfa (a cor é pré-multiplicada)
-    for (size_t i = 0; i < (size_t)off->w * off->h * 4; i++) off->px[i] = (unsigned char)(off->px[i] / 2);
+        !m16_scaled(&g_v16_src[V16I_CAIXA], s, &g_v16c.x[V16X_CAIXA_OFF]) ||
+        !m16_scaled(&g_v16_src[V16I_CAIXA_ON], s, &g_v16c.x[V16X_CAIXA_ON_OFF])) { v16_uncache(); return 0; }
+    for (int j = V16X_CAIXA_OFF; j <= V16X_CAIXA_ON_OFF; j++) {   // apagadas: meio alfa (a cor é pré-multiplicada)
+        M16_IMG *off = &g_v16c.x[j];
+        for (size_t i = 0; i < (size_t)off->w * off->h * 4; i++) off->px[i] = (unsigned char)(off->px[i] / 2);
+    }
     g_v16c.W = W; g_v16c.H = H; g_v16c.f = f;
     logf_("video16x9: imagens prontas para %dx%d (escala %.3f)", W, H, s);
     return 1;
@@ -6486,7 +6497,7 @@ static void v16_res_name(M16_IMG *out, int k, int st) {   // nome da linha k: gl
     if (!v16_res_text(k, nw, nh, t, sizeof t)) return;
     int idx[24], xs[24], wd, n = v16_glyphs(&g_v16, t, idx, xs, 24, &wd);
     if (n <= 0) return;
-    int base = st == 2 ? V16I_GLON : st == 1 ? V16I_GL : V16I_GLOFF;
+    int base = st == 2 ? V16I_GLON : st == 1 ? V16I_GL : V16I_GLOFF;   // 0 e 3 (apagadas): cinza
     M16_FIT f = g_v16c.f;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < n; i++) {
@@ -6496,12 +6507,13 @@ static void v16_res_name(M16_IMG *out, int k, int st) {   // nome da linha k: gl
                      f.ox + (int)(X * f.s + 0.5), f.oy + (int)(Y * f.s + 0.5));
         }
 }
-static void v16_row(M16_IMG *out, const V16_ROW *r, int st, int hl) {   // faixa do realce e a caixinha
+static void v16_row(M16_IMG *out, const V16_ROW *r, int st, int hl) {   // faixa do realce e a caixinha (estado st)
     if (hl) v16_put(out, &g_v16c.img[V16I_FAIXA], r->area.x0, (r->area.y0 + r->area.y1) / 2.0 - g_v16_src[V16I_FAIXA].h / 2.0, 0);
     const M16_IMG *src = &g_v16_src[st == 2 ? V16I_CAIXA_ON : V16I_CAIXA];
     double cx = r->box_x + src->w / 2.0, cy = r->box_y + src->h / 2.0;
     if (hl) v16_put(out, &g_v16c.x[st == 2 ? V16X_CAIXA_ON_HL : V16X_CAIXA_HL], cx, cy, 1);
-    else v16_put(out, st == 2 ? &g_v16c.img[V16I_CAIXA_ON] : st == 1 ? &g_v16c.img[V16I_CAIXA] : &g_v16c.x[V16X_CAIXA_OFF], r->box_x, r->box_y, 0);
+    else v16_put(out, st == 2 ? &g_v16c.img[V16I_CAIXA_ON] : st == 1 ? &g_v16c.img[V16I_CAIXA] :
+                      st == 3 ? &g_v16c.x[V16X_CAIXA_ON_OFF] : &g_v16c.x[V16X_CAIXA_OFF], r->box_x, r->box_y, 0);
 }
 static int v16_present(HDC dc) {
     if (!v16_scan() || g_winw <= 0 || g_winh <= 0 || !v16_cache(g_winw, g_winh)) return 0;
@@ -6521,7 +6533,7 @@ static int v16_present(HDC dc) {
     for (int k = 0; k < V16_RES; k++) {
         int st = states[k] = v16_row_state(k);
         if (st < 0) continue;
-        v16_row(&out, &g_v16.res[k], st, g_v16_hover == k && st > 0);
+        v16_row(&out, &g_v16.res[k], st, g_v16_hover == k && (st == 1 || st == 2));
         v16_res_name(&out, k, st);
     }
     for (int k = 0; k < V16_OPTS; k++) {
@@ -6547,7 +6559,7 @@ static int v16_present(HDC dc) {
     BitBlt(dc, 0, 0, g_winw, g_winh, g_v16_dc, 0, 0, SRCCOPY);
     static int last_h = -99, last_m = -1; static float last_v = -1;   // troca de realce ou de marcação
     int marks = 0;
-    for (int k = 0; k < V16_RES; k++) marks = marks * 3 + (states[k] < 0 ? 0 : states[k]);
+    for (int k = 0; k < V16_RES; k++) marks = marks * 5 + states[k] + 1;
     for (int k = 0; k < V16_OPTS; k++) marks = marks * 2 + g_v16_chk[V16_GAME_RES + k];
     if (g_v16_hover != last_h || marks != last_m || g_v16_val != last_v) {
         static int nl; if (nl++ < 24) logf_("video16x9: realce %d, resolucoes %d%d%d%d%d%d, opcoes %d%d%d%d%d, brilho %.3f", g_v16_hover,
@@ -6581,6 +6593,7 @@ static void v16_click(int x, int y) {
     M16_FIT f = m16_fit(g_v16.w, g_v16.h, g_winw, g_winh); int k = -1;
     if (v16_hit(&g_v16, f, x, y, &k) != V16_RES_ROW || k != V16_GAME_RES || v16_row_state(k) < 0) return;
     int nw, nh; v16_nat(&nw, &nh);
+    if (*(volatile DWORD *)0x639f80 != 0x14) { logf_("video16x9: config.pc com versao inesperada, resolucao nao alterada"); return; }
     volatile WORD *res = (volatile WORD *)0x639f90;
     int was_w = res[0], was_h = res[1], unchecked = 0;
     res[0] = (WORD)nw; res[1] = (WORD)nh;
@@ -6611,6 +6624,7 @@ static int v16_fe_fix(FEITEM *v, int n, int max) {
     }
     if (n < max && v16_row_state(V16_GAME_RES) >= 0) {
         const M16_RECT *a = &g_v16.res[V16_GAME_RES].area;
+        if (!g_v16_virt[0x2c]) snprintf((char *)g_v16_virt + 0x2c, 32, "resolucao do monitor");   // nome no log do controle
         v[n].it = g_v16_virt; v[n].row = -1;
         l16_fe_rect(&v[n], f.ox + a->x0 * f.s, f.oy + a->y0 * f.s, f.ox + a->x1 * f.s, f.oy + a->y1 * f.s);
         n++;

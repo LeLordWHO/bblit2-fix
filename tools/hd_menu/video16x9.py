@@ -352,8 +352,8 @@ def build_video16x9(ref_path, bin_dir, font_path, log=print, cache=None):
 # ---------------------------------------------------------------- prévia (as mesmas regras do mod)
 def previa(pack_dir, res_state, opt_on, nat=(2560, 1440), brilho=0.5, hover=None):
     """a tela como o mod a desenha, no tamanho do fundo. res_state = estado de cada linha da Resolução (6 valores:
-    2 marcada, 1 desmarcada, 0 apagada, -1 sem a linha); opt_on = as 5 opções marcadas (0/1); hover = ('res', k) |
-    ('opt', k) | ('minus',) | ('plus',) | ('back',)"""
+    2 marcada, 1 desmarcada, 0 apagada, 3 apagada e marcada, -1 sem a linha); opt_on = as 5 opções marcadas (0/1);
+    hover = ('res', k) | ('opt', k) | ('bar',) | ('minus',) | ('plus',) | ('back',)"""
     lay = read_layout(pack_dir)
     ld = lambda f: read_bmp32(os.path.join(pack_dir, f))   # noqa: E731
     rgb = np.asarray(Image.open(os.path.join(pack_dir, 'fundo.bmp')).convert('RGB')).copy()
@@ -368,8 +368,8 @@ def previa(pack_dir, res_state, opt_on, nat=(2560, 1440), brilho=0.5, hover=None
         out = rgb
         if hl:
             out = _over(out, faixa, ax0, (ay0 + ay1) // 2 - faixa.shape[0] // 2)
-        box = ld('caixa_on.bmp' if st == 2 else 'caixa.bmp')
-        if st == 0:
+        box = ld('caixa_on.bmp' if st in (2, 3) else 'caixa.bmp')
+        if st in (0, 3):
             box = (box.astype(np.float32) * 0.5).astype(np.uint8)
         bx, by = _ints(r['caixa'])
         if hl:
@@ -383,10 +383,10 @@ def previa(pack_dir, res_state, opt_on, nat=(2560, 1440), brilho=0.5, hover=None
         st = res_state[i]
         if st < 0:
             continue
-        hl = hover == ('res', i) and st > 0
+        hl = hover == ('res', i) and st in (1, 2)
         rgb = row('res%d' % i, st, hl)
         text = RES_TEXTO[i] if i < 5 else '%d x %d' % nat
-        suf = {2: '_on', 1: '', 0: '_off'}[st]
+        suf = {2: '_on', 1: '', 0: '_off', 3: '_off'}[st]
         full, fill = ld('glifos%s.bmp' % suf), ld('glifos%s_cor.bmp' % suf)
         tx, ty = _ints(lay['res%d' % i]['texto'])
         run, _w = glyph_text(text, xs, ws, adv, space)
@@ -404,7 +404,7 @@ def previa(pack_dir, res_state, opt_on, nat=(2560, 1440), brilho=0.5, hover=None
     cheia = ld('cheia.bmp')
     fw = x0 - fx + int(round(min(1, max(0, brilho)) * (x1 - x0)))
     rgb = _over(rgb, cheia[:, :max(0, min(fw, cheia.shape[1]))], fx, fy)
-    lit = hover in (('minus',), ('plus',))
+    lit = hover in (('minus',), ('plus',), ('bar',))
     kn = ld('puxador_hl.bmp' if lit else 'puxador.bmp')
     kcx = x0 + int(round(min(1, max(0, brilho)) * (x1 - x0)))
     kcy = int(Bb['puxador_y']) + ld('puxador.bmp').shape[0] // 2

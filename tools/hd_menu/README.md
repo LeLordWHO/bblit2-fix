@@ -224,10 +224,12 @@ python tools/hd_menu/video16x9.py meu_video.png C:\BBLIT2\bin
   sem halo). Também vão à parte os glifos das resoluções (0 a 9 e x), em branco, amarelo-claro e cinza, cada um inteiro
   e só com as letras. O mod escreve com eles os seis nomes, inclusive a resolução do monitor de quem joga. Ele desenha
   primeiro os glifos inteiros e depois só as letras, para o contorno de um glifo não cobrir o vizinho.
-- O mod segue o que o jogo marca e esconde em cada caixinha. As resoluções que o jogo esconde ficam apagadas, em cinza.
+- O mod segue o que o jogo marca e esconde em cada caixinha. As resoluções que o jogo esconde ficam apagadas, em cinza
+  (com a marca, se o jogo estiver nela).
 - A sexta linha é a resolução do monitor (a do `native_res`, `[video]` do `bblit2fix.ini`). Ela fica marcada quando o
   jogo está nela e nenhuma resolução do jogo está marcada. Clicar nela grava essa resolução no jogo e desmarca a outra.
-  Ela some com `native_res=0`, ou quando a resolução do monitor é uma das cinco do jogo.
+  Ela some com `native_res=0`, ou quando a largura da resolução do monitor é a de uma das cinco do jogo (o jogo marca
+  pela largura).
 - A linha sob o mouse ou o controle ganha uma faixa clara atrás, e a caixinha dela cresce 6%. O Brilho funciona como no
   Som. O controle anda por todas as linhas visíveis, pelo "–", pelo "+" e pelo Voltar.
 - `previa()` monta a tela como o mod a desenha, para conferir o pacote sem abrir o jogo.
