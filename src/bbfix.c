@@ -3225,7 +3225,7 @@ static int g_toon_interp;      // contorno: o último quadro extra saiu interpol
 static int g_ip_tint;          // debug F2: pinta o que não é interpolado (cor pelo motivo, ver replay_cmd_ip)
 static int *g_ip_col;          // por comando de B: GR_COLOR -> vértice seguinte (para a pintura do F2)
 static unsigned char *g_ip_why;   // debug F2: por que o vértice de B não foi interpolado (IP_W_*), para a cor da pintura
-enum { IP_W_OK, IP_W_NOPAIR, IP_W_INV, IP_W_BEHIND, IP_W_JUMP, IP_W_OBJ };
+enum { IP_W_OK, IP_W_NOPAIR, IP_W_INV, IP_W_BEHIND, IP_W_JUMP, IP_W_OBJ, IP_W_JUMP_CEN };
 static struct { long ticks, vtx, keyed, nopair, inv, behind, jump, interp, bad_objs, cmd_max, spr, spr_interp; } g_ip_st;   // debug: contagens a cada ~5 s
 static int pair_alloc(void) {
     g_ip_a = malloc(sizeof(int) * REC_CAP); g_ip_tc = malloc(sizeof(int) * REC_CAP); g_ip_col = malloc(sizeof(int) * REC_CAP);
@@ -3237,10 +3237,20 @@ static int pair_alloc(void) {
     ip_map_init(&g_map_bad, k + 2 * IP_MAPCAP, k + 2 * IP_MAPCAP + 8192, v + IP_MAPCAP, 8192);
     return 1;
 }
+// Câmera do tick, copiada na árvore de salas (bbfix_walk): no fim do quadro 0x639e60 já é a dos ícones 3D do HUD.
+static struct { short r[9]; int o[3]; DWORD n; } g_ip_cam;
+static int pair_cam_cut(void) {   // -1: sem câmera nova neste tick
+    static short pr[9]; static int po[3], have; static DWORD pn;
+    if (g_ip_cam.n == pn) return -1;
+    pn = g_ip_cam.n;
+    int cut = have ? ip_cam_cut(pr, g_ip_cam.r, po, g_ip_cam.o, 0.906, 3000) : 0;   // 25°, 3000 unidades
+    memcpy(pr, g_ip_cam.r, sizeof pr); memcpy(po, g_ip_cam.o, sizeof po); have = 1;
+    return cut;
+}
 static void pair_prepare(void) {
     const GR_CMD *B = g_show.cmd;
     const PT_ENT *A = g_pt_prev.e;
-    int na = g_pt_prev.n, nb = g_show.n, ok = 1;
+    int na = g_pt_prev.n, nb = g_show.n, ok = 1, cen_ok = 0, cen_jump = 0;
     ip_map_clear(&g_map_a); ip_map_clear(&g_map_bad);
     for (int i = 0; i < na; i++) ok &= ip_map_put(&g_map_a, A[i].k0, A[i].k1, i);
     if (!ok) { g_pair_ok = 0; return; }                  // mais pontos que o mapa: sem interpolação neste tick
@@ -3261,8 +3271,28 @@ static void pair_prepare(void) {
         const float *a = A[j].p; float b[3] = { (float)B[i].d[0], (float)B[i].d[1], (float)B[i].d[2] };
         int spr = (B[i].u[1] & IP_K0_SPRITE) != 0;        // sprite: z de tela (0), interpola reto, sem "atrás da câmera"
         if (!spr && (ip_behind(a[2], sent) || ip_behind(b[2], sent))) { g_ip_st.behind++; g_ip_why[i] = IP_W_BEHIND; continue; }   // atrás da câmera: sai como em B
-        if (ip_jump(a, b, K, cfg.fps_jump, spr)) { g_ip_st.jump++; g_ip_why[i] = IP_W_JUMP; ip_map_put(&g_map_bad, bg0, bg1, 1); continue; }
+        int cen = !spr && (int)B[i].d[4] == TOON_CLS_BLOCK;   // ponto do cenário (parado no mundo)
+        if (ip_jump(a, b, K, cfg.fps_jump, spr)) {
+            if (cen) { g_ip_a[i] = j; g_ip_why[i] = IP_W_JUMP_CEN; cen_jump++; continue; }   // decide depois do laço
+            g_ip_st.jump++; g_ip_why[i] = IP_W_JUMP; ip_map_put(&g_map_bad, bg0, bg1, 1); continue;
+        }
+        cen_ok += cen;
         g_ip_a[i] = j;
+    }
+    // O cenário não se move: um "salto" num ponto dele vem do giro da câmera (pontos perto dela e de lado andam muito
+    // no espaço de vista). Tirar o bloco inteiro por isso deixava a laje em B e as vizinhas interpoladas: emenda de um
+    // quadro no chão e nas paredes ao girar a câmera rápido. Só é corte de câmera se a própria câmera saltar
+    // (pair_cam_cut: giro > 25° ou salto > 3000 num tick); sem a câmera do tick, se mais de 1/4 do cenário saltar.
+    int cam_cut = pair_cam_cut();
+    if (cen_jump) {
+        int corte = cam_cut >= 0 ? cam_cut : cen_jump * 4 > cen_ok + cen_jump;
+        for (int i = 0; i < nb; i++) {
+            if (g_ip_why[i] != IP_W_JUMP_CEN) continue;
+            if (corte) {
+                unsigned bg0, bg1; ip_bad_group(B[i].u[1], B[i].u[2] - 1, &bg0, &bg1);
+                g_ip_a[i] = -1; g_ip_why[i] = IP_W_JUMP; g_ip_st.jump++; ip_map_put(&g_map_bad, bg0, bg1, 1);
+            } else g_ip_why[i] = IP_W_OK;
+        }
     }
     if (g_map_bad.n)
         for (int i = 0; i < nb; i++)
@@ -4106,6 +4136,8 @@ __asm__(".text\n"
 #define WALK_FX 1.75f
 #define WALK_FY 1.5f
 static int __cdecl bbfix_walk(void *node) {
+    memcpy(g_ip_cam.r, (const void *)0x639e60, sizeof g_ip_cam.r); memcpy(g_ip_cam.o, (const void *)0x639ea0, sizeof g_ip_cam.o);
+    g_ip_cam.n++;
     volatile float *lim = (volatile float *)0x639f18;
     float keep[4] = { lim[0], lim[1], lim[2], lim[3] }, w[4];
     ip_widen(keep, WALK_FX, WALK_FY, w);

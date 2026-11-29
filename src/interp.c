@@ -91,3 +91,12 @@ int ip_map_get(const IP_MAP *m, unsigned k0, unsigned k1) {
     }
     return -1;
 }
+int ip_cam_cut(const short a[9], const short b[9], const int pa[3], const int pb[3], double cos_lim, double dist) {
+    for (int r = 0; r < 3; r += 2) {
+        double na = 0, nb = 0, d = 0;
+        for (int k = 0; k < 3; k++) { na += (double)a[r * 3 + k] * a[r * 3 + k]; nb += (double)b[r * 3 + k] * b[r * 3 + k]; d += (double)a[r * 3 + k] * b[r * 3 + k]; }
+        if (na < 1 || nb < 1 || d / sqrt(na * nb) < cos_lim) return 1;
+    }
+    double dx = pb[0] - (double)pa[0], dy = pb[1] - (double)pa[1], dz = pb[2] - (double)pa[2];
+    return dx * dx + dy * dy + dz * dz > dist * dist;
+}

@@ -1,4 +1,5 @@
 // Testes da interpolação entre ticks (rodam no Linux): bash build.sh
+#define _GNU_SOURCE
 #include <math.h>
 #include <stdio.h>
 #include "../src/interp.h"
@@ -132,7 +133,25 @@ static void test_sprite_key_id(void) {
     CHECK(d0 == b0 && d1 == b1);
 }
 
+static void test_cam_cut(void) {
+    // câmera com a escala da tela na linha x (5,625) e girada em torno do eixo y por "g" graus
+    for (int g = 0; g <= 60; g += 5) {
+        double c = cos(g * M_PI / 180), sn = sin(g * M_PI / 180);
+        short a[9] = { 23040, 0, 0, 0, 4096, 0, 0, 0, -4096 };
+        short b[9] = { (short)lround(23040 * c), 0, (short)lround(23040 * sn), 0, 4096, 0, (short)lround(4096 * sn), 0, (short)lround(-4096 * c) };
+        int p[3] = { 100, 200, 300 };
+        int cut = ip_cam_cut(a, b, p, p, 0.906, 3000);
+        CHECK(cut == (g > 25));                                   // giro de jogo (até 25° por tick) não é corte
+    }
+    short m[9] = { 23040, 0, 0, 0, 4096, 0, 0, 0, -4096 }, z[9] = { 0 };
+    int p0[3] = { 0, 0, 0 }, p1[3] = { 2900, 0, 0 }, p2[3] = { 3000, 2000, 0 };
+    CHECK(!ip_cam_cut(m, m, p0, p1, 0.906, 3000));                 // andou 2900: não
+    CHECK(ip_cam_cut(m, m, p0, p2, 0.906, 3000));                  // teletransporte: corte
+    CHECK(ip_cam_cut(m, z, p0, p0, 0.906, 3000));                  // matriz vazia: corte (sem câmera, não interpola)
+}
+
 int main(void) {
+    test_cam_cut();
     test_div(); test_vertex_ends(); test_vertex_same_z(); test_vertex_perspective(); test_dist(); test_texcoord(); test_map(); test_keys(); test_behind(); test_widen(); test_jump(); test_sprite_key(); test_bad_group(); test_sprite_key_id();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;

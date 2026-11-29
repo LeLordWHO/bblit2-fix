@@ -47,4 +47,7 @@ void ip_map_clear(IP_MAP *m);
 int ip_map_put(IP_MAP *m, unsigned k0, unsigned k1, int val);   // 1 = guardou; 0 = cheio
 int ip_map_get(const IP_MAP *m, unsigned k0, unsigned k1);      // −1 = não tem
 
+// Corte de câmera entre dois ticks: a linha x (direita) ou a z (profundidade) da matriz da câmera (short 4.12, linhas
+// podem vir com a escala da tela) gira além de cos_lim, ou o deslocamento da câmera anda mais que dist. 1 = corte.
+int ip_cam_cut(const short a[9], const short b[9], const int pa[3], const int pb[3], double cos_lim, double dist);
 #endif
