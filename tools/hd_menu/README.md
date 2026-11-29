@@ -200,6 +200,40 @@ python tools/hd_menu/controles16x9.py meus_controles.png C:\BBLIT2\bin
   dois rótulos e o Voltar são os da tela; `[video] menu_hd=0` desliga. Para voltar à tela original, apague ou renomeie
   a pasta.
 
+## Vídeo em 16:9 a partir de uma imagem
+
+`video16x9.py` monta a tela "Vídeo" (dentro da Configuração) a partir de uma imagem ilustrada 16:9 com o layout da tela:
+- título em cima e a TV no canto;
+- o painel com as colunas "Resolução" (seis linhas), "Renderização" e "Nível de Detalhes", cada linha com a caixinha;
+- a barra do "Brilho" com "–" e "+";
+- a mão "Voltar".
+
+A imagem é do usuário e não vai para o repositório.
+
+```
+python tools/hd_menu/video16x9.py meu_video.png C:\BBLIT2\bin
+```
+
+- A imagem é ampliada 2x com o Real-ESRGAN (pasta `cache`). As caixas e as larguras dos textos na referência (1344x756)
+  ficam em `VID`.
+- Do fundo saem o título, os nomes das colunas, o "Brilho", as caixinhas com os nomes, a barra com o puxador e o nome do
+  Voltar. Ficam a TV, a mão, o "–" e o "+". Dentro do painel, o que estava embaixo é refeito pelos anéis do próprio
+  painel (o centro deles é medido ali: na arte, ele não é o mesmo dos anéis de fora). O título, os nomes das colunas e a
+  barra vazia voltam nítidos no fundo.
+- Ficam à parte as caixinhas vazia e marcada (recortadas da arte) e os nomes das opções, normal e marcado (amarelo-claro,
+  sem halo). Também vão à parte os glifos das resoluções (0 a 9 e x), em branco, amarelo-claro e cinza, cada um inteiro
+  e só com as letras. O mod escreve com eles os seis nomes, inclusive a resolução do monitor de quem joga. Ele desenha
+  primeiro os glifos inteiros e depois só as letras, para o contorno de um glifo não cobrir o vizinho.
+- O mod segue o que o jogo marca e esconde em cada caixinha. As resoluções que o jogo esconde ficam apagadas, em cinza.
+- A sexta linha é a resolução do monitor (a do `native_res`, `[video]` do `bblit2fix.ini`). Ela fica marcada quando o
+  jogo está nela e nenhuma resolução do jogo está marcada. Clicar nela grava essa resolução no jogo e desmarca a outra.
+  Ela some com `native_res=0`, ou quando a resolução do monitor é uma das cinco do jogo.
+- A linha sob o mouse ou o controle ganha uma faixa clara atrás, e a caixinha dela cresce 6%. O Brilho funciona como no
+  Som. O controle anda por todas as linhas visíveis, pelo "–", pelo "+" e pelo Voltar.
+- `previa()` monta a tela como o mod a desenha, para conferir o pacote sem abrir o jogo.
+- Tudo vai para `bin\hd\video16x9` com um `layout.ini`. O mod usa o pacote quando os itens são os da tela; `[video]
+  menu_hd=0` desliga. Para voltar à tela original, apague ou renomeie a pasta.
+
 ## Tela de carregar em 16:9 a partir de uma imagem (0.15)
 
 `carregar16x9.py` monta a tela "Carregar Jogo" a partir de uma imagem ilustrada 16:9 com o layout da tela: título em
