@@ -6,6 +6,7 @@
 - **Barra do poder com moldura (HUD com medalhões)**: a barra do poder (a energia da armadura, como em VICA01) ganha uma moldura dourada mais fina, debaixo da vida, e preenchimento azul sem divisões, saindo de baixo do medalhão. A moldura só aparece enquanto há poder, e a barra desce de forma contínua (o jogo mostra a largura em degraus de 3,75 px; o mod desenha pelo valor do poder). Precisa rodar o `make_pack.py` de novo (peças `p_` e `q_` na pasta `medalhao`); sem elas, a barra do poder fica como antes.
 - Diagnóstico (`debug=1`): um vigia registra no log onde o jogo parou quando ele fica mais de 4 s sem desenhar (registradores, pilha, memória e os nós em uso), e o uso dos nós por fase.
 - Ferramentas: o ampliador Real-ESRGAN (`make_pack.py` dos menus e do HUD, e as ferramentas da pasta das IAs locais) roda na placa de vídeo quando o Python tem o PyTorch com CUDA, com o mesmo resultado e bem mais rápido. Sem ele, ou se a placa falhar, segue no processador pelo onnxruntime, como antes.
+- **Problema conhecido**: em resolução alta (relatado em 4K), algumas palmeiras e pedras podem aparecer achatadas ou viradas (issue #3); a correção enviada pelo LeLordWHO (PR #4) ainda está em teste.
 
 ## 0.15
 - **Última versão pensada para rodar em qualquer PC.** Da 0.16 em diante, as novidades podem exigir mais da máquina e recursos modernos da placa de vídeo (referência: RTX 3080). Em PC mais fraco, use a 0.15. Os efeitos do `[toon]` vêm ligados e a qualidade automática não mexe neles: se o jogo ficar lento, ponha `outline=0`, `volume=0`, `rim=0` e `bounce_light=0`.
