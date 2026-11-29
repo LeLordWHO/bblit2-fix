@@ -89,6 +89,7 @@ static void test_states(void) {
     // 5: a do monitor
     CHECK(v16_res_state(5, 1, 0, 2560, 1440, 2560, 1440) == 2);
     CHECK(v16_res_state(5, 1, 0, 1024, 768, 2560, 1440) == 1);
+    CHECK(v16_res_state(5, 1, 1, 2560, 1440, 2560, 1440) == 1);   // o 1024 acabou de ser marcado: o jogo grava depois
     CHECK(v16_res_state(5, 1, 0, 1920, 1440, 1920, 1440) == 2);   // aspect=1: a 4:3 do monitor
     CHECK(v16_res_state(5, 1, 0, 640, 480, 0, 0) == -1);          // native_res=0
     CHECK(v16_res_state(5, 1, 0, 1024, 768, 1024, 768) == -1);    // é uma das cinco

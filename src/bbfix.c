@@ -6357,7 +6357,7 @@ static M16_IMG g_v16_src[V16I_N];
 static struct { int W, H; M16_FIT f; M16_IMG base, img[V16I_N], x[V16X_N]; } g_v16c;
 static HDC g_v16_dc; static HBITMAP g_v16_bm; static HGDIOBJ g_v16_old; static unsigned char *g_v16_bits; static int g_v16_bw, g_v16_bh;
 static struct { BYTE *it; int x, y, w, h; } g_v16_it[V16G_N];
-static int g_v16_vis[V16_GAME_RES], g_v16_chk[V16_GAME_RES + V16_OPTS], g_v16_hover = -1, g_v16_mouse_nat;
+static int g_v16_vis[V16_GAME_RES], g_v16_chk[V16_GAME_RES + V16_OPTS], g_v16_hover = -1, g_v16_mouse = -1;
 static float g_v16_val;
 static BYTE g_v16_virt[0x120];                          // item do controle para a linha do monitor (não é do jogo)
 static int v16_read(const char *name, unsigned char **buf, long *size) {
@@ -6400,22 +6400,24 @@ static int v16_nat(int *w, int *h) {                   // resolução do monitor
 }
 static int v16_row_state(int k) {                       // estado da linha k da Resolução (ver v16_res_state)
     int nw, nh; v16_nat(&nw, &nh);
-    int vis = k < V16_GAME_RES ? g_v16_vis[k] : 1, chk = k < V16_GAME_RES ? g_v16_chk[k] : 0;
+    int vis = k < V16_GAME_RES ? g_v16_vis[k] : 1, chk = 0;
+    if (k < V16_GAME_RES) chk = g_v16_chk[k];
+    else for (int r = 0; r < V16_GAME_RES; r++) chk |= g_v16_chk[r];   // uma do jogo marcada: a do monitor não
     return v16_res_state(k, vis, chk, *(volatile WORD *)0x639f90, *(volatile WORD *)0x639f92, nw, nh);
 }
 static int v16_scan(void) {                           // a tela de Vídeo está na tela? (itens, marcações, realce)
     if (g_gl_on || !g_hwnd || !v16_load()) return 0;
-    BYTE *d = fe_menu(); if (!d) { g_v16_mouse_nat = 0; return 0; }
+    BYTE *d = fe_menu(); if (!d) { g_v16_mouse = -1; return 0; }
     enum { GMAX = 160 };
-    static BYTE *its[GMAX], *hov[GMAX]; static char nms[GMAX][32]; static V16_GITEM gi[GMAX];
+    static BYTE *its[GMAX]; static char nms[GMAX][32]; static V16_GITEM gi[GMAX];
     int n = 0;
     for (int pn = 0; d && pn < 16 && !IsBadReadPtr(d, 0x20); pn++, d = *(BYTE **)(d + 0x18)) {
-        BYTE *it = *(BYTE **)(d + 8), *h = *(BYTE **)(d + 0x10);
+        BYTE *it = *(BYTE **)(d + 8);
         for (int k = 0; it && k < 96 && n < GMAX && !IsBadReadPtr(it, 0x118); k++, it = *(BYTE **)(it + 0x110)) {
             memcpy(nms[n], it + 0x2c, 32);
             if (!memchr(nms[n], 0, 32)) nms[n][0] = 0;
             gi[n] = (V16_GITEM){ *(int *)(it + 0x6c), *(int *)(it + 0xac) != 0, *(int *)(it + 0xa8) != 0, -1, *(int *)(it + 0xec), nms[n] };
-            its[n] = it; hov[n] = h; n++;
+            its[n] = it; n++;
         }
     }
     for (int i = 0; i < n; i++) {                     // "-" e "+" apontam a barra deles em +0xE8
@@ -6424,7 +6426,7 @@ static int v16_scan(void) {                           // a tela de Vídeo está 
         for (int j = 0; j < n; j++) if (its[j] == p) { gi[i].link = j; break; }
     }
     V16_SCREEN S;
-    if (!v16_match(&g_v16, gi, n, &S)) { g_v16_mouse_nat = 0; return 0; }
+    if (!v16_match(&g_v16, gi, n, &S)) { g_v16_mouse = -1; return 0; }
     int idx[V16G_N];
     for (int k = 0; k < V16_GAME_RES; k++) { idx[k] = S.res[k]; g_v16_vis[k] = gi[S.res[k]].visible; }
     for (int k = 0; k < V16_OPTS; k++) idx[V16_GAME_RES + k] = S.opt[k];
@@ -6436,15 +6438,8 @@ static int v16_scan(void) {                           // a tela de Vídeo está 
         if (g < V16_GAME_RES + V16_OPTS) g_v16_chk[g] = gi[idx[g]].checked;
     }
     g_v16_val = *(float *)(its[S.bar] + 0xf0);
-    int hover = -1;
-    for (int i = 0; i < n; i++) if (hov[i] == its[i]) { hover = i; break; }
-    g_v16_hover = -1;
-    for (int g = 0; g < V16G_N && hover >= 0; g++) {
-        if (idx[g] != hover) continue;
-        g_v16_hover = g < V16_GAME_RES ? g : g < V16G_BAR ? V16H_OPT + g - V16_GAME_RES :
-                      g == V16G_BAR ? V16H_BAR : g == V16G_MINUS ? V16H_MINUS : g == V16G_PLUS ? V16H_PLUS : V16H_BACK;
-    }
-    if (g_v16_hover < 0 && g_v16_mouse_nat && v16_row_state(V16_GAME_RES) >= 0) g_v16_hover = V16_GAME_RES;
+    g_v16_hover = g_v16_mouse;                        // o realce vem do desenho sob o ponteiro (v16_map): o jogo guarda
+                                                      // um realce por painel, e o de outro painel ficava velho
     return 1;
 }
 static void v16_uncache(void) {
@@ -6566,15 +6561,15 @@ static int v16_present(HDC dc) {
 static int v16_map(int *x, int *y) {
     if (!v16_scan()) return 0;
     M16_FIT f = m16_fit(g_v16.w, g_v16.h, g_winw, g_winh); int k = -1;
-    int h = v16_hit(&g_v16, f, *x, *y, &k), g = -1, nat = 0;
-    if (h == V16_RES_ROW && k >= 0 && k < V16_GAME_RES && g_v16_vis[k]) g = k;
-    else if (h == V16_RES_ROW && k == V16_GAME_RES && v16_row_state(k) >= 0) nat = 1;
-    else if (h == V16_OPT_ROW && k >= 0 && k < V16_OPTS) g = V16_GAME_RES + k;
-    else if (h == V16_BAR) g = V16G_BAR;
-    else if (h == V16_MINUS) g = V16G_MINUS;
-    else if (h == V16_PLUS) g = V16G_PLUS;
-    else if (h == V16_BACK) g = V16G_BACK;
-    if (nat != g_v16_mouse_nat) { g_v16_mouse_nat = nat; g_dirty = 1; }
+    int h = v16_hit(&g_v16, f, *x, *y, &k), g = -1, hl = -1;
+    if (h == V16_RES_ROW && k >= 0 && k < V16_GAME_RES && g_v16_vis[k]) g = hl = k;
+    else if (h == V16_RES_ROW && k == V16_GAME_RES && v16_row_state(k) >= 0) hl = k;
+    else if (h == V16_OPT_ROW && k >= 0 && k < V16_OPTS) { g = V16_GAME_RES + k; hl = V16H_OPT + k; }
+    else if (h == V16_BAR) { g = V16G_BAR; hl = V16H_BAR; }
+    else if (h == V16_MINUS) { g = V16G_MINUS; hl = V16H_MINUS; }
+    else if (h == V16_PLUS) { g = V16G_PLUS; hl = V16H_PLUS; }
+    else if (h == V16_BACK) { g = V16G_BACK; hl = V16H_BACK; }
+    if (hl != g_v16_mouse) { g_v16_mouse = hl; g_dirty = 1; }
     int gx = 4, gy = 4;
     if (g >= 0) { gx = g_v16_it[g].x + g_v16_it[g].w / 2; gy = g_v16_it[g].y + g_v16_it[g].h / 2; }
     *x = gx; *y = gy;

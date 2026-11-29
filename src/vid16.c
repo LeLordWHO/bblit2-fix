@@ -129,7 +129,7 @@ int v16_native_ok(int nat_w, int nat_h) {
 int v16_res_state(int k, int visible, int checked, int cur_w, int cur_h, int nat_w, int nat_h) {
     if (k >= 0 && k < V16_GAME_RES) return !visible ? 0 : checked ? 2 : 1;
     if (k != V16_GAME_RES || !v16_native_ok(nat_w, nat_h)) return -1;
-    return cur_w == nat_w && cur_h == nat_h ? 2 : 1;
+    return cur_w == nat_w && cur_h == nat_h && !checked ? 2 : 1;
 }
 
 int v16_res_text(int k, int nat_w, int nat_h, char *buf, int n) {

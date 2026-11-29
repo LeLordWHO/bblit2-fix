@@ -42,8 +42,9 @@ typedef struct { int res[V16_GAME_RES], opt[V16_OPTS], bar, minus, plus, back; }
 int v16_match(const V16_LAYOUT *L, const V16_GITEM *g, int n, V16_SCREEN *S);
 
 // estado da linha de resolução k: 2 = marcada, 1 = desmarcada, 0 = apagada (o jogo esconde), -1 = não aparece.
-// 0..4: pelo item do jogo; 5 (monitor): marcada quando o jogo está em nat_w x nat_h; não aparece sem resolução do
-// monitor ou quando ela é uma das cinco do jogo
+// 0..4: pelo item do jogo (checked = o item marcado); 5 (monitor): marcada quando o jogo está em nat_w x nat_h e
+// nenhuma resolução do jogo está marcada (checked = alguma está: o jogo grava a dela um pouco depois do clique); não
+// aparece sem resolução do monitor ou quando ela é uma das cinco do jogo
 int v16_res_state(int k, int visible, int checked, int cur_w, int cur_h, int nat_w, int nat_h);
 // 1 = a linha do monitor aparece (mesma regra de v16_res_state)
 int v16_native_ok(int nat_w, int nat_h);
