@@ -158,17 +158,19 @@ def glow_mask(img, box, keep, sx=1.0):
     return mask & lim & ~keep
 
 
-def rebuild_core(img, center, radius, keep, feather=8):
+def rebuild_core(img, center, radius, keep, feather=8, exclude=None):
     """disco do meio dos anéis (raio radius) refeito pelo perfil do centro para fora: em cada raio, a mediana dos
     pixels azuis (o brilho amarelo do item marcado e os nomes não contam) fora de keep; perto do centro, onde o ícone
     cobre todos os ângulos, vale o raio mais próximo com amostras. keep (o ícone) fica como está; a borda do disco se
-    mistura em feather pixels"""
+    mistura em feather pixels. exclude: pixels que também não servem de amostra (textos)"""
     h, w = img.shape[:2]
     y, x = np.mgrid[0:h, 0:w]
     r = np.hypot(x - center[0], y - center[1])
     rgb = img.astype(np.int16)
     near = cv2.dilate(keep.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     ok = (r < radius) & ~near & (rgb[..., 2] > rgb[..., 0] + 10)
+    if exclude is not None:
+        ok &= ~exclude
     n = int(np.ceil(radius)) + 1
     ri = np.clip(r.astype(np.int32), 0, n - 1)
     prof = np.full((n, 3), np.nan, np.float32)
@@ -348,11 +350,20 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
     for wd, x in words:
         df.text((ox + x, oy), wd, font=fontS, fill=255)
         do.text((ox + x, oy), wd, font=fontS, fill=255, stroke_width=stroke, stroke_fill=255)
-    fill = np.asarray(m_fill, np.float32) / 255
-    out = np.asarray(m_out, np.float32) / 255
-    sh = cv2.GaussianBlur(np.roll(np.roll(out, shadow, 0), shadow // 2, 1), (0, 0), shadow)
     cap_top = oy + fontS.getbbox('H')[1]
     cap_bot = oy + fontS.getbbox('H')[3]
+    img, _fill = _cartoon(m_fill, m_out, cap_top, cap_bot, hl, colors, shadow, S)
+    return img, cap_top / S
+
+
+def _cartoon(m_fill, m_out, cap_top, cap_bot, hl, colors, shadow, S, want_fill=False):
+    """o desenho dos rótulos (render_label) a partir das máscaras em S vezes: degradê nas letras, contorno escuro e
+    sombra suave; reduzido S vezes. Devolve o RGBA pré-multiplicado e, com want_fill, só as letras (sem contorno nem
+    sombra), no mesmo quadro"""
+    fill = np.asarray(m_fill, np.float32) / 255
+    out = np.asarray(m_out, np.float32) / 255
+    H, W = fill.shape
+    sh = cv2.GaussianBlur(np.roll(np.roll(out, shadow, 0), shadow // 2, 1), (0, 0), shadow)
     y = np.arange(H, dtype=np.float32)[:, None]
     t = np.clip((y - cap_top) / max(1, cap_bot - cap_top), 0, 1)
     if hl:
@@ -372,10 +383,12 @@ def render_label(text, cap_px, font_path, hl=False, max_w=None, colors=None):
     rgb = rgb * (1 - a_o[..., None]) + edge * a_o[..., None]; a = a_o + a * (1 - a_o)
     rgb = rgb * (1 - fill[..., None]) + grad * fill[..., None]; a = fill + a * (1 - fill)
     rgb_s = np.where(a[..., None] > 1e-4, rgb / np.maximum(a[..., None], 1e-4), 0)
-    pm = premul(rgb_s, a)
-    img = np.array(Image.fromarray(pm, 'RGBA').resize((W // S, H // S), Image.LANCZOS))
-    img[..., :3] = np.minimum(img[..., :3], img[..., 3:4])     # o Lanczos passa um pouco da cor do alfa nas bordas
-    return img, cap_top / S
+
+    def down(pm):
+        im = np.array(Image.fromarray(pm, 'RGBA').resize((W // S, H // S), Image.LANCZOS))
+        im[..., :3] = np.minimum(im[..., :3], im[..., 3:4])    # o Lanczos passa um pouco da cor do alfa nas bordas
+        return im
+    return down(premul(rgb_s, a)), (down(premul(np.broadcast_to(grad, (H, W, 3)), fill)) if want_fill else None)
 
 
 # ---------------------------------------------------------------- pacote

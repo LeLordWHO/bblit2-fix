@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## Próxima versão (em andamento)
+- **Tela Vídeo em 16:9 a partir de uma imagem (opcional)**: `tools/hd_menu/video16x9.py` monta `bin\hd\video16x9`, e o mod desenha a tela inteira com as marcações que o jogo usa. As resoluções que o jogo esconde (320 x 240 e 512 x 384, que o monitor não tem) ficam apagadas, em cinza. Uma sexta linha mostra a resolução do monitor (a do `native_res`): ela fica marcada quando o jogo está nela, e clicar nela volta para essa resolução sem reiniciar o jogo (vale ao entrar na fase, como as outras opções de resolução). O Brilho funciona como a barra do Som. O mouse e o controle andam por todas as linhas. Sem a pasta, ou com `menu_hd=0`, fica a tela de antes.
+
 ## 0.15.1
 - **Correção: o jogo travava (imagem congelada) em VICA01 com o alcance dos objetos alto.** Cada fase reserva um número fixo de nós para os objetos ativos (VICA01: 605); quando acabam, o próprio jogo entra num laço infinito. Com o `object_distance` do mod, mais objetos ficam ativos ao mesmo tempo e os nós acabavam em 1 a 2 minutos. O mod agora dá ao jogo um estoque de 32767 nós; com nós sobrando, nada muda no jogo. Testado com as 605 primeiras peças reservadas: o jogo usou até 1045 sem travar.
 - **Correção: o HUD piscava com um bloco amarelo-rosa ao levar dano, com os quadros extras** (`fps` acima de 30). A suavização identificava as peças do HUD pela ordem de desenho, e quando a barra de vida pisca (do jogo), as outras trocavam de par: o preenchimento era esticado até o tamanho da silhueta. Agora cada peça é identificada pelo nó dela no jogo.
