@@ -1,5 +1,5 @@
-"""Os modelos atrás de uma interface: o real (ESRGAN na CPU e FLUX.2 klein na placa) só roda no PC do Night; os testes
-usam o falso."""
+"""Os modelos atrás de uma interface: o real (ESRGAN na placa, ou na CPU sem ela, e FLUX.2 klein na placa) só roda
+no PC do Night; os testes usam o falso."""
 import os, sys
 import numpy as np
 from PIL import Image

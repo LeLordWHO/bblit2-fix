@@ -449,6 +449,42 @@ static void test_menu_carrot_quad(void) {
     CHECK(q2[0] < q[0] && q[0] - q2[0] < 10);                                         // vai e volta um pouco
 }
 
+static void test_power_parse(void) {         // p_<silhueta>.txt: linha do poder abaixo da vida (fração da silhueta)
+    float dy = 0;
+    CHECK(hud_power_parse("0.1929\n", &dy) && fabsf(dy - 0.1929f) < 1e-4f);
+    CHECK(!hud_power_parse("", &dy) && !hud_power_parse("0", &dy) && !hud_power_parse("0.7", &dy) && !hud_power_parse("x", &dy));
+}
+static void test_power_slot_of(void) {         // peça do jogo (1º argumento da primitiva = nó + 8) -> barra do poder
+    const unsigned NB = 0x0e93a578, NT = NB + 5 * 0x78;   // nós do poder (tabela 0x4d6140, posições 4 e 5)
+    CHECK(hud_power_slot_of(NB + 8, NB, NT) == 1);         // Pernalonga
+    CHECK(hud_power_slot_of(NT + 8, NB, NT) == 2);         // Taz
+    CHECK(hud_power_slot_of(NB, NB, NT) == 0);             // sem o + 8 não é a peça
+    CHECK(hud_power_slot_of(NB + 0x78 + 8, NB, NT) == 0);  // nó vizinho (a vida, a silhueta)
+    CHECK(hud_power_slot_of(8, 0, 0) == 0);                // barra ainda não criada (nó 0)
+}
+static void test_power_visible(void) {           // largura mostrada da barra do poder (word +2 do registro do jogo)
+    CHECK(!hud_power_visible(-1) && !hud_power_visible(0) && hud_power_visible(1) && hud_power_visible(80));
+}
+static void test_power_target(void) {         // largura alvo (unidades da base) a partir do valor do poder (0..240)
+    CHECK(fabsf(hud_power_target(26, 80) - 80.0f / 3) < 1e-4f);    // parada: segue o valor, com fração
+    CHECK(fabsf(hud_power_target(26, 79) - 79.0f / 3) < 1e-4f);
+    CHECK(fabsf(hud_power_target(27, 79) - 79.0f / 3) < 1e-4f);    // o jogo ainda descendo 1 unidade: segue o valor
+    CHECK(hud_power_target(10, 240) == 10);                        // enchendo (alvo 80, mostrada 10): fica a do jogo
+    CHECK(hud_power_target(-1, 120) == 0 && hud_power_target(0, 0) == 0);   // não iniciada / vazia
+    CHECK(hud_power_target(80, 255) == 80);                        // nunca passa da cheia
+}
+static void test_smooth(void) {               // aproximação exponencial no tempo (a barra anda contínua a 144 Hz)
+    CHECK(hud_smooth(10, 20, 0, 0.1f) == 10);
+    CHECK(hud_smooth(10, 20, -1, 0.1f) == 10);
+    CHECK(fabsf(hud_smooth(10, 20, 0.1f, 0.1f) - (10 + 10 * (1 - expf(-1)))) < 1e-4f);
+    CHECK(fabsf(hud_smooth(10, 20, 5, 0.1f) - 20) < 1e-3f);
+    CHECK(hud_smooth(10, 20, 0.1f, 0) == 20);                      // sem suavização
+}
+static void test_power_outer_x(void) {        // ponta de fora do preenchimento para r unidades (o jogo desenha r - 1)
+    CHECK(fabsf(hud_power_outer_x(100, 3.75f, 80, 0) - (100 + 79 * 3.75f)) < 1e-3f);   // Pernalonga: ancorada à esquerda
+    CHECK(fabsf(hud_power_outer_x(100, 3.75f, 80, 1) - (100 - 79 * 3.75f)) < 1e-3f);   // Taz: ancorada à direita
+    CHECK(hud_power_outer_x(100, 3.75f, 0.5f, 0) == 100);                               // menos de 1 unidade: largura 0
+}
 int main(void) {
     test_hud_kind();
     test_bmp_roundtrip();
@@ -494,6 +530,8 @@ int main(void) {
     test_menu_find_two_items(); test_menu_find_wide_middle(); test_menu_find_message_row(); test_menu_carrot_clear_bob();
     test_menu_ribbon_quad();
     test_menu_carrot_quad();
+    test_power_parse(); test_power_slot_of(); test_power_target(); test_smooth(); test_power_outer_x();
+    test_power_visible();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail ? 1 : 0;
 }

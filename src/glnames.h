@@ -12,6 +12,8 @@
 #define GLN_MENU_N      2u
 #define GLN_VA_BASE     0x7B1B0130u   // 0.15: cópia da cena para o ajuste do menu Vídeo no fim da cena
 #define GLN_VA_N        1u
+#define GLN_POWER_BASE  0x7B1B0134u   // 0.15.1: barra do poder, 2 molduras (uma por personagem) + 2 preenchimentos azuis
+#define GLN_POWER_N     4u
 #define GLN_SHADOW_BASE 0x7B1B0200u   // sombras do HUD (sh_make), uma por textura do HUD
 #define GLN_SHADOW_N    0x1000u
 #endif

@@ -32,6 +32,12 @@ void ip_sprite_key(unsigned site, unsigned oc, unsigned n, unsigned i, unsigned 
     *k1 = ip_key1(oc, n, i);
 }
 
+void ip_sprite_key_id(unsigned site, unsigned id, unsigned n, unsigned i, unsigned *k0, unsigned *k1) {
+    unsigned h = (id >> 3) & 0x3FFFFF;
+    *k0 = IP_K0_SPRITE | ((h >> 14) & 0xFF) << 23 | (site & 0x7FFFFF);
+    *k1 = (h & 0x3FFF) << 18 | (n & 0xF) << 14 | (i & 0x3FFF);
+}
+
 void ip_bad_group(unsigned k0, unsigned k1, unsigned *g0, unsigned *g1) {
     if (k0 & IP_K0_SPRITE) { *g0 = IP_K0_SPRITE | (k0 & 0x7FFFFF); *g1 = 0x10; }
     else { *g0 = k0; *g1 = ip_key_obj(k1); }

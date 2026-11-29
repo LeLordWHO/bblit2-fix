@@ -8,6 +8,8 @@ fica só o que monta essa pasta e os atalhos; modelos e bibliotecas nunca vêm p
 - `caminhos.bat`: vai para `C:\IA`; os outros `.bat` o chamam para achar o Python (`PY`), o uv (`UV`), os modelos do
   Hugging Face (`HF_HOME`) e os ampliadores (`IA_AMPLIADORES`).
 - `LEIA-ME.txt`: vai para `C:\IA`; explica cada IA e como usar.
-- `ferramentas/`: `ampliar` (Real-ESRGAN anime 6B), `redesenhar` (FLUX.2 klein 4B) e `testar`.
+- `ferramentas/`: `ampliar` (Real-ESRGAN anime 6B), `redesenhar` (FLUX.2 klein 4B) e `testar`. O `ampliar` roda na placa
+  de vídeo com o `esrgan_torch.py` (vem de `tools/hd_menu`; o `montar_ia.bat` o copia e baixa o `.pth` do modelo) e,
+  sem ela, no processador com o `anime6b.onnx`.
 
 Testes: `cd tools/ia && python3 -m pytest -q` (com modelos falsos).

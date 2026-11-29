@@ -1,8 +1,9 @@
-"""Amplia imagens 4x com o Real-ESRGAN anime 6B, na CPU (feito para desenho e jogo; foto fica com cara de pintura).
+"""Amplia imagens 4x com o Real-ESRGAN anime 6B (feito para desenho e jogo; foto fica com cara de pintura).
 
 Uso: ampliar.bat imagem1.png imagem2.jpg ...   (ou arraste as imagens em cima do ampliar.bat)
 Cada imagem ganha uma <nome>_4x.png ao lado. A transparência, se houver, é ampliada à parte.
-O modelo fica em %IA_AMPLIADORES%\\anime6b.onnx (C:\\IA\\modelos\\ampliadores).
+Roda na placa de vídeo (PyTorch com CUDA, modelo RealESRGAN_x4plus_anime_6B.pth) e, sem ela, no processador
+(onnxruntime, anime6b.onnx). Os dois ficam em %IA_AMPLIADORES% (C:\\IA\\modelos\\ampliadores).
 """
 import os
 import sys
@@ -42,10 +43,37 @@ def ampliar_imagem(sessao, im, bloco=160, margem=12):
     return Image.fromarray(rgb, 'RGB')
 
 
-def abrir_sessao():
+def _modulo_gpu():
+    """esrgan_torch.py: ao lado deste arquivo em C:\\IA\\ferramentas; no repositório, em tools/hd_menu"""
+    for pasta in (AQUI, os.path.normpath(os.path.join(AQUI, '..', '..', 'hd_menu'))):
+        if os.path.exists(os.path.join(pasta, 'esrgan_torch.py')):
+            if pasta not in (os.path.normpath(p) for p in sys.path):
+                sys.path.append(pasta)
+            import esrgan_torch
+            return esrgan_torch
+    return None
+
+
+def _abrir_cpu(pasta):
     import onnxruntime as ort
-    pasta = os.environ.get('IA_AMPLIADORES') or os.path.join(AQUI, '..', 'modelos', 'ampliadores')
     return ort.InferenceSession(os.path.join(pasta, MODELO), providers=['CPUExecutionProvider'])
+
+
+def _sessao_gpu(pasta):
+    """sessão na placa de vídeo, com o processador de reserva se ela falhar no meio; None sem a placa"""
+    m = _modulo_gpu()
+    s = m.sessao_gpu(pasta) if m else None
+    return m.SessaoComReserva(s, lambda: _abrir_cpu(pasta)) if s is not None else None
+
+
+def abrir_sessao():
+    pasta = os.environ.get('IA_AMPLIADORES') or os.path.join(AQUI, '..', 'modelos', 'ampliadores')
+    s = _sessao_gpu(pasta)
+    if s is not None:
+        print('ampliando na %s' % s.nome, flush=True)
+        return s
+    print('ampliando no processador', flush=True)
+    return _abrir_cpu(pasta)
 
 
 def main(argv, sessao=None):

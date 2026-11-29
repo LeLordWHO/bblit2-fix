@@ -18,6 +18,8 @@ python make_pack.py "C:\Jogos\BBLIT2\data" "C:\Jogos\BBLIT2\bin"
 
 Na primeira vez o script baixa o modelo (18 MB) do GitHub do Real-ESRGAN e converte para ONNX na pasta `cache`. Leva uns 5 minutos na CPU e ocupa cerca de 100 MB.
 
+Se o Python tiver o PyTorch com CUDA (placa NVIDIA), a ampliação roda na placa de vídeo (`esrgan_torch.py`, o mesmo modelo, com o mesmo resultado) e fica bem mais rápida; sem ele, roda no processador pelo onnxruntime, como sempre. O script diz qual dos dois está usando.
+
 Arquivos gerados:
 
 | Arquivo | O que é |
@@ -61,6 +63,8 @@ retrato de cada personagem. Os retratos saem das imagens do próprio jogo (o Per
 | `medalhao\<hash do preenchimento>.bmp` | o preenchimento em degradê (vermelho do lado do medalhão até amarelo), com as divisórias |
 | `medalhao\<hash do espelho>.bmp` | o relógio de bolso no lugar do espelho (normal e riscado) |
 | `medalhao\m_<hash>.bmp` e `.txt` | o medalhão e onde o mod o desenha, preso à silhueta |
+| `medalhao\p_<hash da silhueta>.bmp` e `.txt` | 0.15.1: a moldura da barra do poder (do tamanho da moldura da silhueta) e a distância da linha do poder |
+| `medalhao\q_<hash do preenchimento>.bmp` | 0.15.1: o preenchimento azul da barra do poder (faixa mais fina, sem divisórias) |
 | `medalhao\medalhao_previa.png` | prévia das duas pontas do HUD, para conferir |
 
 Sem a pasta `medalhao`, o HUD fica nas silhuetas de `bin\hd\hud`. O preenchimento da barra é sempre cortado pela vida,

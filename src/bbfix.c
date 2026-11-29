@@ -35,6 +35,8 @@
 #include "fx.h"
 #include "glnames.h"
 #include "cena.h"
+#include "diag.h"
+#include "nodepool.h"
 
 #define FIX_VERSION "0.15"
 
@@ -188,8 +190,10 @@ static int g_gl_n, g_gl_rep; static char g_gl_last[256];
 static void game_log_flush(void) {                     // repetições pendentes da última mensagem
     if (g_gl_rep) { logf_("jogo: (a anterior mais %d vez(es))", g_gl_rep); g_gl_rep = 0; }
 }
+static volatile LONG g_level_loads;                   // "Level %d Loaded" do jogo: zera o pico de nós por fase
 static void game_say(const char *tag, const char *fmt, const unsigned *args) {
     DWORD a = (DWORD)(size_t)fmt;
+    if (a == 0x4cec74) InterlockedIncrement(&g_level_loads);              // "\nLevel %i Loaded, %s\n\n" (só 0x43696f)
     if (a < 0x481000 || a >= 0x640000 || g_gl_n >= GAME_LOG_MAX) return;   // o jogo também chama 0x40ae00 com números
     EnterCriticalSection(&g_lock);
     int i, h = (int)((a >> 2) & 255);
@@ -456,11 +460,14 @@ static int g_tag_on;
 static DWORD g_tag_list[TAG_CAP]; static int g_tag_n;   // posições marcadas neste quadro
 // medição A1 (debug F2, 3º estado): de onde veio cada posição do pool (cenário, peça de malha por local de chamada, sprite)
 static unsigned char g_tag_cls[TAG_CAP], g_tag_cur_cls;
+// barra do poder (0.15.1): posição do pool desenhada pela peça da barra do poder (1 = Pernalonga, 2 = Taz); vai em d[5]
+// do vértice gravado e em g_vtx_pow, que o HUD lê ao guardar o vértice (vale também nos quadros extras)
+static unsigned char g_tag_pow[TAG_CAP], g_tag_cur_pow, g_vtx_pow;
 static long g_cls_pieces[TOON_CLS_N];   // peças de malha marcadas por local de chamada
 static void tag_slot(DWORD slot, unsigned k0, unsigned k1) {
     if (slot >= TAG_CAP) return;
     if (g_tag_fr[slot] != g_tag_frame) { g_tag_fr[slot] = g_tag_frame; g_tag_list[g_tag_n++] = slot; }
-    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1; g_tag_cls[slot] = g_tag_cur_cls;
+    g_tag_k0[slot] = k0; g_tag_k1[slot] = k1; g_tag_cls[slot] = g_tag_cur_cls; g_tag_pow[slot] = g_tag_cur_pow;
 }
 // tabela do pool de cada instantâneo: todos os pontos com chave do quadro, desenhados ou não (o casamento de A usa
 // esta tabela: um triângulo que só aparece em B ainda acha os pontos dele em A)
@@ -481,16 +488,20 @@ static void pt_capture(PT_TAB *t) {                    // no fim do quadro, o po
     }
 }
 static void rec_vtx(const void *p, double x, double y, double z, double w) {
-    double d[5] = { x, y, z, w, TOON_CLS_NONE };          // d[4]: origem do ponto (toon.h), para o contorno
+    double d[6] = { x, y, z, w, TOON_CLS_NONE, 0 };       // d[4]: origem do ponto (toon.h), para o contorno; d[5]: poder
     unsigned k0 = 0, k1 = 0;
-    if (p && g_tag_on && g_rec_on && !g_replaying) {
+    if (!g_replaying) g_vtx_pow = 0;                     // nos quadros extras quem põe é a repetição (d[5])
+    if (p && g_tag_on && !g_replaying) {
         DWORD a = (DWORD)(ULONG_PTR)p, start = G_POOL;
         if (start && a >= start && a < start + TAG_CAP * 16 && !((a - start) & 15)) {
             DWORD sl = (a - start) >> 4;
-            if (g_tag_fr[sl] == g_tag_frame) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; d[4] = g_tag_cls[sl]; }
+            if (g_tag_fr[sl] == g_tag_frame) {
+                g_vtx_pow = g_tag_pow[sl]; d[5] = g_vtx_pow;
+                if (g_rec_on) { k0 = g_tag_k0[sl]; k1 = g_tag_k1[sl] + 1; d[4] = g_tag_cls[sl]; }
+            }
         }
     }
-    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 5);
+    rec(GR_VERTEX, (unsigned)(ULONG_PTR)p, k0, k1, d, 6);
 }
 static void rec_invalidate(void) { g_rec_bad = 1; g_rec_ok = 0; g_pair_ok = 0; }
 static int pair_alloc(void);
@@ -550,6 +561,7 @@ static int pr_proj;                                  // diagnóstico do HUD: úl
 static float g_ortho_h = 1440, g_ortho_cx; static int g_ortho_up = 1;   // altura e sentido do último glOrtho (sombra do HUD)
 static void sh_reset(void);
 static void medal_reset(void);
+static void power_reset(void);
 static void hud_mark_tex(GLuint name, int kind);
 static void sh_tick(void);
 static int g_scissor_on;
@@ -1514,7 +1526,7 @@ typedef BOOL (WINAPI *PFN_wglDel)(HGLRC);
 static PFN_wglDel r_wglDeleteContext;
 static BOOL WINAPI h_wglDeleteContext(HGLRC rc) {
     rec_invalidate();
-    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
+    if (rc && rc == g_hd_rc) { hd_reset(); sh_reset(); medal_reset(); power_reset(); mn_reset(); g_hd_rc = NULL; }   // nomes de textura valem por contexto
     if (rc && rc == g_fx_prog_rc) g_fx_prog_rc = NULL;         // programas também: um contexto novo com o mesmo valor
     if (rc && rc == g_toon_prog_rc) g_toon_prog_rc = NULL;     // de HGLRC precisa compilar de novo
     if (rc && rc == g_va_prog_rc) g_va_prog_rc = NULL;
@@ -2171,6 +2183,59 @@ static int medal_load(unsigned long long hs, GLuint sil) {
     static int nl; if (nl++ < 8) logf_("HUD novo: medalhao %016llx (%dx%d) centro %.3f %.3f diametro %.3f, silhueta alargada %.2fx", hs, W, H, m[0], m[1], m[2], m[3]);
     return 1;
 }
+// barra do poder (0.15.1): moldura hd\hud\medalhao\p_<silhueta>.bmp (do tamanho da moldura nova, desenhada no mesmo
+// quad alargado da silhueta, antes do medalhão) + p_<silhueta>.txt (linha do poder abaixo da vida) e preenchimento azul
+// q_<preenchimento>.bmp. A moldura aparece enquanto a largura mostrada do poder no jogo for > 0 (word +2 dos registros
+// 0x4cf1d8 / 0x4cf1e8); o preenchimento do poder (a mesma textura da vida) é reconhecido pela peça do jogo (os nós
+// da tabela 0x4d6140, posições 4 e 5: g_vtx_pow, marcado com as chaves dos sprites; sem as chaves, com fps=30 e sem
+// contorno, fica como antes). Sem as peças do pacote, a barra do poder fica como antes.
+typedef struct { int ok, fill_ok, logged; GLuint fill_game; float dy, r; double t_last; } POWER;   // r: largura desenhada
+static POWER g_power[2];
+static void power_reset(void) { memset(g_power, 0, sizeof g_power); }   // contexto apagado
+static void power_forget(GLuint name) { for (int i = 0; i < 2; i++) if (g_power[i].fill_ok && g_power[i].fill_game == name) g_power[i].fill_ok = 0; }
+static uint32_t *power_read_bmp(const char *path, int *W, int *H) {
+    size_t n = 0; unsigned char *b = file_read(path, &n); uint32_t *px = NULL;
+    if (b && bmp32_parse(b, n, W, H, NULL) && *W >= 16 && *H >= 4 && !(*W & (*W - 1)) && !(*H & (*H - 1)) && (px = malloc((size_t)*W * *H * 4)))
+        bmp32_parse(b, n, W, H, px);
+    free(b);
+    return px;
+}
+static int power_load(unsigned long long hs) {
+    int slot = medal_slot(hs);
+    if (slot < 0) return 0;
+    static unsigned char bad[2];
+    POWER *p = &g_power[slot]; p->ok = 0;
+    char path[MAX_PATH], txt[64] = ""; size_t n = 0; int W = 0, H = 0;
+    snprintf(path, sizeof path, "%s\\hd\\hud\\medalhao\\p_%016llx.txt", g_dir, hs);
+    unsigned char *b = file_read(path, &n);
+    if (b) { memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1); free(b); }
+    float dy;
+    if (!hud_power_parse(txt, &dy)) { if (!bad[slot]++) logf_("HUD novo: %s faltando (sem moldura do poder; a barra do poder fica como antes)", path); return 0; }
+    snprintf(path, sizeof path, "%s\\hd\\hud\\medalhao\\p_%016llx.bmp", g_dir, hs);
+    uint32_t *px = power_read_bmp(path, &W, &H);
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando (sem moldura do poder; a barra do poder fica como antes)", path); return 0; }
+    GLuint tex = GLN_POWER_BASE + (GLuint)slot;
+    tex_upload_mip(tex, px, W, H);
+    sh_store(tex, (const DWORD *)px, W, H);         // sombra da moldura pelo mesmo caminho das silhuetas
+    free(px);
+    p->dy = dy; p->ok = 1; p->logged = 0;
+    static int nl; if (nl++ < 4) logf_("HUD novo: moldura do poder %016llx (%dx%d), linha %.4f abaixo da vida", hs, W, H, dy);
+    return 1;
+}
+static int power_fill_slot(unsigned long long hs) { return hs == 0x16463c6abc682e5cULL ? 0 : hs == 0x6da516a4789678d7ULL ? 1 : -1; }
+static void power_fill_seen(unsigned long long hs, GLuint name) {
+    int slot = power_fill_slot(hs);
+    if (slot < 0) return;
+    static unsigned char bad[2];
+    POWER *p = &g_power[slot]; p->fill_ok = 0;
+    char path[MAX_PATH]; int W = 0, H = 0;
+    snprintf(path, sizeof path, "%s\\hd\\hud\\medalhao\\q_%016llx.bmp", g_dir, hs);
+    uint32_t *px = power_read_bmp(path, &W, &H);
+    if (!px) { if (!bad[slot]++) logf_("HUD novo: %s faltando (sem moldura do poder; a barra do poder fica como antes)", path); return; }
+    tex_upload_mip(GLN_POWER_BASE + 2 + (GLuint)slot, px, W, H);
+    free(px);
+    p->fill_game = name; p->fill_ok = 1;
+}
 // pacote HD do HUD (tools\hd_menu\make_pack.py): o mod exporta as texturas do HUD para bin\hd\hud\fonte e
 // carrega bin\hd\hud\<hash>.bmp (4x) no lugar do xBR. Só quando a pasta bin\hd existe.
 static int g_hud_dir;                           // bin\hd existe (visto ao ligar)
@@ -2350,7 +2415,8 @@ static int hd_replace(GLenum t, GLint ifmt, int w, int h, const DWORD *rgba, uns
         int sil = hud_kind(hs) == HUD_SPRITE && medal_slot(hs) >= 0;
         if (hd && g_hudp_med && sil && !hud_frame_from_medal(1, 1, medal_load(hs, name))) {
             free(hd); hd = hud_pack_load(hs, w, h, fl, 0);   // moldura alargada sem medalhão ficaria torta: a de antes
-        }
+        } else if (hd && g_hudp_med && sil) power_load(hs);
+        if (hd && g_hudp_med && hud_kind(hs) == HUD_BAR_FILL) power_fill_seen(hs, name);
         if (hd) {                                   // mesmo caminho do xBR: borda espalhada, envio 4x, marca HD
             tex_dilate(hd, W, H);
             upload_rgba(t, ifmt, W, H, hd);
@@ -2424,7 +2490,7 @@ static int tex_upload_hd(GLenum t, GLint ifmt, GLsizei w, GLsizei h, GLenum f, G
     if (g_hd_names_n || g_swap_n || g_cena_tab.n || tex_hooks_on()) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &name);
         g_dbg_name = name;
-        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name);
+        hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, HUD_NONE); sh_forget((GLuint)name); medal_forget((GLuint)name); power_forget((GLuint)name);
     }
     if (!px || w <= 0 || h <= 0 || w > 1024 || h > 1024) return 0;
     if (!tex_hooks_on()) return 0;
@@ -2491,7 +2557,7 @@ static int tex_sub_hd(GLenum t, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f
             if (cfg.dump_tex) tex_dump(hs, w, h, f, ty, 0, rgba);
             GLint ifmt = 0; glGetTexLevelParameteriv(t, 0, GL_TEXTURE_INTERNAL_FORMAT, &ifmt);
             if (ifmt < 5) ifmt = GL_RGBA;           // 1-4 = componentes; usa o formato genérico
-            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name);
+            hd_mark((GLuint)name, 0); swap_forget((GLuint)name); cena_tab_drop(&g_cena_tab, (GLuint)name); hud_mark_tex((GLuint)name, hud_kind(hs)); sh_forget((GLuint)name); medal_forget((GLuint)name); power_forget((GLuint)name);
             ok = hd_replace(t, ifmt, w, h, rgba, hs, (GLuint)name);
             if (!ok && is_hd) {                     // conteúdo comum numa textura que estava em HD: volta ao 1x
                 r_TexImage2D(t, 0, ifmt, w, h, 0, f, ty, px);
@@ -2514,7 +2580,7 @@ static void APIENTRY h_DeleteTextures(GLsizei n, const GLuint *t) {
     rec_invalidate();
     if (t && (g_hd_names_n || g_swap_n || g_sh_n || g_cena_tab.n)) {
         int was = 0;
-        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); cena_tab_drop(&g_cena_tab, t[i]); sh_forget(t[i]); medal_forget(t[i]); }
+        for (GLsizei i = 0; i < n; i++) { was += hd_is(t[i]); hd_mark(t[i], 0); swap_forget(t[i]); cena_tab_drop(&g_cena_tab, t[i]); sh_forget(t[i]); medal_forget(t[i]); power_forget(t[i]); }
         static int nl; if (cfg.debug && was && nl++ < 20) logf_("glDeleteTextures: %d texturas (%d estavam em HD)", (int)n, was);
     }
     r_DeleteTextures(n, t);
@@ -2568,7 +2634,7 @@ static void (APIENTRY *r_TexCoord2fv)(const GLfloat *);
 // Sem o glBegin real, as chamadas de cor/coordenada/normal do jogo (qualquer variante, com gancho ou não) só mudam o
 // valor corrente do OpenGL, que é lido em cada vértice guardado (fora do glBegin o glGet vale).
 typedef struct { float x, y, s, t; } hud_vert;
-typedef struct { float x, y, z, tc[4], c[4], n[3]; } SH_VERT;
+typedef struct { float x, y, z, tc[4], c[4], n[3]; unsigned char pow; } SH_VERT;   // pow: barra do poder (g_vtx_pow)
 typedef struct { float tc[4], c[4], n[3]; } SH_CUR;
 static SH_VERT sh_v[48]; static int sh_n, sh_cap, sh_do; static GLenum sh_mode;
 enum { SH_DO_SHADOW = 1, SH_DO_FILL = 2, SH_DO_MEDAL = 4, SH_DO_GLYPH = 8 };
@@ -2609,7 +2675,7 @@ static int sh_vtx(float x, float y, float z) {
     SH_CUR cur; sh_cur_get(&cur);
     if (sh_n == (int)(sizeof sh_v / sizeof *sh_v)) { sh_replay(&cur); sh_cap = 0; return 0; }
     SH_VERT *v = &sh_v[sh_n++];
-    v->x = x; v->y = y; v->z = z;
+    v->x = x; v->y = y; v->z = z; v->pow = g_vtx_pow;
     memcpy(v->tc, cur.tc, sizeof v->tc); memcpy(v->c, cur.c, sizeof v->c); memcpy(v->n, cur.n, sizeof v->n);
     return 1;
 }
@@ -2791,6 +2857,75 @@ static void medal_draw(void) {
             e->tex, (qx[0] + qx[1]) / 2, (qy[0] + qy[1]) / 2, fabsf(qx[1] - qx[0]), r.x0, r.ax, r.y0, r.ay, r.c[0], r.c[1], r.c[2], r.c[3]); }
     }
 }
+// barra do poder: no fim da silhueta, antes do medalhão, a moldura p_ com os mesmos vértices e texcoords da silhueta
+// (a imagem tem o tamanho dela)
+static void power_draw(void) {
+    MEDAL *e = medal_find(sh_tex);
+    if (!e) return;
+    int slot = (int)(e - g_medal); POWER *p = &g_power[slot];
+    int k = sh_mode == GL_QUADS ? 4 : 6;
+    short w = *(volatile short *)(slot ? 0x4cf1ea : 0x4cf1da);
+    if (!g_tag_on || !p->ok || !p->fill_ok || !hud_power_visible(w)) return;   // pacote pela metade ou sem chaves: como antes
+    GLuint tex = GLN_POWER_BASE + (GLuint)slot;
+    for (int g = 0; g + k <= sh_n; g += k) {
+        SH_RECT r;
+        if (cfg.hud_shadow && sh_rect(g, k, &r)) {
+            hud_vert v[4] = { { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t0, r.s0, r.t0 }, { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t0, r.s1, r.t0 },
+                              { r.x0 + r.ax * r.s1, r.y0 + r.ay * r.t1, r.s1, r.t1 }, { r.x0 + r.ax * r.s0, r.y0 + r.ay * r.t1, r.s0, r.t1 } };
+            hud_on_quad(tex, v, r.z, r.a);
+        }
+    }
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_LIGHTING); glDisable(GL_FOG);
+    glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+    glDepthMask(GL_FALSE);
+    if (toon_pre_on()) {   // como o medalhão: grava profundidade onde aparece, e o contorno não passa por cima
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE);
+        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.01f);
+    }
+    glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBindTexture(GL_TEXTURE_2D, tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glBegin(sh_mode);
+    for (int i = 0; i < sh_n; i++) { glColor4fv(sh_v[i].c); glTexCoord4fv(sh_v[i].tc); glVertex3f(sh_v[i].x, sh_v[i].y, sh_v[i].z); }
+    glEnd();
+    glPopAttrib();
+    if (cfg.debug && p->logged < 2) { p->logged++; logf_("barra do poder: moldura do personagem %d desenhada (largura %d)", slot, w); }
+}
+// barra do poder contínua: o jogo mostra a largura em unidades inteiras (ao gastar o poder, um degrau de 3,75 px em 1440
+// a cada ~0,2 s); o mod desenha a largura do valor do poder (3 por unidade, hud_power_target) e a aproxima no tempo
+// (80 ms), mudando só a ponta de fora do preenchimento. O jogo não muda: é só o desenho
+static void power_smooth(int slot) {
+    POWER *p = &g_power[slot];
+    float sx = *(volatile float *)0x639ef0;
+    if (sh_n < 3 || !(sx > 0.1f && sx < 100)) return;
+    short w = *(volatile short *)(slot ? 0x4cf1ea : 0x4cf1da);
+    int value = *(volatile BYTE *)(slot ? 0x4d294e : 0x4d294d);
+    LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t);
+    double now = (double)t.QuadPart / (double)f.QuadPart, dt = now - p->t_last;
+    float target = hud_power_target(w, value);
+    p->r = p->t_last == 0 || dt > 0.5 ? target : hud_smooth(p->r, target, (float)dt, 0.08f);   // reapareceu: sem animar
+    p->t_last = now;
+    int right = slot == 1, a = 0, b = 0;                       // Pernalonga ancorado à esquerda, Taz à direita
+    for (int i = 1; i < sh_n; i++) { if (sh_v[i].x < sh_v[a].x) a = i; if (sh_v[i].x > sh_v[b].x) b = i; }
+    float anchor = right ? sh_v[b].x : sh_v[a].x, mid = (sh_v[a].x + sh_v[b].x) / 2;
+    if (sh_v[b].x - sh_v[a].x < 0.5f) return;                  // largura 0: nada para esticar
+    float ox = hud_power_outer_x(anchor, sx, p->r, right);
+    for (int i = 0; i < sh_n; i++) if (right ? sh_v[i].x < mid : sh_v[i].x > mid) sh_v[i].x = ox;
+}
+// preenchimento do poder: a textura do jogo é a da vida; é poder se os vértices vieram da peça da barra do poder
+// (g_vtx_pow guardado em cada vértice, também nos quadros extras). Devolve a textura azul, ou 0 (fica a do jogo)
+static GLuint power_fill_tex(void) {
+    for (int slot = 0; slot < 2; slot++) {
+        POWER *p = &g_power[slot];
+        if (!p->fill_ok || p->fill_game != sh_tex || !p->ok) continue;
+        int pw = 0, other = 0;
+        for (int i = 0; i < sh_n; i++) { if (sh_v[i].pow == slot + 1) pw++; else other++; }
+        if (!pw) continue;
+        static int nl; if (cfg.debug && nl < 4) { nl++; logf_("barra do poder: preenchimento do personagem %d (%d vertices do poder, %d de outra peca no desenho)", slot, pw, other); }
+        return other ? 0 : GLN_POWER_BASE + 2 + (GLuint)slot;   // vida e poder no mesmo desenho: não troca (fica o do jogo)
+    }
+    return 0;
+}
 // ---- menus da Opção 1 (M2): fita atrás do título e cenoura no item escolhido. As letras de cada quadro são juntadas
 // em linhas no fim dele (menu_find); no quadro seguinte a fita entra antes da primeira letra (fica atrás de todas) e a
 // cenoura logo depois dela. Os quadros extras (144 Hz) repetem o desenho pelos mesmos ganchos: não juntam letras.
@@ -2912,11 +3047,15 @@ static void APIENTRY h_End(void) {
         sh_cap = 0;
         SH_CUR cur; sh_cur_get(&cur);               // valor corrente que o jogo deixou no fim do desenho
         if (sh_do & SH_DO_MEDAL) medal_widen();
+        GLuint pw = (sh_do & SH_DO_FILL) ? power_fill_tex() : 0;   // barra do poder: preenchimento azul, largura contínua
+        if (pw) power_smooth((int)(pw - (GLN_POWER_BASE + 2)));
         if (sh_do & SH_DO_SHADOW) sh_batch();
         if (sh_do & SH_DO_FILL) fill_crop();
         if (sh_do & SH_DO_GLYPH) { mn_collect(); mn_draw(); glyph_recolor(); }
+        if (pw) r_BindTexture(GL_TEXTURE_2D, pw);
         sh_replay(&cur); glEnd();
-        if (sh_do & SH_DO_MEDAL) medal_draw();
+        if (pw) r_BindTexture(GL_TEXTURE_2D, sh_tex);
+        if (sh_do & SH_DO_MEDAL) { power_draw(); medal_draw(); }
         return;
     }
     r_End();
@@ -3040,6 +3179,7 @@ static void replay_cmd(const GR_CMD *c, void *ctx) {
     case GR_END: h_End(); break;
     case GR_VERTEX: {
         GLfloat v[3] = { (GLfloat)d[0], (GLfloat)d[1], (GLfloat)d[2] };
+        g_vtx_pow = (unsigned char)d[5];
         toon_vertex_color(c);
         if (d[3] == 1) h_Vertex3fv(v); else h_Vertex4f(v[0], v[1], v[2], (GLfloat)d[3]);
         break; }
@@ -3165,7 +3305,7 @@ static void replay_cmd_ip(const GR_CMD *c, void *ctx) {
         else h_Color4f(tint[w][0], tint[w][1], tint[w][2], (GLfloat)c->d[3]);
         return;
     }
-    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); toon_vertex_color(c); h_Vertex3fv(o); return; }
+    if (c->op == GR_VERTEX && g_ip_a[i] >= 0) { float o[3]; ip_point(i, o); g_vtx_pow = (unsigned char)c->d[5]; toon_vertex_color(c); h_Vertex3fv(o); return; }
     if (c->op == GR_TEXCOORD && g_ip_tc[i] >= 0 && g_ip_a[g_ip_tc[i]] >= 0) {
         float o[3]; double t[4]; ip_point(g_ip_tc[i], o); ip_texcoord(c->d, o[2], t);
         h_TexCoord4f((GLfloat)t[0], (GLfloat)t[1], (GLfloat)t[2], (GLfloat)t[3]);
@@ -3990,20 +4130,34 @@ static const struct { DWORD slot, fn; } g_prims[] = {
     { 0x4d0738, 0x41d2f0 }, { 0x4d073c, 0x41d540 }, { 0x4d0740, 0x41d720 }, { 0x4d0780, 0x41d920 },
     { 0x63c098, 0x420450 }, { 0, 0x427be0 } };   // o último é a chamada direta de 0x4281a3
 #define PRIM_N ((int)(sizeof g_prims / sizeof *g_prims))
-static void tag_sprite(DWORD site, DWORD before, DWORD after) {
+// 0x464bb4 (0x464ab0, sprites de objetos, o HUD todo): o 1º argumento da primitiva é a peça + 8 (a peça é o nó de
+// 0x78 bytes da lista +0x9c do objeto, estável entre ticks; o 2º é o contexto de desenho [0x639e40], igual para
+// todos). A chave usa a peça em vez da ocorrência: quando uma peça do HUD pisca (some num tick), as outras não trocam
+// de par (antes o preenchimento casava com a silhueta e os quadros extras o esticavam até o tamanho dela)
+#define TAG_SITE_NODE 0x464bb4u
+static void tag_sprite(DWORD site, DWORD before, DWORD after, DWORD piece) {
     if (!g_tag_on || after <= before || after - before > 0x3FFF) return;
-    DWORD n = after - before, oc = tag_occ(site);
+    DWORD n = after - before, oc = tag_occ(site), node = piece;
+    int by_node = site == TAG_SITE_NODE && piece >= 0x10000;
     g_tag_cur_cls = TOON_CLS_SPRITE;
-    for (DWORD i = 0; i < n; i++) { unsigned k0, k1; ip_sprite_key(site, oc, n, i, &k0, &k1); tag_slot(before + i, k0, k1); }
+    g_tag_cur_pow = by_node ? (unsigned char)hud_power_slot_of(piece, *(volatile DWORD *)0x4d6150, *(volatile DWORD *)0x4d6154) : 0;
+    if (g_tag_cur_pow && cfg.debug) { static int nl; if (nl < 2) { nl++; logf_("barra do poder: peca %08lx e a do personagem %d", piece, g_tag_cur_pow - 1); } }
+    for (DWORD i = 0; i < n; i++) {
+        unsigned k0, k1;
+        if (by_node) ip_sprite_key_id(site, node, n, i, &k0, &k1); else ip_sprite_key(site, oc, n, i, &k0, &k1);
+        tag_slot(before + i, k0, k1);
+    }
+    g_tag_cur_pow = 0;
 }
-void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before) { tag_sprite(site, before, G_POOL_USED); }
+void __cdecl bbfix_tag_sprite_now(DWORD site, DWORD before, DWORD arg0) { tag_sprite(site, before, G_POOL_USED, arg0); }
 // Invólucro em assembly: guarda o contador, copia os 4 argumentos para a própria pilha (só lê os do jogo: em C o
 // compilador pode reescrever as posições dos argumentos, que para quem passa 2 ou 3 são variáveis do jogo), chama a
-// primitiva, marca as posições novas com o endereço de retorno como local da chamada e devolve eax da primitiva.
+// primitiva, marca as posições novas com o endereço de retorno como local da chamada (e o 1º argumento do jogo, a
+// peça + 8 em 0x464bb4) e devolve eax da primitiva.
 #define PRIM_STUB(k, fn) ".globl _bbfix_prim_" #k "\n_bbfix_prim_" #k ":\n" \
     "\tpushl 0x4d084c\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n\tpushl 20(%esp)\n" \
     "\tmovl $" #fn ", %eax\n\tcall *%eax\n\taddl $16, %esp\n" \
-    "\tpushl %eax\n\tpushl 4(%esp)\n\tpushl 12(%esp)\n\tcall _bbfix_tag_sprite_now\n\taddl $8, %esp\n" \
+    "\tpushl %eax\n\tpushl 12(%esp)\n\tpushl 8(%esp)\n\tpushl 16(%esp)\n\tcall _bbfix_tag_sprite_now\n\taddl $12, %esp\n" \
     "\tpopl %eax\n\taddl $4, %esp\n\tret\n"
 __asm__(".text\n" PRIM_STUB(0, 0x41c5b0) PRIM_STUB(1, 0x41ca80) PRIM_STUB(2, 0x41c820) PRIM_STUB(3, 0x41cf40)
         PRIM_STUB(4, 0x41d2f0) PRIM_STUB(5, 0x41d540) PRIM_STUB(6, 0x41d720) PRIM_STUB(7, 0x41d920)
@@ -6596,6 +6750,48 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 static DWORD g_main_tid;
+// diagnóstico de travamento: endereço de código (de um módulo carregado), "modulo+deslocamento" e a memória
+static int diag_is_code(uint32_t v, void *ctx) {
+    (void)ctx; HMODULE m = NULL;
+    return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)v, &m) && m;
+}
+static void diag_modoff(DWORD a, char *buf, size_t n) {
+    HMODULE m = NULL; char p[MAX_PATH] = "?";
+    if (a && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)a, &m) && m)
+        GetModuleFileNameA(m, p, sizeof p);
+    const char *b = strrchr(p, '\\');
+    if (m) snprintf(buf, n, "%s+%lx", b ? b + 1 : p, (unsigned long)(a - (DWORD)(uintptr_t)m));
+    else snprintf(buf, n, "%08lx", (unsigned long)a);
+}
+static void diag_mem(char *buf, size_t n) {
+    MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms);
+    SIZE_T big = 0; MEMORY_BASIC_INFORMATION mi; BYTE *p = (BYTE *)0x10000;
+    while (VirtualQuery(p, &mi, sizeof mi) == sizeof mi) {
+        if (mi.State == MEM_FREE && mi.RegionSize > big) big = mi.RegionSize;
+        BYTE *q = (BYTE *)mi.BaseAddress + mi.RegionSize;
+        if (q <= p) break;
+        p = q;
+    }
+    snprintf(buf, n, "enderecos usados %lu MB de %lu, maior bloco livre %lu MB",
+             (unsigned long)((ms.ullTotalVirtual - ms.ullAvailVirtual) >> 20), (unsigned long)(ms.ullTotalVirtual >> 20), (unsigned long)(big >> 20));
+}
+// pool de nós de 0x78 bytes do jogo (base em 0x4d28c4, quantidade em 0x4d28c8, vem da fase + 5): quando ele
+// enche, o pedido de nó (0x460970) devolve 0 e o jogo fica preso num "jmp $" (0x469142..0x469158)
+static volatile short g_node_count;     // quantidade que o alocador 0x460970 lê depois da 1ª fase (pool maior do mod)
+static volatile LONG g_alloc_patched;   // 1 = alocador lendo g_node_count; -1 = bytes inesperados, nada mudou
+static BYTE *g_node_pool;               // pool maior do mod (32767 nós de 0x78 bytes)
+static void diag_nodes(int *used, int *total, DWORD *base_out) {
+    *used = -1; *total = 0; *base_out = 0;
+    DWORD base = *(volatile DWORD *)0x4d28c4;   // durante o carregamento a base volta a ser a da fase: aí vale a word do jogo
+    short cnt = g_alloc_patched > 0 && base == (DWORD)(ULONG_PTR)g_node_pool ? g_node_count : *(volatile short *)0x4d28c8;
+    if (cnt <= 0 || !base) return;
+    MEMORY_BASIC_INFORMATION mi;
+    if (!VirtualQuery((LPCVOID)(uintptr_t)base, &mi, sizeof mi) || mi.State != MEM_COMMIT
+        || (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS))
+        || (BYTE *)mi.BaseAddress + mi.RegionSize < (BYTE *)(uintptr_t)base + (size_t)cnt * 0x78) return;
+    *total = cnt; *base_out = base;
+    *used = diag_pool_used((const uint8_t *)(uintptr_t)base, cnt, 0x78, 4);
+}
 static DWORD WINAPI heartbeat(LPVOID p) {
     (void)p;
     HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, g_main_tid);
@@ -6608,6 +6804,49 @@ static DWORD WINAPI heartbeat(LPVOID p) {
             ResumeThread(th);
         }
         logf_("vivo: quadros %ld, janela %p, eip da thread principal %08lx", g_frames, (void *)g_hwnd, eip);
+    }
+    // depois da abertura, vigia a sessão toda: jogo parado (nenhum quadro novo) anota onde a thread principal está,
+    // e a cada 2 minutos anota a memória (o jogo é de 32 bits, sem LAA: 2 GB de endereços)
+    long last = g_frames; int stalled = 0, reports = 0, node_peak = 0, node_logged = -1, node_total = 0; LONG node_level = 0;
+    for (unsigned tick = 1; th; tick++) {
+        Sleep(1000);
+        long f = g_frames;
+        if (f > 0 && f == last) stalled++; else { stalled = 0; last = f; }
+        int nu, nt; DWORD nb; diag_nodes(&nu, &nt, &nb); (void)nb;
+        if (g_level_loads != node_level || nt != node_total) { node_level = g_level_loads; node_total = nt; node_peak = 0; node_logged = -1; }
+        if (nu > node_peak) node_peak = nu;
+        if (!stalled && tick % 10 == 0 && nt && node_peak != node_logged) {
+            logf_("nos do jogo (0x78): %d de %d em uso, pico %d nesta fase", nu, nt, node_peak); node_logged = node_peak;
+        }
+        if (!stalled && tick % 120 == 0) { char m[160]; diag_mem(m, sizeof m); logf_("memoria: %s", m); }
+        if (!stalled || !diag_stall_report(stalled) || reports >= 20) continue;
+        reports++;
+        CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_FULL;
+        uint32_t stk[512]; int ns = 0, got = 0;
+        if (SuspendThread(th) != (DWORD)-1) {             // só copia com a thread parada: nada de log nem malloc aqui
+            if (GetThreadContext(th, &c)) {
+                got = 1;
+                MEMORY_BASIC_INFORMATION mi;
+                if (VirtualQuery((LPCVOID)(uintptr_t)c.Esp, &mi, sizeof mi) && mi.State == MEM_COMMIT) {
+                    size_t room = ((BYTE *)mi.BaseAddress + mi.RegionSize - (BYTE *)(uintptr_t)c.Esp) / 4;
+                    ns = room < 512 ? (int)room : 512;
+                    memcpy(stk, (const void *)(uintptr_t)c.Esp, (size_t)ns * 4);
+                }
+            }
+            ResumeThread(th);
+        }
+        char m[160], where[MAX_PATH + 16]; diag_mem(m, sizeof m);
+        diag_modoff(got ? c.Eip : 0, where, sizeof where);
+        logf_("parado ha %d s (quadros %ld): eip %s | eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx | %s",
+              stalled, f, where, c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.Ebp, c.Esp, m);
+        uint32_t ra[14]; int nr = diag_ret_addrs(stk, ns, diag_is_code, NULL, ra, 14);
+        char line[1400]; size_t at = 0; line[0] = 0;
+        for (int i = 0; i < nr && at < sizeof line - 80; i++) {
+            char one[MAX_PATH + 16]; diag_modoff(ra[i], one, sizeof one);
+            at += (size_t)snprintf(line + at, sizeof line - at, "%s%s", i ? ", " : "", one);
+        }
+        logf_("  pilha: %s", nr ? line : "(nada)");
+        logf_("  nos do jogo (0x78): %d de %d em uso, pico %d nesta fase", nu, nt, node_peak);
     }
     if (th) CloseHandle(th);
     return 0;
@@ -7162,6 +7401,56 @@ static void mc_frame_end(void) {
 static void __cdecl txt_hook(const DWORD *sp) {
     if (cfg.center_menus && sp[2]) mc_text((BYTE *)sp[2]);
 }
+// ---------------------------------------------------------------- pool de nós do jogo (travamento em VICA01)
+// Cada fase dimensiona o pool de nós de 0x78 bytes (cabeçalho + 5; VICA01 = 605) para o alcance original dos
+// objetos. Com object_distance acima de 100%, mais objetos ficam ativos ao mesmo tempo e o pool enche; aí o pedido
+// de nó (0x460970) devolve 0 e o interpretador do jogo trava num "jmp $" (0x469142..0x469158). Logo depois que o
+// carregador da fase prepara o pool (0x4365e4: call 0x460880), o mod troca a base por um pool próprio e o alocador
+// passa a ler a quantidade do mod (g_node_count) em vez da word do jogo (0x4d28c8). A word do jogo fica intocada:
+// o cabeçalho da fase a regrava depois da preparação (0x4356e4) e o recorte do bloco da fase (0x436441) continua
+// igual ao original. Só o carregador (0x436448) grava a base, sempre seguido deste gancho; os nós são liberados pelo
+// próprio ponteiro. Com nós sobrando, nada muda no jogo: a diferença só existe quando o original travaria.
+static void __cdecl node_pool_swap(void) {
+    short cnt = *(volatile short *)0x4d28c8;
+    int want = nodepool_target(cnt);
+    if (want <= cnt) {                      // sem pool maior: o alocador (se já aponta para cá) usa a quantidade da fase
+        if (g_alloc_patched > 0) g_node_count = cnt;
+        return;
+    }
+    if (!g_node_pool) {
+        g_node_pool = VirtualAlloc(NULL, (SIZE_T)NODEPOOL_MAX * NODEPOOL_STRIDE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_node_pool) { logf_("nos do jogo: sem memoria para o pool maior, fica o da fase (%d)", cnt); return; }
+    }
+    nodepool_init(g_node_pool, want, NODEPOOL_STRIDE);
+    g_node_count = (short)want;
+    *(volatile DWORD *)0x4d28c4 = (DWORD)(ULONG_PTR)g_node_pool;   // ainda com o alocador original: lê 0x4d28c8
+    if (!g_alloc_patched) {                 // 1ª fase: o alocador passa a ler g_node_count (mesma instrução, outro endereço)
+        BYTE *a = (BYTE *)0x460970, ins[7]; DWORD old;
+        nodepool_movsx_edx(ins, 0x4d28c8);
+        if (memcmp(a, ins, 7)) { logf_("nos do jogo: bytes inesperados em 0x460970, pool da fase sem mudar"); g_alloc_patched = -1; return; }
+        if (!VirtualProtect(a, 7, PAGE_EXECUTE_READWRITE, &old)) { logf_("nos do jogo: sem permissao em 0x460970, pool da fase sem mudar"); g_alloc_patched = -1; return; }
+        nodepool_movsx_edx(ins, (uint32_t)(ULONG_PTR)&g_node_count);
+        memcpy(a, ins, 7);
+        VirtualProtect(a, 7, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), a, 7);
+        g_alloc_patched = 1;
+    }
+    if (g_alloc_patched < 0) return;
+    logf_("nos do jogo: a fase pediu %d, o mod deu %d", cnt, want);
+}
+static void install_node_pool(void) {
+    static const BYTE e0[] = { 0xe8, 0x97, 0xa2, 0x02, 0x00,                 // 0x4365e4: call 0x460880 (prepara o pool)
+                               0x0f, 0xbf, 0x05, 0x70, 0x54, 0x4d, 0x00 };    // 0x4365e9: movsx eax, word [0x4d5470]
+    if (memcmp((void *)0x4365e4, e0, sizeof e0)) { logf_("nos do jogo: bytes inesperados em 0x4365e4, pool da fase sem mudar"); return; }
+    BYTE *s0 = stub_mem(64), *q = s0;
+    if (!s0) { logf_("nos do jogo: sem memoria para o gancho, pool da fase sem mudar"); return; }
+    *q++ = 0x60;                                                              // pushad
+    *q++ = 0xe8; *(DWORD *)q = (DWORD)node_pool_swap - (DWORD)(q + 4); q += 4;   // call node_pool_swap
+    *q++ = 0x61;                                                              // popad
+    memcpy(q, e0 + 5, 7); q += 7;                                             // movsx eax, word [0x4d5470]
+    put_jmp(q, (void *)0x4365f0);
+    write_site(0x4365e9, e0 + 5, 7, s0, "nos do jogo (pool maior)");
+}
 static void install_text_hook(void) {
     if (!cfg.center_menus) return;
     static const BYTE e0[] = { 0x81, 0xec, 0xcc, 0x00, 0x00, 0x00 };   // 0x466ce0: sub esp, 0xcc (função de texto)
@@ -7431,6 +7720,7 @@ static void init(HMODULE self) {
     install_widescreen();
     install_draw_distance();
     install_object_hooks();
+    install_node_pool();
     hd_load_list();
     cena_load_index();
     {   char d[MAX_PATH]; snprintf(d, sizeof d, "%s\\hd", g_dir); DWORD at = GetFileAttributesA(d);

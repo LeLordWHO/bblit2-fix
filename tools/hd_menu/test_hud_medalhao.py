@@ -134,7 +134,12 @@ def test_build_pack_files():
             assert 'm_%s.bmp' % h in names
             vals = open(os.path.join(out, 'm_%s.txt' % h)).read().split()
             assert len(vals) == 4 and all(np.isfinite(float(v)) for v in vals)
-        assert n == len(hm.SIL) * 2 + len(hm.FILLS) + len(hm.MIRRORS)
+        for h in hm.SIL:
+            assert 'p_%s.bmp' % h in names
+            assert abs(float(open(os.path.join(out, 'p_%s.txt' % h)).read()) - hm.power_place(hm.SIL[h])) < 1e-4
+        for h in hm.FILLS:
+            assert 'q_%s.bmp' % h in names
+        assert n == len(hm.SIL) * 3 + len(hm.FILLS) * 2 + len(hm.MIRRORS)
 
 
 def test_build_pack_without_portraits():
@@ -253,3 +258,64 @@ def test_fill_edge_keeps_colour():             # o preenchimento já guarda a co
     full = row[(row[:, 3] == 255)]
     if part.any():
         assert row[part][:, :3].astype(int).max() <= full[:, :3].astype(int).max() + 2
+
+
+def test_power_fill_texture():                  # barra do poder (0.15.1): azul, sem divisórias, faixa de 3/4 no meio
+    for mir in (False, True):
+        im = hm.power_fill_texture(mir)
+        assert im.shape == (32, 512, 4)
+        a = im[..., 3]
+        rows = np.nonzero(a[:, 256] > 128)[0]                     # faixa opaca no meio da barra
+        vis = hm.BAR_H / hm.FILL_QH * 32                           # linhas visíveis do quad (3/4 de cima)
+        assert abs(len(rows) - hm.POWER_H * vis) <= 2             # 3/4 da altura visível
+        assert abs((rows[0] + rows[-1]) / 2 - vis / 2) <= 1.5     # centrada na parte visível
+        assert a[0, 256] == 0 and a[31, 256] == 0                  # transparente em cima e embaixo
+        mid = int((rows[0] + rows[-1]) / 2) + 2                    # abaixo do brilho
+        x0, x1 = int(hm.U0 * 512) + 4, int(hm.U1 * 512) - 4
+        near, far = (x1, x0) if mir else (x0, x1)                  # ponta do medalhão
+        assert im[mid, near, 2] > im[mid, near, 0] + 100           # azul
+        assert im[mid, far, 1] > im[mid, near, 1] + 60             # clareia para ciano na ponta de fora
+        g = im[mid, x0:x1, :3].astype(int).sum(1)
+        assert np.all(np.abs(np.diff(g)) < 12)                     # sem divisórias: degradê contínuo
+
+
+def test_power_place():
+    for h, info in hm.SIL.items():
+        assert abs(hm.power_place(info) - 54.0 / 280) < 1e-4              # 9 unidades x 6 px (medido: faixa do jogo 54 px abaixo)
+
+
+def test_power_frame_texture():                 # moldura do poder: fina, sem divisórias, ponta azul, ponta de fora da vida
+    for h, info in hm.SIL.items():
+        right = info['side'] == 'right'
+        fr, pf = hm.frame_texture(info, mirror=right), hm.power_frame_texture(info, mirror=right)
+        assert pf.shape == fr.shape
+        y_life = int(round((info['fill'][2] + info['fill'][3]) / 2 * 4))       # linha da vida na imagem 4x
+        y_pow = y_life + int(round(hm.power_place(info) * info['h'] * 4))
+        assert pf[y_life, :, 3].max() == 0                                     # nada na linha da vida
+        row = pf[y_pow]
+        op = np.nonzero(row[:, 3] > 128)[0]
+        lr = np.nonzero(fr[y_life, :, 3] > 128)[0]
+        outer_p, outer_l = (op[0], lr[0]) if right else (op[-1], lr[-1])
+        assert abs(int(outer_p) - int(outer_l)) <= 8                           # ponta de fora alinhada com a da vida
+        col = pf[:, (op[0] + op[-1]) // 2]
+        inner = np.nonzero(np.abs(col[:, :3].astype(int) - _hex(hm.COL['empty'])).max(1) <= 12)[0]   # interior vazio (cor da vida)
+        assert abs(len(inner) / 4 - hm.POWER_H * hm.BAR_H / 4.375) <= 2        # 3/4 da altura visível (em texels)
+        fx0, fx1, _, _ = hm.fill_tex_rect(info)                                # começo da faixa do jogo (4x)
+        stub = row[int(fx1) + 6] if right else row[int(fx0) - 6]               # logo antes da faixa, já sob a moldura
+        assert stub[3] > 200 and stub[2] > stub[0] + 100                       # ponta azul
+        opq = row[row[:, 3] > 200]                                              # borda cortada sob o medalhão é semitransparente
+        assert not any(np.abs(opq[:, :3].astype(int) - _hex(hm.COL['groove'])).max(1) <= 12)   # sem divisórias
+
+
+def test_power_frame_full_reaches_end():         # poder cheio: o preenchimento do jogo chega ao fim do vazio, como na vida
+    for h, info in hm.SIL.items():
+        right = info['side'] == 'right'
+        fr, pf = hm.frame_texture(info, mirror=right), hm.power_frame_texture(info, mirror=right)
+        y_life = int(round((info['fill'][2] + info['fill'][3]) / 2 * 4))
+        y_pow = y_life + int(round(hm.power_place(info) * info['h'] * 4))
+        def empty(row):
+            m = (np.abs(row[:, :3].astype(int) - _hex(hm.COL['empty'])).max(1) <= 12) & (row[:, 3] > 200)
+            return np.nonzero(m)[0]
+        le, pe = empty(fr[y_life]), empty(pf[y_pow])
+        end_l, end_p = (le[0], pe[0]) if right else (le[-1], pe[-1])           # ponta de fora do vazio
+        assert abs(int(end_p) - int(end_l)) <= 1

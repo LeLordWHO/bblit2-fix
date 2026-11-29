@@ -103,8 +103,37 @@ static void test_widen(void) {   // limites de tela do jogo { x mín, x máx, y 
     CHECK(o[0] == b[0] && o[1] == b[1] && o[2] == b[2] && o[3] == b[3]);
 }
 
+// HUD (0.15.1): todas as peças do HUD saem do mesmo local (0x464bb4) e a ocorrência muda quando uma pisca. Com a
+// peça do jogo (1º argumento da primitiva: nó de 0x78 bytes + 8) na chave, a peça que some não empurra as outras.
+static void test_sprite_key_id(void) {
+    const unsigned site = 0x464bb4, NODE = 0x0e93a578;                       // nós vizinhos do pool: 0x78 bytes
+    const unsigned FILL = NODE + 8, SIL = NODE + 0x78 + 8, WATCH = NODE + 2 * 0x78 + 8;
+    unsigned a0, a1, b0, b1;
+    // tick A: preenchimento (oc 0), silhueta (oc 1), relógio (oc 2); tick B: preenchimento piscando (não desenhado)
+    ip_sprite_key(site, 0, 4, 1, &a0, &a1);                 // A: preenchimento pela ocorrência
+    ip_sprite_key(site, 0, 4, 1, &b0, &b1);                 // B: silhueta virou a ocorrência 0
+    CHECK(a0 == b0 && a1 == b1);                             // o defeito: a silhueta casa com o preenchimento
+    ip_sprite_key_id(site, FILL, 4, 1, &a0, &a1);
+    ip_sprite_key_id(site, SIL, 4, 1, &b0, &b1);
+    CHECK(!(a0 == b0 && a1 == b1));                          // pelo nó: não casam
+    unsigned c0, c1;
+    ip_sprite_key_id(site, SIL, 4, 1, &c0, &c1);
+    CHECK(b0 == c0 && b1 == c1);                             // a mesma peça casa consigo mesma em qualquer ocorrência
+    ip_sprite_key_id(site, WATCH, 4, 1, &c0, &c1);
+    CHECK(!(b0 == c0 && b1 == c1));
+    ip_sprite_key_id(site, SIL, 4, 2, &c0, &c1);
+    CHECK(!(b0 == c0 && b1 == c1));                          // outro vértice da mesma peça
+    CHECK((b0 & IP_K0_SPRITE) && (b0 & 0x7FFFFF) == site);   // continua sendo sprite deste local
+    unsigned g0, g1, h0, h1;
+    ip_bad_group(b0, b1, &g0, &g1); ip_bad_group(a0, a1, &h0, &h1);
+    CHECK(g0 == h0 && g1 == h1);                             // grupo de falha continua sendo o local inteiro
+    unsigned d0, d1;                                         // nós a 32 MB de distância (mesmos 22 bits): só aí colidem
+    ip_sprite_key_id(site, SIL + 0x2000000, 4, 1, &d0, &d1);
+    CHECK(d0 == b0 && d1 == b1);
+}
+
 int main(void) {
-    test_div(); test_vertex_ends(); test_vertex_same_z(); test_vertex_perspective(); test_dist(); test_texcoord(); test_map(); test_keys(); test_behind(); test_widen(); test_jump(); test_sprite_key(); test_bad_group();
+    test_div(); test_vertex_ends(); test_vertex_same_z(); test_vertex_perspective(); test_dist(); test_texcoord(); test_map(); test_keys(); test_behind(); test_widen(); test_jump(); test_sprite_key(); test_bad_group(); test_sprite_key_id();
     printf("%d/%d verificações ok\n", g_run - g_fail, g_run);
     return g_fail != 0;
 }

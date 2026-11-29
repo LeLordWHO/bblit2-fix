@@ -11,7 +11,7 @@ O QUE TEM AQUI
   python\                Python 3.12 com as bibliotecas de IA (PyTorch com CUDA, diffusers, transformers, onnxruntime)
   uv\                    o instalador de bibliotecas (uv.exe) e o cache dele
   modelos\huggingface\   modelos baixados do Hugging Face (hoje: FLUX.2 klein 4B, 16 GB)
-  modelos\ampliadores\   ampliadores de imagem (hoje: Real-ESRGAN anime 6B, 17 MB)
+  modelos\ampliadores\   ampliadores de imagem (hoje: Real-ESRGAN anime 6B, 17 MB em .onnx e 17 MB em .pth)
   ferramentas\           atalhos prontos para usar cada IA (explicados abaixo)
   logs\                  registros da montagem da pasta
   requisitos.txt         lista exata das bibliotecas instaladas (para refazer o Python igual)
@@ -29,13 +29,15 @@ TESTAR SE ESTÁ TUDO CERTO
 --------------------------------------------
   O que faz:  aumenta uma imagem 4 vezes (64x64 vira 256x256) sem inventar nada: só deixa bordas e traços nítidos.
               Foi feito para desenho animado e jogo; em foto, deixa com cara de pintura.
-  Onde roda:  no processador (não usa a placa de vídeo). Uma textura pequena leva menos de 1 segundo; uma imagem de
-              1000x1000, alguns minutos.
+  Onde roda:  na placa de vídeo (RTX 3080), pelo PyTorch: bem mais rápido que no processador. Se a placa não
+              estiver disponível (ou o .pth faltar), roda no processador, como antes: uma textura pequena leva
+              menos de 1 segundo; uma imagem de 1000x1000, alguns minutos. A janela diz qual dos dois está usando.
   Como usar:
     - Arraste uma ou várias imagens (PNG, JPG, BMP) em cima de ferramentas\ampliar.bat.
     - Cada uma ganha uma cópia <nome>_4x.png ao lado. A original não é mexida.
     - Imagem com fundo transparente continua transparente.
-  Arquivo:    modelos\ampliadores\anime6b.onnx
+  Arquivos:   modelos\ampliadores\RealESRGAN_x4plus_anime_6B.pth (placa de vídeo) e anime6b.onnx (processador),
+              o mesmo modelo nos dois formatos; ferramentas\esrgan_torch.py é a parte que roda na placa.
   Licença:    BSD-3 (uso livre, inclusive comercial, citando o Real-ESRGAN).
   Quem usa:   a versão "Fiel" das texturas do remaster do BBLIT2.
 
